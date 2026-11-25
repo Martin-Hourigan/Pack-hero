@@ -5,9 +5,9 @@ extends Node2D
 ## Title: Space the knight, R the raptor (not on the phone: its controls are
 ## keys). The update button checks GitHub for a newer APK.
 ## Gear (before the knight): two slots a hand down each side (the top one
-## held first), a grid of every item (Acts.GEAR) between. Tap a slot to
-## pick it, then an item to put it there. The name of what the mouse is
-## over (on the phone, what was last tapped) shows under the grid. FIGHT
+## held first), between them a list of every item, a line each, under
+## headings (Acts.GEAR); drag it (or the mouse wheel) to scroll. Tap a slot
+## to pick it, then an item's line to put it there. FIGHT (under the list)
 ## or Space.
 ## In the fight: the view (VIEW) is a square in the middle, the camera on
 ## the hero (as far as the room goes); drag on it (the right mouse button
@@ -41,7 +41,7 @@ extends Node2D
 ## --mouse=x,y (aimed there), --touch, --blocking (GUARD on), --lock (LOCK on), --menu=right (that hand's menu open), --gear=left,right or
 ## left,left2,right,right2 (e.g. crossbow,staff; _ for a space; the slots
 ## not named keep Acts.HANDS'), --gearscreen (open the gear
-## screen), --dohero=right:heavy_bolt (the hero starts it, before --steps).
+## screen) with --gearscroll=N (its list scrolled N px), --dohero=right:heavy_bolt (the hero starts it, before --steps).
 
 const STEP_T := 0.07  # s a step takes on screen
 const HOLD_T := 0.3  # s from one step to the next while WAIT is held
@@ -86,6 +86,7 @@ const WALKS := [["to", "WALK TO"], ["hold", "HOLD"], ["step", "1 STEP"]]
 var menu := ""  # the hand whose menu is open ("left", "right")
 var picking := false  # LOCK tapped: tap an enemy to lock on
 var slot := "right0"  # the gear screen's slot being filled
+var gear_scroll := 0.0  # px the gear screen's list is scrolled down
 var memory := {}  # what the hero's seen of each room (kept when he dies)
 
 var update_state := "idle"  # idle, checking, latest, new, failed, downloading, ready, download_failed
@@ -123,6 +124,7 @@ func _ready() -> void:
 			gear["right"][0] = lr[1]
 	if flags.has("gearscreen"):
 		mode = "gear"
+		gear_scroll = clampf(float(flags.get("gearscroll", "0")), 0.0, gear_scroll_max())
 	if flags.has("duel"):
 		begin()
 		if flags.has("at"):
@@ -290,15 +292,26 @@ func _unhandled_input(ev: InputEvent) -> void:
 		_key(ev.keycode, ev.echo)
 	elif ev is InputEventKey and ev.keycode == KEY_SPACE and held == "wait":
 		held = ""
+	elif ev is InputEventMouseButton and mode == "gear" and ev.pressed and ev.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		gear_scroll = clampf(gear_scroll + (LINE if ev.button_index == MOUSE_BUTTON_WHEEL_DOWN else -LINE), 0.0, gear_scroll_max())
 	elif ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT:
 		if ev.pressed:
 			_press(get_global_mouse_position())
 		else:
 			var steered := held == "walk"
 			held = ""
+			if mode == "gear" and pressed_at != Vector2.INF and not dragged:
+				var g := gear_hit(pressed_at)
+				if g.begins_with("item:"):
+					gear[slot.left(-1)][int(slot.right(1))] = g.trim_prefix("item:")
 			if pressed_at != Vector2.INF and not dragged and not steered and mode == "duel" and duel != null:
 				_tap_view(get_global_mouse_position())  # (on the phone a tap is done when let go)
 			pressed_at = Vector2.INF
+	elif ev is InputEventMouseMotion and mode == "gear" and pressed_at != Vector2.INF and ev.button_mask & MOUSE_BUTTON_MASK_LEFT:
+		if get_global_mouse_position().distance_to(pressed_at) > DRAG:
+			dragged = true
+		if dragged:
+			gear_scroll = clampf(gear_scroll - ev.relative.y, 0.0, gear_scroll_max())
 	elif ev is InputEventMouseMotion and mode == "duel":
 		if ev.button_mask & MOUSE_BUTTON_MASK_RIGHT:
 			pan -= ev.relative  # PC: the right button drags the view
@@ -434,11 +447,35 @@ func menu_buttons() -> Array:
 	return out
 
 
-const CELL := 32.0  # a gear screen square, px
+const CELL := 32.0  # a gear screen slot, px
+const LIST := Rect2(96, 8, 192, 174)  # the gear screen's list
+const LINE := 18.0  # px an item's line
+const HEAD := 13.0  # px a heading's line
+
+
+## The gear screen's list as it is unscrolled: [rect, id, label], a
+## heading's id "head:", an item's "item:" + it.
+func gear_lines() -> Array:
+	var out := []
+	var y := LIST.position.y
+	for g in Acts.GEAR:
+		out.append([Rect2(LIST.position.x, y, LIST.size.x, HEAD), "head:", g[0]])
+		y += HEAD
+		for th in g[1]:
+			out.append([Rect2(LIST.position.x, y, LIST.size.x, LINE), "item:" + th, th])
+			y += LINE
+	return out
+
+
+## How far the gear screen's list can scroll, px.
+func gear_scroll_max() -> float:
+	var last: Rect2 = gear_lines().back()[0]
+	return maxf(0.0, last.end.y - LIST.end.y)
 
 
 ## The gear screen's buttons: [rect, id, label]. A slot's id is
-## "slot:" + its hand and number ("slot:left0"), an item's "item:" + it.
+## "slot:" + its hand and number ("slot:left0"); the list's lines (as
+## scrolled) that show in it, cut to it.
 func gear_buttons() -> Array:
 	var out := []
 	for h in ["left", "right"]:
@@ -446,20 +483,21 @@ func gear_buttons() -> Array:
 			var x := 36.0 if h == "left" else 316.0
 			var th: String = gear[h][i]
 			out.append([Rect2(x, 52 + (CELL + 4) * i, CELL, CELL), "slot:" + h + str(i), th])
-	for i in Acts.GEAR.size():
-		var th: String = Acts.GEAR[i]
-		var x := 192.0 - 3.0 * (CELL + 2) + (CELL + 2) * (i % 6)
-		out.append([Rect2(x, 52 + (CELL + 4) * (i / 6), CELL, CELL), "item:" + th, th])
-	out.append([Rect2(132, 150, 120, 20), "fight", "FIGHT" if touch else "SPACE  FIGHT"])
-	out.append([Rect2(358, 188, 22, 20), "back", "<"])
+	for b in gear_lines():
+		var r: Rect2 = b[0]
+		r.position.y -= gear_scroll
+		if r.intersects(LIST):
+			out.append([r, b[1], b[2]])
+	out.append([Rect2(132, 190, 120, 20), "fight", "FIGHT" if touch else "SPACE  FIGHT"])
+	out.append([Rect2(358, 190, 22, 20), "back", "<"])
 	return out
 
 
-## The name the gear screen shows: what's under the mouse (or the last tap).
-func gear_name() -> String:
+## The gear screen's button at p (a line only inside the list).
+func gear_hit(p: Vector2) -> String:
 	for b in gear_buttons():
-		if Rect2(b[0]).has_point(hover) and (String(b[1]).begins_with("slot:") or String(b[1]).begins_with("item:")):
-			return Acts.ITEMS[b[2]]["name"]
+		if Rect2(b[0]).has_point(p) and (not String(b[1]).begins_with("item:") and not String(b[1]).begins_with("head:") or LIST.has_point(p)):
+			return b[1]
 	return ""
 
 
@@ -495,11 +533,13 @@ func _press(p: Vector2) -> void:
 	if mode == "gear":
 		if touch:
 			hover = p
-		var g := _hit(gear_buttons(), p)
+		if LIST.has_point(p):
+			pressed_at = p  # an item's tapped when let go, unless it's dragged
+			dragged = false
+			return
+		var g := gear_hit(p)
 		if g.begins_with("slot:"):
 			slot = g.trim_prefix("slot:")
-		elif g.begins_with("item:"):
-			gear[slot.left(-1)][int(slot.right(1))] = g.trim_prefix("item:")
 		match g:
 			"fight":
 				begin()

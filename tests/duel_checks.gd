@@ -870,7 +870,7 @@ func _until_free(d: Duel, n := 40) -> void:
 func _gear() -> void:
 	# Every item, in either hand, one- or two-handed, in every form, does
 	# everything in its menu.
-	for th in Acts.GEAR:
+	for th in Acts.gear_items():
 		for h in ["left", "right"]:
 			var kit := _kit("kite shield", "longsword")
 			kit[h][0] = th

@@ -846,3 +846,13 @@ PLACEHOLDER
 - Named monster forms.
 - A territory-of-zones mode, if the route map's balance works.
 - Rival monsters.
+
+GEAR SCREEN LIST (Martin, 2026-11-25)
+=====================================
+The gear screen's items are a scrolling list, a line each (picture and
+name), under headings: SWORDS (longsword, claymore, shortsword, dagger),
+SPEARS (pike), SHIELDS (kite shield), BOWS (bow, greatbow, crossbow),
+STAVES (staff), TRICK WEAPONS (quarterstaff, greatspear) last.
+BUILT: Acts.GEAR; drag or the mouse wheel scrolls; tap a slot, then a
+line. FIGHT under the list. The headings and their order were Claude's
+suggestion, OKed by Martin; the shortsword was added to the screen then.

@@ -244,8 +244,23 @@ const HERO := {
 ## What's in the hero's hands at first, two slots a hand (the gear screen
 ## changes it); the first slot of each is held.
 const HANDS := {"left": ["kite shield", "staff"], "right": ["longsword", "claymore"]}
-## The order the gear screen goes through.
-const GEAR := ["longsword", "kite shield", "crossbow", "staff", "claymore", "bow", "greatbow", "quarterstaff", "greatspear", "pike", "dagger"]
+## The gear screen's list: [heading, its items], top to bottom.
+const GEAR := [
+	["SWORDS", ["longsword", "claymore", "shortsword", "dagger"]],
+	["SPEARS", ["pike"]],
+	["SHIELDS", ["kite shield"]],
+	["BOWS", ["bow", "greatbow", "crossbow"]],
+	["STAVES", ["staff"]],
+	["TRICK WEAPONS", ["quarterstaff", "greatspear"]],
+]
+
+
+## Every item on the gear screen, in its order.
+static func gear_items() -> Array:
+	var out := []
+	for g in GEAR:
+		out.append_array(g[1])
+	return out
 ## Steps it takes to SWAP a hand to its other item, take an item in TWO
 ## HANDS or back to ONE HAND, and TRANSFORM a trick weapon.
 const CHANGE := {"swap": 1, "two hands": 1, "one hand": 1, "transform": 1}

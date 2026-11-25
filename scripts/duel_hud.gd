@@ -194,30 +194,54 @@ func _result(d: Duel) -> void:
 	Pal.text(self, Vector2(mid - Pal.width("SPACE") / 2.0, 104), "SPACE", Pal.DIM)
 
 
+const ICON_W := 48.0  # px an item's picture on its gear screen line
+
+
 func _gear() -> void:
 	Pal.text(self, Vector2(52 - Pal.width("LEFT") / 2.0, 42), "LEFT", Pal.DIM)
 	Pal.text(self, Vector2(332 - Pal.width("RIGHT") / 2.0, 42), "RIGHT", Pal.DIM)
 	var sel: String = "slot:" + main.slot
 	var held := String(main.slot)
 	var in_slot: String = main.gear[held.left(-1)][int(held.right(1))]
+	var list: Rect2 = main.LIST
+	# The list first, then what's past its top and bottom covered.
 	for b in main.gear_buttons():
 		var id: String = b[1]
 		var r: Rect2 = b[0]
-		if id.begins_with("slot:") or id.begins_with("item:"):
-			var on := id == sel or id == "item:" + in_slot
+		if id == "head:":
+			Pal.text(self, Vector2(r.position.x + 2, r.position.y + 4), String(b[2]), Pal.DIM)
+		elif id.begins_with("item:"):
+			var on := id == "item:" + in_slot
+			var over: bool = r.has_point(main.hover) and list.has_point(main.hover)
+			var line := Rect2(r.position.x, r.position.y + 1, r.size.x, r.size.y - 2)
+			draw_rect(line.grow(-0.5), Pal.INK if on else (Pal.DIM if over else Pal.DARK), false)
+			_icon(String(b[2]), Rect2(line.position, Vector2(ICON_W, line.size.y)), true)
+			Pal.text(self, Vector2(line.position.x + ICON_W + 4, line.position.y + 5), Acts.ITEMS[b[2]]["name"], Pal.INK if on else Pal.DIM)
+	draw_rect(Rect2(list.position.x - 12, 0, list.size.x + 24, list.position.y), Pal.BG)
+	draw_rect(Rect2(list.position.x - 12, list.end.y, list.size.x + 24, 216 - list.end.y), Pal.BG)
+	draw_rect(Rect2(list.position.x - 3, list.position.y, 1, list.size.y), Pal.DARK)
+	draw_rect(Rect2(list.end.x + 2, list.position.y, 1, list.size.y), Pal.DARK)
+	var most: float = main.gear_scroll_max()
+	if most > 0.0:
+		var bar := list.size.y * list.size.y / (list.size.y + most)
+		draw_rect(Rect2(list.end.x + 2, roundf(list.position.y + (list.size.y - bar) * main.gear_scroll / most), 1, roundf(bar)), Pal.DIM)
+	for b in main.gear_buttons():
+		var id: String = b[1]
+		var r: Rect2 = b[0]
+		if id.begins_with("slot:"):
+			var on := id == sel
 			var over: bool = r.has_point(main.hover)
 			draw_rect(r, Pal.BG)
 			draw_rect(r.grow(-0.5), Pal.INK if on else (Pal.DIM if over else Pal.DARK), false)
 			_icon(String(b[2]), r)
-		else:
+		elif not id.begins_with("item:") and id != "head:":
 			_button(r, b[2], Pal.INK if b[1] != "back" else Pal.DIM, b[1] == "fight")
-	var name: String = main.gear_name()
-	Pal.text(self, Vector2(192 - Pal.width(name) / 2.0, 130), name, Pal.INK)
 
 
 ## Item th drawn in r from the hero's puppet, as big as whole pixels let
-## it fit; long ones (over 14 px) lie corner to corner.
-func _icon(th: String, r: Rect2) -> void:
+## it fit; long ones (over 14 px) lie corner to corner, unless flat (then
+## tall ones lie on their side).
+func _icon(th: String, r: Rect2, flat := false) -> void:
 	var it: Dictionary = Acts.ITEMS[th]
 	var path := String(Acts.DUEL_UNITS["hero"]["art"])
 	var only := []
@@ -229,10 +253,13 @@ func _icon(th: String, r: Rect2) -> void:
 	var room := r.size.x - 6.0
 	var ang := 0.0
 	var box := _icon_box(path, only, pose, Transform2D.IDENTITY)
-	if box.size.x > 14.0:
+	if box.size.x > 14.0 and not flat:
 		ang = -PI / 4.0
 		box = _icon_box(path, only, pose, Transform2D(ang, Vector2.ZERO))
-	var sc := clampf(floorf(room / maxf(box.size.x, box.size.y)), 1.0, 3.0)
+	elif flat and box.size.y > box.size.x:
+		ang = -PI / 2.0  # (a quarter turn keeps its pixels square)
+		box = _icon_box(path, only, pose, Transform2D(ang, Vector2.ZERO))
+	var sc := clampf(floorf(minf(room / box.size.x, (r.size.y - 6.0) / box.size.y)), 1.0, 3.0)
 	var t := Transform2D(ang, Vector2(sc, sc), 0.0, Vector2.ZERO)
 	box = _icon_box(path, only, pose, t)
 	t.origin = (r.get_center() - box.get_center()).round()
