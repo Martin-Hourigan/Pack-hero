@@ -856,3 +856,12 @@ STAVES (staff), TRICK WEAPONS (quarterstaff, greatspear) last.
 BUILT: Acts.GEAR; drag or the mouse wheel scrolls; tap a slot, then a
 line. FIGHT under the list. The headings and their order were Claude's
 suggestion, OKed by Martin; the shortsword was added to the screen then.
+
+SHOT WINDUPS (Martin, 2026-11-25)
+=================================
+- The crossbow waits 1 step before its bolt (was 0).
+- The staff's spells wind up like the bows: BOLT 7 (was 3), HEAVY BOLT 9
+  (was 5); the spear staff the same.
+- The greatbow longer still: ARROW 12 (was 9), HEAVY SHOT 14 (was 11).
+BUILT. The numbers are Claude's picks (PLACEHOLDER); the clips were
+stretched to fit (their windup frames spread over the new steps).

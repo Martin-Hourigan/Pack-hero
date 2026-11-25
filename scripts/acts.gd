@@ -309,17 +309,17 @@ const ITEMS := {
 	}},
 	# The farthest reach: slower to draw, harder hits.
 	"greatbow": {"name": "GREATBOW", "hands": 2, "noise": 20, "key": "gb", "nodes": ["gb", "gb_string", "gb_arrow"], "does": {
-		"arrow": {"clip": "gb_shot", "wind": 9, "swing": 1, "rec": 3, "shot": "great arrow", "st": 25},
-		"heavy shot": {"clip": "gb_heavy", "wind": 11, "swing": 1, "rec": 4, "shot": "heavy great arrow", "st": 40},
+		"arrow": {"clip": "gb_shot", "wind": 12, "swing": 1, "rec": 3, "shot": "great arrow", "st": 25},
+		"heavy shot": {"clip": "gb_heavy", "wind": 14, "swing": 1, "rec": 4, "shot": "heavy great arrow", "st": 40},
 	}},
 	"crossbow": {"name": "CROSSBOW", "hands": 1, "noise": 15, "key": "xb", "nodes": ["xb", "xb_bolt"], "does": {
-		"bolt": {"clip": "xb_shot", "wind": 0, "swing": 1, "rec": 1, "shot": "bolt", "st": 10, "loaded": true},
-		"poison bolt": {"clip": "xb_shot", "wind": 0, "swing": 1, "rec": 1, "shot": "poison bolt", "st": 10, "loaded": true},
+		"bolt": {"clip": "xb_shot", "wind": 1, "swing": 1, "rec": 1, "shot": "bolt", "st": 10, "loaded": true},
+		"poison bolt": {"clip": "xb_shot", "wind": 1, "swing": 1, "rec": 1, "shot": "poison bolt", "st": 10, "loaded": true},
 		"reload": {"clip": "xb_reload", "reload": 4, "st": 0},
 	}},
 	"staff": {"name": "STAFF", "hands": 1, "noise": 5, "key": "st", "nodes": ["st"], "does": {
-		"bolt": {"clip": "st_bolt", "wind": 3, "swing": 1, "rec": 1, "shot": "magic bolt", "st": 20, "casts": 20},
-		"heavy bolt": {"clip": "st_heavy", "wind": 5, "swing": 1, "rec": 2, "shot": "heavy magic bolt", "st": 40, "casts": 20},
+		"bolt": {"clip": "st_bolt", "wind": 7, "swing": 1, "rec": 1, "shot": "magic bolt", "st": 20, "casts": 20},
+		"heavy bolt": {"clip": "st_heavy", "wind": 9, "swing": 1, "rec": 2, "shot": "heavy magic bolt", "st": 40, "casts": 20},
 	}},
 	# Trick weapons: TRANSFORM goes between the forms.
 	"quarterstaff": {"name": "QUARTERSTAFF", "hands": 2, "noise": 15, "key": "qs", "nodes": ["qs"], "blade": "qs", "trick": "quarterstaff bow", "does": {
@@ -341,8 +341,8 @@ const ITEMS := {
 	"greatspear split": {"name": "GREATSPEAR", "hands": 2, "noise": 30, "key": "", "nodes": [], "trick": "greatspear", "does": {},
 		"split": {"left": "spear staff", "right": "shortsword"}},
 	"spear staff": {"name": "SPEAR STAFF", "hands": 1, "noise": 15, "key": "gst", "nodes": ["gst"], "does": {
-		"bolt": {"clip": "st_bolt", "wind": 3, "swing": 1, "rec": 1, "shot": "magic bolt", "st": 20, "casts": 20},
-		"heavy bolt": {"clip": "st_heavy", "wind": 5, "swing": 1, "rec": 2, "shot": "heavy magic bolt", "st": 40, "casts": 20},
+		"bolt": {"clip": "st_bolt", "wind": 7, "swing": 1, "rec": 1, "shot": "magic bolt", "st": 20, "casts": 20},
+		"heavy bolt": {"clip": "st_heavy", "wind": 9, "swing": 1, "rec": 2, "shot": "heavy magic bolt", "st": 40, "casts": 20},
 	}},
 	# One-handed, so a shield can stay up: its LIGHT keeps GUARD on.
 	"pike": {"name": "PIKE", "hands": 1, "noise": 15, "key": "pk", "nodes": ["pk", "pk_head"], "blade": "pk_head", "does": {
