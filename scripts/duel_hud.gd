@@ -216,7 +216,7 @@ func _gear() -> void:
 			var line := Rect2(r.position.x, r.position.y + 1, r.size.x, r.size.y - 2)
 			draw_rect(line.grow(-0.5), Pal.INK if on else (Pal.DIM if over else Pal.DARK), false)
 			_icon(String(b[2]), Rect2(line.position, Vector2(ICON_W, line.size.y)), true)
-			Pal.text(self, Vector2(line.position.x + ICON_W + 4, line.position.y + 5), Acts.ITEMS[b[2]]["name"], Pal.INK if on else Pal.DIM)
+			Pal.text(self, Vector2(line.position.x + ICON_W + 4, line.position.y + floorf(line.size.y / 2.0) - 3), Acts.ITEMS[b[2]]["name"], Pal.INK if on else Pal.DIM)
 	draw_rect(Rect2(list.position.x - 12, 0, list.size.x + 24, list.position.y), Pal.BG)
 	draw_rect(Rect2(list.position.x - 12, list.end.y, list.size.x + 24, 216 - list.end.y), Pal.BG)
 	draw_rect(Rect2(list.position.x - 3, list.position.y, 1, list.size.y), Pal.DARK)
@@ -240,7 +240,7 @@ func _gear() -> void:
 
 ## Item th drawn in r from the hero's puppet, as big as whole pixels let
 ## it fit; long ones (over 14 px) lie corner to corner, unless flat (then
-## tall ones lie on their side).
+## only tall ones do).
 func _icon(th: String, r: Rect2, flat := false) -> void:
 	var it: Dictionary = Acts.ITEMS[th]
 	var path := String(Acts.DUEL_UNITS["hero"]["art"])
@@ -257,7 +257,7 @@ func _icon(th: String, r: Rect2, flat := false) -> void:
 		ang = -PI / 4.0
 		box = _icon_box(path, only, pose, Transform2D(ang, Vector2.ZERO))
 	elif flat and box.size.y > box.size.x:
-		ang = -PI / 2.0  # (a quarter turn keeps its pixels square)
+		ang = -PI / 4.0
 		box = _icon_box(path, only, pose, Transform2D(ang, Vector2.ZERO))
 	var sc := clampf(floorf(minf(room / box.size.x, (r.size.y - 6.0) / box.size.y)), 1.0, 3.0)
 	var t := Transform2D(ang, Vector2(sc, sc), 0.0, Vector2.ZERO)
