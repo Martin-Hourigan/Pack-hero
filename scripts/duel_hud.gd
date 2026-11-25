@@ -240,7 +240,7 @@ func _gear() -> void:
 
 ## Item th drawn in r from the hero's puppet, as big as whole pixels let
 ## it fit; long ones (over 14 px) lie corner to corner, unless flat (then
-## only tall ones do).
+## tall ones lie on their side: _icon_lying).
 func _icon(th: String, r: Rect2, flat := false) -> void:
 	var it: Dictionary = Acts.ITEMS[th]
 	var path := String(Acts.DUEL_UNITS["hero"]["art"])
@@ -257,13 +257,42 @@ func _icon(th: String, r: Rect2, flat := false) -> void:
 		ang = -PI / 4.0
 		box = _icon_box(path, only, pose, Transform2D(ang, Vector2.ZERO))
 	elif flat and box.size.y > box.size.x:
-		ang = -PI / 4.0
-		box = _icon_box(path, only, pose, Transform2D(ang, Vector2.ZERO))
+		_icon_lying(path, only, pose, r)
+		return
 	var sc := clampf(floorf(minf(room / box.size.x, (r.size.y - 6.0) / box.size.y)), 1.0, 3.0)
 	var t := Transform2D(ang, Vector2(sc, sc), 0.0, Vector2.ZERO)
 	box = _icon_box(path, only, pose, t)
 	t.origin = (r.get_center() - box.get_center()).round()
 	RigArt.draw(self, path, Transform2D.IDENTITY, {"only": only, "pose": pose, "world": {"hand_r": t, "hand_l": t}})
+
+
+## A tall item (a bow) drawn flat in r: on its side, a quarter turn (which
+## keeps its pixels square), its arrow as it is, along it, below.
+func _icon_lying(path: String, only: Array, pose: Dictionary, r: Rect2) -> void:
+	var bow := []
+	var arrow := []
+	for n in only:
+		(arrow if "arrow" in String(n) else bow).append(n)
+	var sc := 1.0
+	var t := Transform2D()
+	var b1 := Rect2()
+	var a1 := Rect2()
+	var w := 0.0
+	var h := 0.0
+	for i in 2:  # (sized at 1, then at the size that fits)
+		t = Transform2D(-PI / 2.0, Vector2(sc, sc), 0.0, Vector2.ZERO)
+		b1 = _icon_box(path, bow, pose, t)
+		a1 = _icon_box(path, arrow, pose, Transform2D(0.0, Vector2(sc, sc), 0.0, Vector2.ZERO)) if not arrow.is_empty() else Rect2()
+		w = maxf(b1.size.x, a1.size.x)
+		h = b1.size.y + (a1.size.y + sc if not arrow.is_empty() else 0.0)
+		if i == 0:
+			sc = clampf(floorf(minf((r.size.x - 6.0) / w, (r.size.y - 6.0) / h)), 1.0, 3.0)
+	var top := (r.get_center() - Vector2(w, h) / 2.0).round()
+	t.origin = (Vector2(top.x + (w - b1.size.x) / 2.0, top.y) - b1.position).round()
+	RigArt.draw(self, path, Transform2D.IDENTITY, {"only": bow, "pose": pose, "world": {"hand_r": t, "hand_l": t}})
+	if not arrow.is_empty():
+		var u := Transform2D(0.0, Vector2(sc, sc), 0.0, (Vector2(top.x + (w - a1.size.x) / 2.0, top.y + b1.size.y + sc) - a1.position).round())
+		RigArt.draw(self, path, Transform2D.IDENTITY, {"only": arrow, "pose": pose, "world": {"hand_r": u, "hand_l": u}})
 
 
 ## The box an icon's shapes cover, its hand placed by t.

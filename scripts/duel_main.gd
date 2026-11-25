@@ -449,7 +449,7 @@ func menu_buttons() -> Array:
 
 const CELL := 32.0  # a gear screen slot, px
 const LIST := Rect2(96, 8, 192, 174)  # the gear screen's list
-const LINE := 22.0  # px an item's line
+const LINE := 18.0  # px an item's line
 const HEAD := 13.0  # px a heading's line
 
 
