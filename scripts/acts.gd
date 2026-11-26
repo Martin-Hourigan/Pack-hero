@@ -253,6 +253,9 @@ const GEAR := [
 	["STAVES", ["staff"]],
 	["TRICK WEAPONS", ["quarterstaff", "greatspear"]],
 ]
+## GEAR headings left off the gear screen for now (their items still work,
+## and are still tested).
+const GEAR_OFF := ["TRICK WEAPONS"]
 
 
 ## Every item on the gear screen, in its order.

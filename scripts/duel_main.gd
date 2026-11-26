@@ -459,6 +459,8 @@ func gear_lines() -> Array:
 	var out := []
 	var y := LIST.position.y
 	for g in Acts.GEAR:
+		if g[0] in Acts.GEAR_OFF:
+			continue
 		out.append([Rect2(LIST.position.x, y, LIST.size.x, HEAD), "head:", g[0]])
 		y += HEAD
 		for th in g[1]:

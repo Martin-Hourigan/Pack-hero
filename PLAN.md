@@ -865,3 +865,10 @@ SHOT WINDUPS (Martin, 2026-11-25)
 - The greatbow longer still: ARROW 12 (was 9), HEAVY SHOT 14 (was 11).
 BUILT. The numbers are Claude's picks (PLACEHOLDER); the clips were
 stretched to fit (their windup frames spread over the new steps).
+
+TRICK WEAPONS OFF FOR NOW (Martin, 2026-11-26)
+==============================================
+Not sure yet whether to go trick weapons or standard weapons, so the trick
+weapons are left off the gear screen (Acts.GEAR_OFF); they keep working,
+are kept up to date and are still tested. Take "TRICK WEAPONS" out of
+GEAR_OFF to bring them back.
