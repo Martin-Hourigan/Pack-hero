@@ -76,8 +76,15 @@ PLACEHOLDER
 - The time limit is only for the READY slots (not a weapon card's swings,
   nor FIRE / POISON on the blade); held WAIT counts as time moving.
 - The deck: 18 cards (FIRE and FIRE ARROW twice, ROOTS twice).
-- The map's in evening light in this mode (in the dark you're only a grey
-  outline, so the colours didn't show). A mossy floor.
+- A mossy floor.
+
+DARK AGAIN, SLOWER ARCHERS (2026-12-14)
+- v0.12 had the card mode's map in evening light (Claude's change, not
+  asked for): enemies saw you from right across a room. Dark again, the
+  same as the weapons mode.
+- DECIDED (Martin): the archer fires at least 3 times too fast. BUILT, both
+  modes: a shot every 27 steps (was 9). PLACEHOLDER: draws for 10 (was 4),
+  4 to lower the bow (was 1), then waits 12 (was 3); the clip's stretched.
 
 ## The duel
 

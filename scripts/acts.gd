@@ -422,7 +422,7 @@ const SPEARMAN := {"ai": "melee", "humanoid": true, "attacks": ["thrust"], "walk
 ## Keeps away and shoots arrows (Acts.SHOTS).
 const ARCHER := {"ai": "archer", "humanoid": true, "attacks": ["shoot"], "walk": 3.5, "near": 50.0, "far": 140.0, "turn": 30.0,
 	"poise": 20, "stagger": 3, "calm": 6,
-	"shoot": {"clip": "shoot", "wind": 4, "swing": 1, "rec": 1, "shot": "arrow", "after": 3}}
+	"shoot": {"clip": "shoot", "wind": 10, "swing": 1, "rec": 4, "shot": "arrow", "after": 12}}
 const FOES := {"knight": KNIGHT, "soldier": SOLDIER, "spearman": SPEARMAN, "archer": ARCHER}
 
 
@@ -479,6 +479,6 @@ const DECK := ["heavy", "heavy", "heavy", "fire", "fire", "poison", "heavy bolt"
 ## deal: the cards he starts holding; most: the most he can hold; readied:
 ## how many at once; keep: s (while time's moving) a readied one lasts;
 ## draw: cards a LIGHT that hits draws; wind: steps of wind-up left on a
-## readied one; sun: the map's light (SUNS); hands: what he holds.
-const CARD_RULES := {"deal": 3, "most": 5, "readied": 2, "keep": 10.0, "draw": 1, "wind": 1, "sun": "evening",
+## readied one; hands: what he holds.
+const CARD_RULES := {"deal": 3, "most": 5, "readied": 2, "keep": 10.0, "draw": 1, "wind": 1,
 	"hands": {"left": ["kite shield", "kite shield"], "right": ["longsword", "longsword"]}}

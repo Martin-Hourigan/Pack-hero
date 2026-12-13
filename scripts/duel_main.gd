@@ -226,9 +226,9 @@ func run_map() -> Dictionary:
 
 func begin() -> void:
 	var m := run_map()
-	if flags.has("sun") or cards:
+	if flags.has("sun"):
 		m = m.duplicate()
-		m["sun"] = flags.get("sun", Acts.CARD_RULES["sun"])  # the map outside (always, for the druid)
+		m["sun"] = flags["sun"]  # dev: the map outside
 	if cards:
 		duel = CardDuel.new(int(flags.get("seed", "0")), Acts.DECK, m, int(flags.get("room", "0")), memory_cards)
 	else:
