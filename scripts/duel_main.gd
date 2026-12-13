@@ -1,9 +1,17 @@
 extends Node2D
-## The hero against the big knight (duel.gd), and the way to the raptor
-## fight kept from Pack-free (scenes/main.tscn).
+## The hero against the big knight: with cards (card_duel.gd, the main
+## mode), or with weapons through the map (duel.gd); and the way to the
+## raptor fight kept from Pack-free (scenes/main.tscn).
 ##
-## Title: Space the knight, R the raptor (not on the phone: its controls are
-## keys). The update button checks GitHub for a newer APK.
+## Title: Space the cards, W the weapons, R the raptor (not on the phone:
+## its controls are keys).
+## With cards: the buttons are all on the left, his hand of cards and what
+## he's readied on the right. Tapping a HEAVY or a readied one makes it the
+## tool (then aim it, like the rest); any other card just happens. Keys:
+## W MOVE, R ROLL, E LIGHT, T FLASK, F GUARD, Q LOCK, C CROUCH, Space WAIT,
+## 1-5 the cards, Z and X what's readied. Dev flags: --cards (straight in),
+## --deal=heavy,fire_arrow (his hand), --ready=heavy_bolt (readied).
+## The rest of this is the weapons mode. The update button checks GitHub for a newer APK.
 ## Gear (before the knight): two slots a hand down each side (the top one
 ## held first), between them a list of every item, a line each, under
 ## headings (Acts.GEAR); drag it (or the mouse wheel) to scroll. Tap a slot
@@ -55,7 +63,18 @@ const SAME_TAP := 10.0  # px: a second tap this near the aim does it
 const VIEW := Rect2(84, 0, 216, 216)  # the world's square on the screen
 const DRAG := 6.0  # px a press moves before it's a drag (to look around)
 
+## With cards: the always-there tools (key, tool, label) and every
+## button's place.
+const CARD_TOOLS := [["W", "move", "MOVE"], ["R", "roll", "ROLL"], ["E", "right:light", "LIGHT"], ["T", "flask", "FLASK"], ["SPC", "wait", "WAIT"]]
+const CARD_KEYS := {KEY_W: "move", KEY_R: "roll", KEY_E: "right:light", KEY_T: "flask"}
+const CARD_PLACES := {"move": Rect2(4, 24, 76, 18), "roll": Rect2(4, 44, 76, 16), "right:light": Rect2(4, 62, 76, 18),
+	"guard": Rect2(4, 82, 76, 16), "flask": Rect2(4, 100, 76, 16), "wait": Rect2(4, 118, 76, 16),
+	"lock": Rect2(4, 142, 76, 16), "crouch": Rect2(4, 160, 76, 16), "back": Rect2(4, 194, 22, 18)}
+const CARD_AT := Rect2(304, 20, 76, 24)  # the first card in his hand
+const READY_AT := Rect2(304, 154, 37, 24)  # the first READY slot
+
 var duel: Duel
+var cards := true  # the mode: with cards, or with weapons
 var mode := "title"  # title, gear, duel
 var gear := {"left": Array(Acts.HANDS["left"]).duplicate(), "right": Array(Acts.HANDS["right"]).duplicate()}
 var flags := {}
@@ -123,9 +142,13 @@ func _ready() -> void:
 			gear["left"][0] = lr[0]
 			gear["right"][0] = lr[1]
 	if flags.has("gearscreen"):
+		cards = false
 		mode = "gear"
 		gear_scroll = clampf(float(flags.get("gearscroll", "0")), 0.0, gear_scroll_max())
-	if flags.has("duel"):
+	if flags.has("cards"):
+		_begin_cards_flags()
+	elif flags.has("duel"):
+		cards = false
 		begin()
 		if flags.has("at"):
 			var xy := String(flags["at"]).split(",")
@@ -152,6 +175,33 @@ func _ready() -> void:
 		menu = String(flags.get("menu", ""))
 
 
+## Dev: straight into the cards, with --deal, --ready, --at, --dohero,
+## --steps, --tool.
+func _begin_cards_flags() -> void:
+	begin()
+	var d: CardDuel = duel
+	var n := 100
+	if flags.has("deal"):
+		d.in_hand.clear()
+		for k in String(flags["deal"]).replace("_", " ").split(","):
+			d.in_hand.append({"n": n, "k": k})
+			n += 1
+	if flags.has("ready"):
+		for k in String(flags["ready"]).replace("_", " ").split(","):
+			d.readied[d._free_slot()] = {"n": n, "k": k}
+			n += 1
+	if flags.has("at"):
+		var xy := String(flags["at"]).split(",")
+		d.hero.pos = Vector2(float(xy[0]), float(xy[1]))
+	if flags.has("dohero"):
+		d.plan(String(flags["dohero"]).replace("_", " "), d.knight.pos)
+	for i in int(flags.get("steps", "0")):
+		if d.hero.idle():
+			d.hero.cur = d.shape("wait", d.hero.pos)
+		d.step()
+	tool = String(flags.get("tool", tool)).replace("_", " ")
+
+
 ## The map: Acts.MAP, or one room of --foes' in a column on the right of
 ## the old arena (they've seen you).
 func run_map() -> Dictionary:
@@ -169,7 +219,10 @@ func begin() -> void:
 	if flags.has("sun"):
 		m = m.duplicate()
 		m["sun"] = flags["sun"]  # dev: the map outside
-	duel = Duel.new(int(flags.get("seed", "0")), gear, m, int(flags.get("room", "0")), memory)
+	if cards:
+		duel = CardDuel.new(int(flags.get("seed", "0")))
+	else:
+		duel = Duel.new(int(flags.get("seed", "0")), gear, m, int(flags.get("room", "0")), memory)
 	mode = "duel"
 	tool = "move"
 	u = 1.0
@@ -195,7 +248,7 @@ func _process(dt: float) -> void:
 		if tool.ends_with(":backstab") and duel.spec(tool).is_empty():
 			tool = tool.split(":")[0] + ":light"  # no BACKSTAB now
 		if ":" in tool and duel.spec(tool).is_empty():
-			tool = "move"  # its item has been put away or changed
+			tool = "right:light" if cards else "move"  # its item's been put away or changed (or the card's used)
 		duel.fx(dt)
 		_camera(dt)
 		u = minf(u + dt / step_t, 1.0)
@@ -342,6 +395,11 @@ const PLACES := {"move": Rect2(4, 28, 76, 18), "roll": Rect2(4, 50, 76, 18), "ha
 ## what's in it (held in both hands: only that hand's).
 func buttons() -> Array:
 	var out := []
+	if cards:
+		for t in CARD_TOOLS:
+			out.append([CARD_PLACES[t[1]], t[1], t[2] if touch else "%s %s" % [t[0], t[2]]])
+		out.append([CARD_PLACES["back"], "back", "<"])
+		return out
 	for t in TOOLS:
 		var id: String = t[1]
 		var label := id.to_upper()
@@ -356,6 +414,32 @@ func buttons() -> Array:
 	return out
 
 
+## His hand of cards and the READY slots, down the right: [rect, id].
+func card_buttons() -> Array:
+	var out := []
+	if not cards:
+		return out
+	var d: CardDuel = duel
+	for i in d.in_hand.size():
+		out.append([Rect2(CARD_AT.position + Vector2(0, (CARD_AT.size.y + 2) * i), CARD_AT.size), "card:%d" % int(d.in_hand[i]["n"])])
+	for i in d.readied.size():
+		out.append([Rect2(READY_AT.position + Vector2((READY_AT.size.x + 2) * i, 0), READY_AT.size), "ready:%d" % i])
+	return out
+
+
+## Card (or READY slot) id tapped: picked to aim, or it just happens.
+func _card(id: String) -> void:
+	var d: CardDuel = duel
+	menu = ""
+	if d.card_of(id).is_empty():
+		return
+	if d.aimed_card(id):
+		tool = id
+		aimed = false
+	else:
+		act(id, duel.hero.pos)
+
+
 ## The toggles: LOCK and CROUCH on the left, 2H and GUARD on the right:
 ## [rect, id, label].
 const TOGGLE_PLACES := {"lock": Rect2(4, 140, 76, 16), "crouch": Rect2(4, 160, 76, 16),
@@ -363,7 +447,9 @@ const TOGGLE_PLACES := {"lock": Rect2(4, 140, 76, 16), "crouch": Rect2(4, 160, 7
 func toggle_buttons() -> Array:
 	var out := []
 	for t in TOGGLES:
-		out.append([TOGGLE_PLACES[t[1]], t[1], t[2] if touch else "%s %s" % [t[0], t[2]]])
+		if cards and t[1] == "two":
+			continue
+		out.append([(CARD_PLACES if cards else TOGGLE_PLACES)[t[1]], t[1], t[2] if touch else "%s %s" % [t[0], t[2]]])
 	return out
 
 
@@ -428,7 +514,7 @@ func menu_buttons() -> Array:
 	if menu == "move":
 		var out := []
 		for i in WALKS.size():
-			out.append([Rect2(VIEW.position.x + 2.0, PLACES["move"].position.y + 18 * i, 80, 16), "walk:" + WALKS[i][0], WALKS[i][1]])
+			out.append([Rect2(VIEW.position.x + 2.0, (CARD_PLACES if cards else PLACES)["move"].position.y + 18 * i, 80, 16), "walk:" + WALKS[i][0], WALKS[i][1]])
 		return out
 	var at := Rect2()
 	for b in buttons():
@@ -505,9 +591,10 @@ func gear_hit(p: Vector2) -> String:
 
 ## The title's buttons: [rect, id, label].
 func title_buttons() -> Array:
-	var out := [[Rect2(132, 92, 120, 20), "knight", "THE KNIGHT" if touch else "SPACE  THE KNIGHT"]]
+	var out := [[Rect2(122, 76, 140, 30), "cards", "CARDS" if touch else "SPACE  CARDS"],
+		[Rect2(147, 114, 90, 16), "weapons", "WEAPONS" if touch else "W  WEAPONS"]]
 	if not OS.has_feature("mobile"):
-		out.append([Rect2(132, 118, 120, 20), "raptor", "R  THE RAPTOR"])
+		out.append([Rect2(147, 136, 90, 16), "raptor", "R  THE RAPTOR"])
 	out.append([Rect2(256, 190, 124, 20), "update", update_label()])
 	return out
 
@@ -519,6 +606,15 @@ func _hit(list: Array, p: Vector2) -> String:
 	return ""
 
 
+## Off the title: into the card fight, or the weapons' gear screen.
+func _start(with_cards: bool) -> void:
+	cards = with_cards
+	if cards:
+		begin()
+	else:
+		mode = "gear"
+
+
 func _press(p: Vector2) -> void:
 	if mode == "title":
 		match _hit(title_buttons(), p):
@@ -526,11 +622,10 @@ func _press(p: Vector2) -> void:
 				_update_tap()
 			"raptor":
 				get_tree().change_scene_to_file("res://scenes/main.tscn")
-			"knight":
-				mode = "gear"
-			_:
-				if not touch:
-					mode = "gear"
+			"cards":
+				_start(true)
+			"weapons":
+				_start(false)
 		return
 	if mode == "gear":
 		if touch:
@@ -572,6 +667,10 @@ func _press(p: Vector2) -> void:
 	var tg := _hit(toggle_buttons(), p)
 	if tg != "":
 		toggle(tg)
+		return
+	var c := _hit(card_buttons(), p)
+	if c != "":
+		_card(c)
 		return
 	var b := _hit(buttons(), p)
 	if b == "" and VIEW.has_point(p):
@@ -627,7 +726,9 @@ func _key(k: int, echo: bool) -> void:
 		if echo:
 			return
 		if k == KEY_SPACE or k == KEY_ENTER:
-			mode = "gear"
+			_start(true)
+		elif k == KEY_W:
+			_start(false)
 		elif k == KEY_R:
 			get_tree().change_scene_to_file("res://scenes/main.tscn")
 		return
@@ -649,6 +750,10 @@ func _key(k: int, echo: bool) -> void:
 		if (k == KEY_SPACE or k == KEY_ENTER) and not echo:
 			begin()
 		return
+	if cards and k != KEY_SPACE:
+		if not echo:
+			_card_key(k)
+		return
 	if TOGGLE_KEYS.has(k) and not echo:
 		toggle(TOGGLES[TOGGLE_KEYS.find(k)][1])
 	elif KEYS.has(k) and not echo:
@@ -668,6 +773,26 @@ func _key(k: int, echo: bool) -> void:
 		_wait()
 
 
+## A key, with cards.
+func _card_key(k: int) -> void:
+	var d: CardDuel = duel
+	if CARD_KEYS.has(k):
+		var t: String = CARD_KEYS[k]
+		if t == "flask":
+			act(t, duel.hero.pos)
+		elif t == "move" and tool == "move":
+			menu = "" if menu == "move" else "move"
+		else:
+			tool = t
+			menu = ""
+	elif k >= KEY_1 and k <= KEY_9 and k - KEY_1 < d.in_hand.size():
+		_card("card:%d" % int(d.in_hand[k - KEY_1]["n"]))
+	elif k == KEY_Z or k == KEY_X:
+		_card("ready:%d" % (0 if k == KEY_Z else 1))
+	elif TOGGLE_KEYS.has(k):
+		toggle(TOGGLES[TOGGLE_KEYS.find(k)][1])
+
+
 func _wait() -> void:
 	if act("wait", duel.hero.pos):
 		waited_at = clock
@@ -681,7 +806,8 @@ func act(k: String, at: Vector2) -> bool:
 	var ok := duel.plan(k, at)
 	if ok:
 		homing = true
-		_step()
+		if not duel.hero.idle():  # (an instant card takes no step)
+			_step()
 	return ok
 
 

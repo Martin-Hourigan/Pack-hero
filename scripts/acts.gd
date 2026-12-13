@@ -420,3 +420,37 @@ const ARCHER := {"ai": "archer", "humanoid": true, "attacks": ["shoot"], "walk":
 	"poise": 20, "stagger": 3, "calm": 6,
 	"shoot": {"clip": "shoot", "wind": 4, "swing": 1, "rec": 1, "shot": "arrow", "after": 3}}
 const FOES := {"knight": KNIGHT, "soldier": SOLDIER, "spearman": SPEARMAN, "archer": ARCHER}
+
+
+# ---------------------------------------------------------------- cards
+## The card mode (card_duel.gd). All PLACEHOLDER.
+## A card's kind:
+## "attack": the HEAVY of the weapon he's holding, aimed, then used up.
+## "instant": happens at once, no steps. coat: the BURNS entry his next
+## melee hit puts on.
+## "ready": his wind-up now (`steps` of the item's clip `clip`), then it's
+## kept in one of the READY slots to be shot later, with only the last
+## step(s) of its wind-up (CARD_RULES wind). item, does: the ITEMS entry it
+## shoots.
+## "weapon": he holds `item` instead of his own weapon for `swings` swings.
+## st: the stamina playing it takes (an attack: what the weapon's takes).
+const CARDS := {
+	"heavy": {"name": "HEAVY", "kind": "attack"},
+	"fire": {"name": "FIRE", "kind": "instant", "coat": "fire", "st": 10},
+	"poison": {"name": "POISON", "kind": "instant", "coat": "poison", "st": 10},
+	"heavy bolt": {"name": "HEAVY BOLT", "kind": "ready", "item": "staff", "does": "heavy bolt", "clip": "st_heavy", "steps": 9, "st": 40},
+	"fire arrow": {"name": "FIRE ARROW", "kind": "ready", "item": "bow", "does": "fire arrow", "clip": "bow_shot", "steps": 7, "st": 15},
+	"heavy shot": {"name": "HEAVY SHOT", "kind": "ready", "item": "bow", "does": "heavy shot", "clip": "bow_heavy", "steps": 9, "st": 30},
+	"poison bolt": {"name": "POISON BOLT", "kind": "ready", "item": "crossbow", "does": "poison bolt", "clip": "xb_reload", "steps": 4, "st": 10},
+	"claymore": {"name": "CLAYMORE", "kind": "weapon", "item": "claymore", "swings": 5, "st": 0},
+	"pike": {"name": "PIKE", "kind": "weapon", "item": "pike", "swings": 5, "st": 0},
+	"dagger": {"name": "DAGGER", "kind": "weapon", "item": "dagger", "swings": 5, "st": 0},
+}
+## The deck he starts with.
+const DECK := ["heavy", "heavy", "heavy", "fire", "poison", "heavy bolt", "fire arrow", "heavy shot",
+	"poison bolt", "claymore", "pike", "dagger"]
+## deal: the cards he starts holding; most: the most he can hold; readied:
+## how many at once; draw: cards a LIGHT that hits draws; wind: steps of
+## wind-up left on a readied one; hands: what he holds.
+const CARD_RULES := {"deal": 3, "most": 5, "readied": 2, "draw": 1, "wind": 1,
+	"hands": {"left": ["kite shield", "kite shield"], "right": ["longsword", "longsword"]}}

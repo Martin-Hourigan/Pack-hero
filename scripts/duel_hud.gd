@@ -39,6 +39,8 @@ func _draw() -> void:
 	_bars(d)
 	_alerts(d)
 	_tools(d)
+	if d is CardDuel:
+		_cards(d)
 	if d.result != "":
 		_result(d)
 
@@ -149,7 +151,7 @@ func _tools(d: Duel) -> void:
 		var col: Color = Pal.INK if picked or main.held == id or (hand != "" and main.menu == hand) else Pal.DIM
 		if hand != "" and d.options(hand).has("backstab") and fmod(main.clock, 0.6) < 0.3:
 			col = Pal.INK  # a BACKSTAB to do: it flickers
-		if (id == "roll" and d.cost(id) > d.stamina) or (id == "flask" and d.flasks <= 0):
+		if (id in ["roll", "right:light"] and d.cost(id) > d.stamina) or (id == "flask" and d.flasks <= 0):
 			col = Pal.DIM.darkened(0.45)
 		var r: Rect2 = b[0]
 		r.position.x += _wig(d, id)
@@ -157,6 +159,8 @@ func _tools(d: Duel) -> void:
 		if id == "move":
 			under = main.walk_name()
 		_button(r, b[2], col, picked, under)
+		if id == "right:light":
+			_light(d, r, b[2], col)
 	for b in main.menu_buttons():
 		var id: String = b[1]
 		var sp := d.spec(id)
@@ -172,6 +176,74 @@ func _tools(d: Duel) -> void:
 		_button(r, b[2], col, on)
 	var s := str(d.step_n)
 	Pal.text(self, Vector2(380 - Pal.width(s), 204), s, Pal.DARK.lightened(0.2))
+
+
+## LIGHT's button, with cards: under it the weapon it swings, the swings a
+## weapon card has left, in the colour of what's on the blade.
+func _light(d: CardDuel, r: Rect2, label: String, col: Color) -> void:
+	var s := String(d.item("right")["name"])
+	if not d.weapon.is_empty():
+		s += " %d" % d.swings
+	draw_rect(r.grow(-1), Pal.BG)
+	Pal.text(self, r.position + Vector2(round((r.size.x - Pal.width(label)) / 2.0), 4), label, col)
+	Pal.text(self, r.position + Vector2(round((r.size.x - Pal.width(s)) / 2.0), 10), s,
+		Pal.DIM if d.coat == "" else Color(Acts.BURNS[d.coat]["col"]))
+
+
+## His hand of cards and the READY slots. A card: its picture, its name,
+## what kind it is and the steps it takes, the stamina it takes.
+const KINDS := {"attack": "SWING", "ready": "READY", "weapon": "WEAPON", "instant": "INSTANT"}
+func _cards(d: CardDuel) -> void:
+	var n := 0
+	for b in main.card_buttons():
+		var id: String = b[1]
+		var r: Rect2 = b[0]
+		var c := d.card_of(id)
+		var on: bool = main.tool == id
+		if id.begins_with("ready:"):
+			r.position.x += _wig(d, "readied")
+			draw_rect(r.grow(-0.5), Pal.INK if on else (Pal.DARK if c.is_empty() else Pal.DIM), false)
+			if not c.is_empty():
+				_card_icon(d, c, Rect2(r.position + Vector2(7, 0), Vector2(24, 24)))
+				# (which shot: the same bow shoots several)
+				draw_rect(Rect2(r.position + Vector2(3, r.size.y - 4), Vector2(r.size.x - 6, 1)), Color(Acts.SHOTS[d.spec(id)["shot"]]["col"]))
+			if not main.touch:
+				Pal.text(self, r.position + Vector2(3, 3), "Z" if id == "ready:0" else "X", Pal.DIM)
+			continue
+		n += 1
+		var t := CardDuel.data(c)
+		var no := d.cost(id) > d.stamina
+		draw_rect(r, Pal.BG)
+		draw_rect(r.grow(-0.5), Pal.INK if on else (Pal.DARK if no else Pal.DIM), false)
+		_card_icon(d, c, Rect2(r.position, Vector2(24, 24)))
+		var x := r.position.x + 26
+		Pal.text(self, Vector2(x, r.position.y + 5), String(t["name"]), Pal.DIM.darkened(0.45) if no else Pal.INK)
+		var under: String = KINDS[t["kind"]]
+		if t["kind"] in ["attack", "ready"]:
+			under += " %d" % d.steps_of(id)
+		Pal.text(self, Vector2(x, r.position.y + 14), under, Pal.DIM)
+		if d.cost(id) > 0:
+			var st := str(d.cost(id))
+			Pal.text(self, Vector2(r.end.x - 3 - Pal.width(st), r.position.y + 14), st, STEAL.darkened(0.45) if no else STEAL)
+		if not main.touch:
+			Pal.text(self, r.position + Vector2(3, 3), str(n), Pal.DIM)
+	Pal.text(self, Vector2(304, 184), "DECK %d" % d.deck.size(), Pal.DIM)
+	var s := "USED %d" % d.used.size()
+	Pal.text(self, Vector2(380 - Pal.width(s), 184), s, Pal.DIM)
+
+
+## A drop: an instant's picture, coloured as what it puts on the blade.
+const DROP := ["...#...", "...#...", "..###..", "..###..", ".#####.", "#######", "#######", "#######", ".#####."]
+func _card_icon(d: CardDuel, c: Dictionary, r: Rect2) -> void:
+	var t := CardDuel.data(c)
+	if t.has("coat"):
+		var at := (r.get_center() - Vector2(3, 4)).round()
+		for y in DROP.size():
+			for x in 7:
+				if DROP[y][x] == "#":
+					draw_rect(Rect2(at + Vector2(x, y), Vector2(1, 1)), Color(Acts.BURNS[t["coat"]]["col"]))
+		return
+	_icon(String(t["item"]) if t.has("item") else d.item_key("right"), r)
 
 
 ## A button; `under` is a second, dimmer line below the label.
@@ -313,7 +385,7 @@ func _icon_box(path: String, only: Array, pose: Dictionary, t: Transform2D) -> R
 func _title() -> void:
 	for b in main.title_buttons():
 		var col := Pal.DIM
-		if b[1] == "knight" and fmod(main.clock, 1.0) >= 0.8:
+		if b[1] == "cards":
 			col = Pal.INK
 		elif b[1] == "update" and main.update_state in ["new", "downloading", "ready", "download_failed"]:
 			col = Pal.INK

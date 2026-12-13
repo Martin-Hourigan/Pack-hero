@@ -8,6 +8,39 @@ Nothing new goes in until it's agreed here. One thing at a time, each
 finished before the next. Labels as below (DECIDED / PLACEHOLDER / LATER /
 OPEN).
 
+## CARDS: the main mode (2026-12-14)
+
+DECIDED (Martin)
+- A deck builder on this game's fighting: standard attacks always there,
+  special attacks as cards. Some cards are instant, some are readied and
+  shot later (you can stock them up), some change your weapon.
+- It's a new mode in Pack-hero, the default; the game as it was is the
+  second, smaller button on the title (WEAPONS).
+DECIDED (Claude's suggestions, not objected to)
+- Always there: MOVE, ROLL, LIGHT, GUARD, FLASK, WAIT, LOCK, CROUCH.
+- A LIGHT that hits draws a card.
+- A weapon card lasts a number of swings, then your own weapon's back.
+- Two readied at once; being hit doesn't lose them.
+- HEAVY is a card: the HEAVY of whatever weapon you're holding.
+- First version: the knight's arena only, 12 cards.
+BUILT: scripts/card_duel.gd (on top of duel.gd); Acts.CARDS, DECK,
+CARD_RULES; tests/card_checks.gd. Always-there buttons on the left, cards
+and the READY slots on the right.
+PLACEHOLDER
+- The deck: HEAVY x3, FIRE, POISON, HEAVY BOLT, FIRE ARROW, HEAVY SHOT,
+  POISON BOLT, CLAYMORE, PIKE, DAGGER. Dealt 3, hold 5 at most. Used cards
+  are shuffled back in when the deck runs out.
+- The instants: FIRE and POISON, your next melee hit burns or poisons.
+- Weapon cards: 1 step, no stamina, 5 swings (LIGHT or HEAVY, hit or miss);
+  another weapon card replaces the one held. The claymore's two-handed (no
+  shield, its own block); pike and dagger keep the shield.
+- Readying takes the attack's wind-up and its stamina; shooting it then has
+  1 step of wind-up and costs none. Hit while readying: the card stays in
+  your hand, the stamina's gone. Readying drops GUARD.
+- Starts with the longsword and kite shield; no gear screen, no 2H, no
+  BACKSTAB.
+OPEN: more instants (Martin's); winning cards and a run; the map.
+
 ## The duel
 
 DECIDED (Martin, 2026-11-20)
