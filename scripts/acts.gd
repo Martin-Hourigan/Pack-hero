@@ -86,18 +86,22 @@ const ARENA := Rect2(12, 12, 360, 158)
 ## roof; windows: {at (its top end, on the wall), len, side (the wall it's
 ## in: "east" or "west"), doorway (down to the ground)}. All PLACEHOLDER.
 const MAP := {
-	"areas": [Rect2(0, 0, 360, 200), Rect2(420, 0, 420, 260), Rect2(400, 320, 460, 320), Rect2(0, 380, 360, 200)],
+	"areas": [Rect2(-160, 0, 520, 200), Rect2(420, 0, 420, 260), Rect2(400, 320, 460, 320), Rect2(0, 380, 360, 200)],
 	"halls": [Rect2(360, 80, 60, 40), Rect2(608, 260, 40, 60), Rect2(360, 460, 40, 40)],
 	"doors": [{"rect": Rect2(384, 80, 8, 40)}, {"rect": Rect2(608, 284, 40, 8)},
 		{"rect": Rect2(376, 460, 8, 40), "boss": true}],
 	"boss": 3,
-	"starts": [Vector2(24, 100), Vector2(444, 100), Vector2(630, 344), Vector2(340, 480)],
+	"starts": [Vector2(-136, 100), Vector2(444, 100), Vector2(630, 344), Vector2(340, 480)],
 	"pillars": [Rect2(600, 100, 40, 60), Rect2(520, 460, 36, 36), Rect2(700, 380, 36, 80)],
 	"shrubs": [Rect2(140, 40, 32, 32), Rect2(500, 180, 32, 32), Rect2(460, 560, 32, 32)],
-	"low walls": [Rect2(180, 128, 8, 40), Rect2(680, 60, 8, 40), Rect2(580, 360, 8, 40), Rect2(760, 500, 40, 8)],
+	"low walls": [Rect2(20, 108, 8, 40), Rect2(100, 92, 8, 40), Rect2(180, 128, 8, 40), Rect2(680, 60, 8, 40), Rect2(580, 360, 8, 40), Rect2(760, 500, 40, 8)],
 	"outside": [0],
-	"trees": [{"at": Vector2(80, 48), "r": 22.0}, {"at": Vector2(112, 160), "r": 26.0},
-		{"at": Vector2(216, 36), "r": 24.0}, {"at": Vector2(312, 164), "r": 22.0}],
+	# Trees along the top of the first area: shade most of the way to the
+	# first enemies.
+	"trees": [{"at": Vector2(-96, 44), "r": 24.0}, {"at": Vector2(-48, 160), "r": 26.0}, {"at": Vector2(12, 42), "r": 26.0},
+		{"at": Vector2(46, 46), "r": 26.0}, {"at": Vector2(80, 44), "r": 26.0}, {"at": Vector2(118, 46), "r": 26.0},
+		{"at": Vector2(112, 160), "r": 26.0}, {"at": Vector2(184, 42), "r": 26.0}, {"at": Vector2(216, 36), "r": 24.0},
+		{"at": Vector2(312, 164), "r": 22.0}],
 	"skylights": [Rect2(484, 56, 56, 48), Rect2(660, 188, 48, 36), Rect2(560, 530, 64, 48), Rect2(140, 448, 80, 64)],
 	"windows": [{"at": Vector2(360, 80), "len": 40, "side": "west", "doorway": true},
 		{"at": Vector2(420, 176), "len": 40, "side": "west"}, {"at": Vector2(840, 24), "len": 36, "side": "east"},

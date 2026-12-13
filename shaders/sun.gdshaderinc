@@ -82,6 +82,9 @@ float sun_value(vec2 world) {
 			float bar = o.x > 0.0 ? sun_bar(p, q.x, q.z, q.y, q.w) : 0.0;
 			v = max(v, 2.0 * sun_cover(p, q, 0.0, 0.0) * (1.0 - sh) * (1.0 - 0.5 * bar));
 		}
+		if (abs(o.z) < 0.5) {
+			r.xz += off * o.x;  // a skylight's glow goes with its patch
+		}
 		v = max(v, clamp((glow - distance(p, clamp(p, r.xy, r.zw))) / 8.0 + 0.5, 0.0, 1.0));
 	}
 	return v * day;

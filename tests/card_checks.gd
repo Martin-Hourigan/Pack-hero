@@ -19,6 +19,7 @@ func _process(_dt: float) -> bool:
 		_run()
 		_areas()
 		_map()
+		_cover()
 		_day()
 		_taps()
 		print("DONE fails=%d" % fails)
@@ -325,6 +326,21 @@ func _map() -> void:
 			check(false, "a part missing", k)
 
 
+## Arrows at someone behind a low wall.
+func _cover() -> void:
+	for crouched in [true, false]:
+		for near in [true, false]:
+			var d := CardDuel.new(1, Acts.DECK, {"area": Rect2(0, 0, 300, 160), "start": Vector2(90 if near else 60, 80),
+				"low walls": [Rect2(100, 60, 8, 40)], "foes": [{"k": "archer", "at": Vector2(180, 80)}]})
+			d.hero.crouch = crouched
+			var hp: int = d.hero.hp
+			d.foes[0].ang = PI
+			d._shoot("arrow", "", d.foes[0])
+			for i in 8:
+				d._fly()
+			check((d.hero.hp == hp) == (crouched and near), "an arrow: %s, %s the wall" % ["crouching" if crouched else "standing", "just behind" if near else "well back from"])
+
+
 ## The sun, shadows, skylights and windows.
 func _day() -> void:
 	var d := CardDuel.new(1, Acts.DECK, Acts.MAP)
@@ -349,6 +365,17 @@ func _day() -> void:
 	var win := Vector2(810, 204)  # inside the east window
 	check(at.call(win, 0.32) == 2 and at.call(win, 0.68) < 2, "an east window: sun in the morning only")
 	check(at.call(Vector2(460, 196), 0.68) == 2 and at.call(Vector2(460, 196), 0.32) < 2, "a west one: the evening only")
+	check(at.call(Vector2(535, 80), 0.5) == 2 and at.call(Vector2(535, 80), 0.36) == 0, "nothing's left where it was")
+	# Up to the first enemies at noon: in the open, then under the trees.
+	d.time = 0.5
+	var seen_at := func(y: float) -> float:
+		for x in range(-136, 240, 2):
+			d.hero.pos = Vector2(x, y)
+			if d.foes.any(func(e): return d.spots(e)):
+				return x
+		return 240.0
+	check(seen_at.call(100.0) > -136.0 + 60.0, "at noon they don't see him where he starts", str(seen_at.call(100.0)))
+	check(seen_at.call(60.0) >= 170.0, "under the trees they don't until he's close", str(seen_at.call(60.0)))
 	# Hiding in it.
 	var f: Unit = d.foes[0]
 	f.pos = Vector2(300, 131)

@@ -1657,6 +1657,23 @@ func _shoot(k: String, unload: String, u: Unit = null) -> void:
 		hero.pose = pose_for(hero, current(hero), hero.cur)
 
 
+## Whether a shot at p going `ang` stops there, at a low wall that someone
+## low it would otherwise hit is just behind (within LOW_SHADOW of it).
+## Shots go over low walls but for that. known: only for those the hero
+## sees (so his aim doesn't give one away).
+func covered(p: Vector2, ang: float, by: Unit, known := false) -> bool:
+	for lw in low_walls:
+		if not Rect2(lw).has_point(p):
+			continue
+		for v in units:
+			if v.side == by.side or not v.alive() or not is_low(v) or _gap(lw, v) > Acts.LOW_SHADOW or (known and not sees(v)):
+				continue
+			var to: Vector2 = (v.pos - p).rotated(-ang)
+			if to.x > 0.0 and absf(to.y) <= _radius(v) + 3.0:
+				return true
+	return false
+
+
 ## Every shot flies its step; one that reaches a body (not its shooter's)
 ## hits it and is gone. Checked SWEEP_CHECKS times along, bodies moving.
 func _fly() -> void:
@@ -1672,6 +1689,11 @@ func _fly() -> void:
 		for k in range(1, Acts.SWEEP_CHECKS + 1):
 			var t := float(k) / Acts.SWEEP_CHECKS
 			var q := a.lerp(b, t)
+			if covered(q, float(s["ang"]), s["by"]):
+				s["p"] = q
+				s["left"] = 0.0
+				_sparks(q, 3, Color(sp["col"]))
+				break
 			for v in units:
 				if v.side == s["by"].side or not v.alive():
 					continue

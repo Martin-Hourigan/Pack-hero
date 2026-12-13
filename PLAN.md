@@ -78,6 +78,19 @@ PLACEHOLDER
 - The deck: 18 cards (FIRE and FIRE ARROW twice, ROOTS twice).
 - A mossy floor.
 
+SNEAKING UP, ARROWS AT LOW WALLS (2026-12-14)
+DECIDED (Martin): the first area longer, so you can sneak up on the first
+enemies; crouching behind a low wall blocks arrows (they still go over it
+at anyone standing).
+BUILT: the first area is 160 px longer to the left, and you start at that
+end (386 px from the nearest enemy, was 226). Trees in a row along its top:
+shade to walk in, up to the shrub. Two more low walls. Duel.covered: a shot
+stops at a low wall if someone low it would have hit is within
+Acts.LOW_SHADOW behind it; the same for every shot, theirs and yours. A
+skylight's glow moves with its patch; its corner marks are gone.
+PLACEHOLDER: how much longer, where the trees and walls are. An archer
+keeps shooting at the wall you're behind.
+
 DAY AND NIGHT (2026-12-14)
 DECIDED (Martin)
 - A simulated day and night, not in every room: the first room is outside,
@@ -104,7 +117,7 @@ tests: card_checks _day. Dev: --time=0.3.
   stops the clock), the button at its left runs or stops it.
 PLACEHOLDER
 - A fight starts just before dawn (about 5 in the morning).
-- 4 trees in the first room, a skylight in each big room, where the
+- Trees in the first room, a skylight in each big room, where the
   windows are. A trunk blocks walking, shots and sight; a canopy only
   throws shade. Windows can't be seen, shot or climbed through.
 - All of Acts.DAY: heights, the longest shadow, how fast dawn comes.
@@ -410,7 +423,8 @@ shut eye; once spotted there's no hiding again (they never give up).
 
 SHRUBS, LOW WALLS, CONES, TURNING (2026-11-21)
 DECIDED (Martin): shrubs and low walls to hide behind or within. Arrows
-and spells pass over both. You can look out of a shrub you're in, but
+and spells pass over both (but not at someone crouching behind a low wall:
+2026-12-14). You can look out of a shrub you're in, but
 your vision range in one is much lower. Enemies have a cone of vision;
 turn speed applies to all their turning. Enemies can hide in shrubs and
 behind low walls too (none do it on purpose yet; later maybe ambushes).

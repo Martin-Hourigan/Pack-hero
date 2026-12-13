@@ -121,6 +121,8 @@ func value(p: Vector2, t: float) -> float:
 		if side == 0 or side * o < 0.0:
 			v = maxf(v, 2.0 * cover(p, r, o * float(w["low"]), o * float(w["high"])) * (1.0 - sh)) if side == 0 \
 				else maxf(v, 2.0 * _beam(p, w, o) * (1.0 - sh))
+		if side == 0:
+			r.position.x += o * float(w["low"])  # (a skylight's glow goes with its patch)
 		var near := p.clamp(r.position, r.end).distance_to(p)
 		v = maxf(v, clampf((float(Acts.DAY["glow"]) - near) / 8.0 + 0.5, 0.0, 1.0))
 	return v * day

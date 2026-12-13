@@ -174,8 +174,7 @@ static func _canopy(r: int) -> ImageTexture:
 	return ImageTexture.create_from_image(img)
 
 
-## The windows (a pale line in the wall) and, faintly, the corners of the
-## skylights overhead, where he can see.
+## The windows: a pale line in the wall, where he can see.
 func _openings(d: Duel) -> void:
 	if d.day == null:
 		return
@@ -183,24 +182,15 @@ func _openings(d: Duel) -> void:
 	for w in d.day.openings:
 		var r: Rect2 = w["r"]
 		var side := int(w["side"])
-		if float(w["low"]) <= 0.0:
-			continue  # (a doorway)
+		if side == 0 or float(w["low"]) <= 0.0:
+			continue  # (a skylight, a doorway)
 		var q := d.square(r.get_center() - Vector2(side * 4, 0))
 		var fog := d.fog_at(q.x, q.y)
 		if fog == 0:
 			continue
 		var col := Color("#33475a").lerp(Color("#cfe3ea"), s)
 		col.a = 1.0 if fog == 2 else 0.4
-		if side != 0:
-			draw_rect(Rect2(r.position.x if side > 0 else r.position.x - 2, r.position.y, 2, r.size.y), col)
-			continue
-		col.a *= 0.35
-		for cx in [r.position.x, r.end.x - 4]:
-			for cy in [r.position.y, r.end.y - 1]:
-				draw_rect(Rect2(cx, cy, 4, 1), col)
-		for cx in [r.position.x, r.end.x - 1]:
-			for cy in [r.position.y, r.end.y - 4]:
-				draw_rect(Rect2(cx, cy, 1, 4), col)
+		draw_rect(Rect2(r.position.x if side > 0 else r.position.x - 2, r.position.y, 2, r.size.y), col)
 
 
 func _drawing() -> bool:
@@ -726,7 +716,7 @@ func _shot_path(d: Duel, k: String, ang: float, wind: int) -> void:
 				if x.distance_to(c[0]) <= float(c[1]) + float(sp["r"]):
 					hit = true
 					q = x
-			if hit or not d.open_at(x):
+			if hit or not d.open_at(x) or d.covered(x, ang, d.hero, true):
 				q = x
 				break
 		_dots(p, q, col)
@@ -735,7 +725,7 @@ func _shot_path(d: Duel, k: String, ang: float, wind: int) -> void:
 			var s := str(wind + i + 1)
 			Pal.text(self, _px(q + Vector2(-1, -18)), s, Pal.INK)
 			return
-		if not d.open_at(q):
+		if not d.open_at(q) or d.covered(q, ang, d.hero, true):
 			return
 		p = q
 
