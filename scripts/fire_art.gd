@@ -8,7 +8,9 @@ extends RefCounted
 const FRAMES := 12
 const RATE := 13.0  # pictures a second
 const KINDS := 4  # different tongues of each size
-const SIZES := {"big": Vector2i(11, 18), "small": Vector2i(7, 11)}
+const SIZES := {"big": Vector2i(11, 18), "small": Vector2i(7, 11), "tiny": Vector2i(5, 8)}
+## Poison burns the same way, in these instead of white, yellow, orange, red.
+const POISON := [Color("#ecd2f0"), Color("#b98cc0"), Color("#8e5c8e"), Color("#553058")]
 const WHITE := Color("#fff0b8")
 const YELLOW := Color("#f4c252")
 const ORANGE := Color("#e07f36")
@@ -16,21 +18,21 @@ const RED := Color("#a63a24")
 const ASH := Color("#140c09")
 const SMOKE := Color("#4a4642")
 
-static var _made := {}  # [size, kind] -> its pictures
+static var _made := {}  # [size, kind, what] -> its pictures
 
 
-static func _tongue(size: String, kind: int) -> Array:
-	var key := [size, kind]
+static func _tongue(size: String, kind: int, what: String) -> Array:
+	var key := [size, kind, what]
 	if not _made.has(key):
 		var all := []
 		for f in FRAMES:
-			all.append(ImageTexture.create_from_image(_picture(SIZES[size], float(f) / FRAMES, kind)))
+			all.append(ImageTexture.create_from_image(_picture(SIZES[size], float(f) / FRAMES, kind, POISON if what == "poison" else [WHITE, YELLOW, ORANGE, RED])))
 		_made[key] = all
 	return _made[key]
 
 
 ## One picture, t (0 to 1) of the way round the loop.
-static func _picture(size: Vector2i, t: float, kind: int) -> Image:
+static func _picture(size: Vector2i, t: float, kind: int, cols: Array) -> Image:
 	var img := Image.create_empty(size.x, size.y, false, Image.FORMAT_RGBA8)
 	var ph := TAU * t
 	var v := kind * 1.7
@@ -48,7 +50,7 @@ static func _picture(size: Vector2i, t: float, kind: int) -> Image:
 			if d > 1.0:
 				continue
 			var heat := (1.0 - 0.7 * d) * (1.0 - 0.72 * q)
-			img.set_pixel(x, y, WHITE if heat > 0.72 else (YELLOW if heat > 0.5 else (ORANGE if heat > 0.28 else RED)))
+			img.set_pixel(x, y, cols[0 if heat > 0.72 else (1 if heat > 0.5 else (2 if heat > 0.28 else 3))])
 	# A lick that's come off the top.
 	var up := fposmod(t + kind * 0.37, 1.0)
 	if up < 0.7:
@@ -56,16 +58,17 @@ static func _picture(size: Vector2i, t: float, kind: int) -> Image:
 		for o in ([Vector2.ZERO, Vector2(0, 1)] if up < 0.4 else [Vector2.ZERO]):
 			var p := Vector2i((at + o).round())
 			if p.x >= 0 and p.y >= 0 and p.x < size.x and p.y < size.y:
-				img.set_pixelv(p, ORANGE if up < 0.4 else RED)
+				img.set_pixelv(p, cols[2 if up < 0.4 else 3])
 	return img
 
 
-## A tongue standing at `base`, `s` big (1 = full; under a third: nothing).
-static func tongue(ci: CanvasItem, base: Vector2, s: float, clock: float, key: int) -> void:
+## A tongue standing at `base`, `s` big (1 = full; under a third: nothing),
+## of "fire" or "poison".
+static func tongue(ci: CanvasItem, base: Vector2, s: float, clock: float, key: int, what := "fire") -> void:
 	if s < 0.33:
 		return
-	var size := "big" if s >= 0.75 else "small"
-	var all := _tongue(size, posmod(key, KINDS))
+	var size := "big" if s >= 0.75 else ("small" if s >= 0.45 else "tiny")
+	var all := _tongue(size, posmod(key, KINDS), what)
 	var tex: ImageTexture = all[int(clock * RATE + posmod(key * 7, FRAMES)) % FRAMES]
 	ci.draw_texture(tex, (base - Vector2(SIZES[size].x / 2, SIZES[size].y - 1)).round())
 

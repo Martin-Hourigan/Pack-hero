@@ -386,9 +386,9 @@ const ITEMS := {
 		"light": {"clip": "ss_light", "wind": 1, "swing": 2, "rec": 1, "live": [1, 2], "lunge": 2.0, "dmg": 18, "st": 12},
 		"heavy": {"clip": "ss_heavy", "wind": 2, "swing": 3, "rec": 2, "live": [1, 2, 3], "dmg": 35, "st": 25},
 	}},
-	# Quiet and quick; its BACKSTAB does the most.
+	# Quiet and quick, its LIGHT a long step in; its BACKSTAB does the most.
 	"dagger": {"name": "DAGGER", "hands": 1, "noise": 5, "key": "dg", "nodes": ["dg_hilt", "dg_blade"], "blade": "dg_blade", "backstab": 1.0, "does": {
-		"light": {"clip": "dg_light", "wind": 1, "swing": 1, "rec": 1, "live": [1], "lunge": 2.0, "dmg": 12, "st": 10},
+		"light": {"clip": "dg_light", "wind": 1, "swing": 1, "rec": 1, "live": [1], "lunge": 12.0, "dmg": 12, "st": 10},
 		"heavy": {"clip": "dg_heavy", "wind": 2, "swing": 2, "rec": 2, "live": [1, 2], "lunge": 2.0, "dmg": 24, "st": 20},
 	}},
 }
@@ -409,6 +409,9 @@ const SHOTS := {
 	# thrown: the weapon itself, end over end (what's on the blade goes too).
 	"thorn dagger": {"speed": 18.0, "range": 110.0, "r": 1.5, "dmg": 12, "col": "#e6dcbc", "thrown": true},
 	"heavy thorn dagger": {"speed": 22.0, "range": 130.0, "r": 1.5, "dmg": 24, "col": "#e6dcbc", "thrown": true},
+	# The flame from his hand.
+	"thrown fire": {"speed": 14.0, "range": 100.0, "r": 2.5, "dmg": 10, "burn": "fire", "col": "#f4c252", "flame": true},
+	"thrown poison": {"speed": 14.0, "range": 100.0, "r": 2.5, "dmg": 5, "burn": "poison", "col": "#b98cc0", "flame": true},
 	"druid bolt": {"speed": 10.0, "range": 100.0, "r": 3.5, "dmg": 70, "col": "#a6d867"},
 	# fan: this many at once, `spread` degrees apart.
 	"poison dart": {"speed": 28.0, "range": 120.0, "r": 1.0, "dmg": 9, "burn": "poison", "col": "#b98cc0", "fan": 3, "spread": 8.0},
@@ -463,8 +466,10 @@ const FOES := {"knight": KNIGHT, "soldier": SOLDIER, "spearman": SPEARMAN, "arch
 ## grow from wood and bone. All PLACEHOLDER.
 ## A card's kind:
 ## "attack": the HEAVY of the weapon he's holding, aimed, then used up.
-## "instant": happens at once, no steps. coat: the BURNS entry his next
-## melee hit puts on.
+## "hand": a flame in his left hand, the shield away (no GUARD), at once, no
+## steps. Then he throws it (HAND_THROW, the SHOTS entry `throw`) or puts it
+## on his weapon (no steps): coat: the BURNS entry his next melee hit puts
+## on. Like what's readied, it's lost after CARD_RULES keep seconds.
 ## "ready": his wind-up now (`steps` of the item's clip `clip`), then it's
 ## kept in one of the READY slots to be shot later, with only the last
 ## step(s) of its wind-up (CARD_RULES wind). item, does: the ITEMS entry it
@@ -474,10 +479,11 @@ const FOES := {"knight": KNIGHT, "soldier": SOLDIER, "spearman": SPEARMAN, "arch
 ## "weapon": he holds `item` instead of his own weapon for `swings` swings.
 ## throw: its last one, LIGHT or HEAVY, throws it (Acts.SHOTS). PLACEHOLDER.
 ## st: the stamina playing it takes (an attack: what the weapon's takes).
+const HAND_THROW := {"clip": "dg_light", "wind": 2, "swing": 1, "rec": 1, "st": 0}
 const CARDS := {
 	"heavy": {"name": "HEAVY", "kind": "attack"},
-	"fire": {"name": "FIRE", "kind": "instant", "coat": "fire", "st": 10},
-	"poison": {"name": "POISON", "kind": "instant", "coat": "poison", "st": 10},
+	"fire": {"name": "FIRE", "kind": "hand", "coat": "fire", "throw": "thrown fire", "st": 10},
+	"poison": {"name": "POISON", "kind": "hand", "coat": "poison", "throw": "thrown poison", "st": 10},
 	"heavy bolt": {"name": "HEAVY BOLT", "kind": "ready", "item": "staff", "does": "heavy bolt", "shot": "druid bolt", "clip": "st_heavy", "steps": 9, "st": 40},
 	"fire arrow": {"name": "FIRE ARROW", "kind": "ready", "item": "bow", "does": "fire arrow", "clip": "bow_shot", "steps": 7, "st": 15},
 	"heavy shot": {"name": "HEAVY SHOT", "kind": "ready", "item": "bow", "does": "heavy shot", "clip": "bow_heavy", "steps": 9, "st": 30},

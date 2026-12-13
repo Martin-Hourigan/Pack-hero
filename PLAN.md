@@ -78,6 +78,25 @@ PLACEHOLDER
 - The deck: 18 cards (FIRE and FIRE ARROW twice, ROOTS twice).
 - A mossy floor.
 
+A FLAME IN HIS HAND, THE DAGGER STEPS IN (2026-12-14)
+DECIDED (Martin): FIRE and POISON are a held flame, in his off hand once
+cast, which he can throw as an attack or put on his weapon. The thorn
+dagger's LIGHT has a bigger step, to get in on enemies.
+BUILT: the "hand" kind of card, CardDuel.flame; "flame:throw" and
+"flame:blade" (THROW and BLADE, where GUARD's button was: F and G).
+Acts.HAND_THROW, SHOTS "thrown fire" / "thrown poison". Flames are drawn
+in his hand, on his blade and on what he throws; poison's are purple. The
+dagger's LIGHT goes 12 px (was 2).
+PLACEHOLDER
+- The shield's away while he holds one, so no GUARD (nor the greatsword's).
+- Casting and BLADE take no step, as before; THROW takes 4, the stamina's
+  paid when it's cast. One flame at a time.
+- It goes out after 10 s of time moving, like what's readied.
+- Thrown: 10 damage and the burn, or 5 and the poison; 100 px. Thrown fire
+  lights roots, thorns and the cloud.
+- It doesn't light him up: enemies don't see him any sooner.
+- The step is the DAGGER's in the weapons mode too.
+
 THE DAGGER THROWN, EFFECTS THAT WAIT, FIRE (2026-12-14)
 DECIDED (Martin): the THORN DAGGER's last use throws it. Any effects stop
 while time's stopped. The burning animation wanted work.

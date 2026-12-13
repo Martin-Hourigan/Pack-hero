@@ -81,6 +81,8 @@ const CARD_KEYS := {KEY_W: "move", KEY_R: "roll", KEY_E: "right:light", KEY_T: "
 const CARD_PLACES := {"move": Rect2(4, 24, 76, 18), "roll": Rect2(4, 44, 76, 16), "right:light": Rect2(4, 62, 76, 18),
 	"guard": Rect2(4, 82, 76, 16), "flask": Rect2(4, 100, 76, 16), "wait": Rect2(4, 118, 76, 16),
 	"lock": Rect2(4, 142, 76, 16), "crouch": Rect2(4, 160, 76, 16), "back": Rect2(4, 194, 22, 18)}
+## While there's a flame in his left hand, these are where GUARD was.
+const FLAME_PLACES := [["F", "flame:throw", "THROW", Rect2(4, 82, 37, 16)], ["G", "flame:blade", "BLADE", Rect2(43, 82, 37, 16)]]
 const CARD_AT := Rect2(304, 20, 76, 24)  # the first card in his hand
 const READY_AT := Rect2(304, 154, 37, 24)  # the first READY slot
 
@@ -468,6 +470,9 @@ func card_buttons() -> Array:
 		out.append([Rect2(CARD_AT.position + Vector2(0, (CARD_AT.size.y + 2) * i), CARD_AT.size), "card:%d" % int(d.in_hand[i]["n"])])
 	for i in d.readied.size():
 		out.append([Rect2(READY_AT.position + Vector2((READY_AT.size.x + 2) * i, 0), READY_AT.size), "ready:%d" % i])
+	if not d.flame.is_empty():
+		for t in FLAME_PLACES:
+			out.append([t[3], t[1], t[2] if touch else "%s %s" % [t[0], t[2]]])
 	return out
 
 
@@ -491,7 +496,7 @@ const TOGGLE_PLACES := {"lock": Rect2(4, 140, 76, 16), "crouch": Rect2(4, 160, 7
 func toggle_buttons() -> Array:
 	var out := []
 	for t in TOGGLES:
-		if cards and t[1] == "two":
+		if cards and (t[1] == "two" or (t[1] == "guard" and not (duel as CardDuel).flame.is_empty())):
 			continue
 		out.append([(CARD_PLACES if cards else TOGGLE_PLACES)[t[1]], t[1], t[2] if touch else "%s %s" % [t[0], t[2]]])
 	return out
@@ -849,6 +854,8 @@ func _card_key(k: int) -> void:
 		_card("card:%d" % int(d.in_hand[k - KEY_1]["n"]))
 	elif k == KEY_Z or k == KEY_X:
 		_card("ready:%d" % (0 if k == KEY_Z else 1))
+	elif not d.flame.is_empty() and k in [KEY_F, KEY_G]:
+		_card("flame:throw" if k == KEY_F else "flame:blade")
 	elif TOGGLE_KEYS.has(k):
 		toggle(TOGGLES[TOGGLE_KEYS.find(k)][1])
 

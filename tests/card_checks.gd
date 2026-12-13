@@ -59,7 +59,7 @@ func _one(d: CardDuel) -> void:
 
 func _all(d: CardDuel) -> int:
 	return d.deck.size() + d.in_hand.size() + d.used.size() + d.readied.filter(func(c): return not c.is_empty()).size() \
-		+ (0 if d.weapon.is_empty() else 1)
+		+ (0 if d.weapon.is_empty() else 1) + (0 if d.flame.is_empty() else 1)
 
 
 func _run() -> void:
@@ -89,11 +89,51 @@ func _run() -> void:
 
 	d = _with(["fire"])
 	var n := d.step_n
-	check(d.plan("card:100", d.hero.pos) and d.hero.idle() and d.step_n == n and d.coat == "fire", "FIRE takes no step")
+	check(d.plan("card:100", d.hero.pos) and d.hero.idle() and d.step_n == n and d.flame.get("k", "") == "fire" and d.coat == "", "FIRE: a flame in his hand, no step")
+	check(not d.toggle_guard() and d.hero.pose.keys().filter(func(k): return String(k).begins_with("sh_")).all(func(k): return not d.hero.pose[k]["vis"]), "the shield's away: no GUARD")
+	check(d.plan("flame:blade", d.hero.pos) and d.hero.idle() and d.coat == "fire" and d.flame.is_empty() and d.used.size() == 1, "onto the blade, no step")
+	check(d.toggle_guard() and d.toggle_guard(), "and the shield's back")
 	d.plan("right:light", d.knight.pos)
 	for i in 5:
 		_one(d)
 	check(d.knight.burns.has("fire") and d.coat == "", "the next hit burns him, and it's gone")
+
+	for k in ["fire", "poison"]:
+		d = _with([k, k], Vector2(-60, 0))
+		_play(d, "card:100")
+		check(not d.plan("card:101", d.hero.pos) and d.in_hand.size() == 1 and d.wiggle.has("flame"), k + ": one flame at a time")
+		hp = d.knight.hp
+		d.plan("flame:throw", d.knight.pos)
+		for i in 9:
+			_one(d)
+		check(d.knight.hp < hp and d.knight.burns.has(k) and d.flame.is_empty() and d.used.size() == 1 and d.coat == "", k + ": thrown, it hits and burns him")
+	d = _with(["fire"], Vector2(-60, 0))
+	_play(d, "card:100")
+	d.areas.append({"k": "roots", "at": d.knight.pos, "left": 40, "fire": false})
+	_play(d, "flame:throw")
+	for i in 5:
+		_one(d)
+	check(d.areas.any(func(a): return a["fire"]), "thrown fire lights roots")
+	d = _with(["fire"])
+	_play(d, "card:100")
+	d.tick(9.5)
+	check(not d.flame.is_empty(), "the flame's there after 9.5 s")
+	d.tick(0.6)
+	check(d.flame.is_empty() and d.used.size() == 1, "gone after 10")
+	d = _with(["fire"])
+	_play(d, "card:100")
+	d.plan("flame:throw", d.knight.pos)
+	_one(d)
+	d._hurt(d.hero, d.knight, 10)
+	_go(d)
+	check(not d.flame.is_empty() and d.shots.is_empty(), "hit while throwing it: it's still in his hand")
+	# The dagger's LIGHT steps in.
+	d = _with(["dagger"], Vector2(-30, 0))
+	_play(d, "card:100")
+	hp = d.knight.hp
+	var x := d.hero.pos.x
+	_play(d, "right:light")
+	check(d.hero.pos.x - x > 8.0 and d.knight.hp < hp, "the dagger's LIGHT steps in and hits from 30 px", "%.1f" % (d.hero.pos.x - x))
 
 	for k in ["heavy bolt", "fire arrow", "heavy shot", "poison darts"]:
 		d = _with([k], Vector2(-60, 0))
@@ -154,7 +194,7 @@ func _run() -> void:
 		d.hero.hp = d.hero.max_hp
 		d.knight.hp = d.knight.max_hp
 		if d.hero.idle():
-			var ks := ["right:light", "right:light", "roll", "wait", "steer", "ready:0", "ready:1"]
+			var ks := ["right:light", "right:light", "roll", "wait", "steer", "ready:0", "ready:1", "flame:throw", "flame:blade"]
 			for c in d.in_hand:
 				ks.append("card:%d" % int(c["n"]))
 			var k: String = ks[d.rng.randi() % ks.size()]
@@ -185,7 +225,11 @@ func _taps() -> void:
 			if b[1] == id:
 				m._press(Rect2(b[0]).get_center())
 	tap.call("card:101")
-	check(d.coat == "fire" and d.step_n == 0, "tap FIRE: on the blade, no step")
+	check(d.flame.get("k", "") == "fire" and d.step_n == 0 and not m.toggle_buttons().any(func(b): return b[1] == "guard"), "tap FIRE: in his hand, THROW and BLADE where GUARD was")
+	tap.call("flame:throw")
+	check(m.tool == "flame:throw" and d.step_n == 0, "tap THROW: picked to aim")
+	tap.call("flame:blade")
+	check(d.coat == "fire" and d.step_n == 0 and m.toggle_buttons().any(func(b): return b[1] == "guard"), "tap BLADE: on the weapon, no step, GUARD's back")
 	tap.call("card:100")
 	check(d.item_key("right") == "claymore" and d.step_n == 1, "tap BONE GREATSWORD: held")
 	tap.call("card:102")
@@ -276,6 +320,7 @@ func _areas() -> void:
 	d = _with(["fire"])
 	d.areas.append({"k": "thorns", "at": d.knight.pos, "left": 80, "fire": false})
 	d.plan("card:100", d.hero.pos)
+	d.plan("flame:blade", d.hero.pos)
 	_play(d, "right:light")
 	check(d.areas[0]["fire"] and d.hero.burns.has("fire"), "FIRE on the blade lights what he's standing in, and the druid too")
 

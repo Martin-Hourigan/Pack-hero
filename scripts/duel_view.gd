@@ -200,6 +200,8 @@ func _draw() -> void:
 	_sketches(d)
 	for u in _order(d):
 		_unit(d, u)
+		if u == d.hero and d is CardDuel:
+			_enchanted(d)
 		if u.burns.has("fire"):
 			var left: float = (float(u.burns["fire"]) - main.u + 1.0) / float(Acts.BURNS["fire"]["steps"])
 			FireArt.body(self, _px(_placed(u)[0]), Duel._radius(u), clampf(left, 0.0, 1.0), main.world, d.units.find(u) * 5)
@@ -627,6 +629,29 @@ func _unit(d: Duel, u: Unit) -> void:
 		draw_rect(Rect2(l, Vector2.ONE), FLAME_HOT)
 
 
+## The flame in his left hand, and what's on his blade.
+func _enchanted(d: CardDuel) -> void:
+	if d.flame.is_empty() and d.coat == "":
+		return
+	var at := _placed(d.hero)
+	var s := float(d.hero.data()["scale"])
+	var root := Transform2D(at[1], Vector2(s, s), 0.0, _px(at[0]))
+	if d.coat != "":
+		var it := d.item("right")
+		var from := RigArt.point(d.art(d.hero), "hand_r", root, {"pose": at[2]})
+		var tip := from
+		for poly in d.blade(d.hero, at[2], _px(at[0]), at[1], Duel.node_of(String(it["blade"]), it, "right")):
+			var far := _far(poly, from)
+			if far.distance_to(from) > tip.distance_to(from):
+				tip = far
+		var n := clampi(int(from.distance_to(tip) / 5.0), 2, 6)
+		for i in n:
+			FireArt.tongue(self, _px(from.lerp(tip, (i + 1.0) / n)) + Vector2(0, 2), 0.4, main.world, i, d.coat)
+	if not d.flame.is_empty():
+		var hand := RigArt.point(d.art(d.hero), "hand_l", root, {"pose": at[2]})
+		FireArt.tongue(self, _px(hand) + Vector2(0, 2), 0.5, main.world, 2, CardDuel.data(d.flame)["coat"])
+
+
 ## LOCK: a reticle on the enemy locked on to; picking one, the mouse is a
 ## reticle (on the phone every enemy's pulses instead).
 func _reticles(d: Duel) -> void:
@@ -681,12 +706,16 @@ func _shots(d: Duel) -> void:
 			# End over end, what's on the blade trailing behind it.
 			var a: float = float(s["ang"]) + main.world * 28.0
 			var e := Vector2.from_angle(a)
-			if s.get("coat", "") == "fire":
-				FireArt.tongue(self, _px(p - f * 4.0) + Vector2(0, 3), 0.5, main.world, 3)
-			elif s.get("coat", "") != "":
-				draw_line(_px(p - f * 9.0), _px(p - f * 3.0), Color(Acts.BURNS[s["coat"]]["col"]))
+			if s.get("coat", "") != "":
+				FireArt.tongue(self, _px(p - f * 4.0) + Vector2(0, 3), 0.5, main.world, 3, s["coat"])
 			draw_line(_px(p - e * 4.0), _px(p), Color("#7a5836"), 2.0)
 			draw_line(_px(p), _px(p + e * 5.0), col, 2.0)
+		elif sp.get("flame", false):
+			# A ball of it, flames streaming back off it.
+			for i in [3, 2, 1]:
+				FireArt.tongue(self, _px(p - f * (4.0 * i)) + Vector2(0, 3), 0.6 - 0.08 * i, main.world, i, sp["burn"])
+			draw_circle(_px(p), float(sp["r"]) + 0.5, col)
+			draw_circle(_px(p), float(sp["r"]) - 1.0, FireArt.POISON[0] if sp["burn"] == "poison" else FireArt.WHITE)
 		elif float(sp["r"]) >= 2.0:
 			draw_circle(_px(p), float(sp["r"]), col)
 		else:
