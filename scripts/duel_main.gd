@@ -92,6 +92,7 @@ var mode := "title"  # title, gear, duel
 var gear := {"left": Array(Acts.HANDS["left"]).duplicate(), "right": Array(Acts.HANDS["right"]).duplicate()}
 var flags := {}
 var clock := 0.0
+var world := 0.0  # the characters' time, s: what's drawn in the world moves by it
 var tool := "move"
 var hover := Vector2.ZERO
 var u := 1.0  # how far the step being shown has played out (1 = still)
@@ -221,6 +222,7 @@ func _begin_cards_flags() -> void:
 		if d.hero.idle():
 			d.hero.cur = d.shape("wait", d.hero.pos)
 		d.step()
+	world = d.step_n * STEP_T
 	tool = String(flags.get("tool", tool)).replace("_", " ")
 
 
@@ -271,6 +273,8 @@ func _process(dt: float) -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_HIDDEN if mode == "duel" and picking else Input.MOUSE_MODE_VISIBLE
 	if mode == "duel":
 		var moving := duel.result == "" and (u < 1.0 or not duel.hero.idle() or held == "wait")  # time's passing for everyone
+		if moving or duel.result != "":
+			world += dt
 		if day_runs and moving:
 			day_t = fposmod(day_t + dt / float(Acts.DAY["length"]), 1.0)
 		duel.time = day_t
@@ -278,7 +282,7 @@ func _process(dt: float) -> void:
 			tool = tool.split(":")[0] + ":light"  # no BACKSTAB now
 		if ":" in tool and duel.spec(tool).is_empty():
 			tool = "right:light" if cards else "move"  # its item's been put away or changed (or the card's used)
-		duel.fx(dt)
+		duel.fx(dt, moving or duel.result != "")
 		if cards and moving:
 			(duel as CardDuel).tick(dt)
 		_camera(dt)

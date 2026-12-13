@@ -20,6 +20,7 @@ func _process(_dt: float) -> bool:
 		_areas()
 		_map()
 		_cover()
+		_throw()
 		_day()
 		_taps()
 		print("DONE fails=%d" % fails)
@@ -207,11 +208,16 @@ func _taps() -> void:
 	check(d.result == "", "(still fighting)")
 	m.u = 1.0
 	var was: float = m.day_t
+	d._sparks(d.hero.pos, 1, Color.WHITE)
+	d._number(d.hero.pos, "1", Color.WHITE)
+	var still := [m.world, d.sparks[-1].duplicate(), d.numbers[-1].duplicate()]
 	m._process(0.05)
 	check(d.hero.idle() and m.day_t == was, "the day stands still while the game waits for you")
+	check(still == [m.world, d.sparks[-1], d.numbers[-1]], "so do the fires, sparks and numbers")
 	m.u = 0.0
 	m._process(0.05)
 	check(m.day_t > was, "and goes on while the characters move")
+	check(m.world > still[0] and d.sparks[-1] != still[1] and d.numbers[-1] != still[2], "and so do they")
 	m.u = 1.0
 	m._to_title()
 	m._press(Vector2(192, 122))
@@ -324,6 +330,41 @@ func _map() -> void:
 	for k in d.hero.pose:
 		if d.hero.pose[k]["vis"] and not d.hero.pose[k].has("part"):
 			check(false, "a part missing", k)
+
+
+## The dagger's last swing throws it.
+func _throw() -> void:
+	for how in ["right:light", "card:101"]:
+		var d := _with(["dagger", "heavy"], Vector2(-70, 0))
+		_play(d, "card:100")
+		check(not d.throws("right:light"), "the dagger: not thrown while it has swings left")
+		d.swings = 1
+		d.coat = "fire"
+		d.stamina = 100
+		var hp := d.knight.hp
+		var n := d.in_hand.size()
+		d.plan(how, d.knight.pos)
+		var empty := false
+		for i in 12:
+			_one(d)
+			if d.hero.cur.get("threw", false):
+				empty = d.hero.pose.keys().filter(func(k): return String(k).begins_with("dg_")).all(func(k): return not d.hero.pose[k]["vis"])
+		check(d.knight.hp < hp and empty, how + ", its last: thrown, and it hits from 70 px, his hand empty", str(hp - d.knight.hp))
+		check(d.item_key("right") == "longsword" and d.used.any(func(c): return c["k"] == "dagger") and d.coat == "", "his own weapon back, the card's used")
+		check(d.in_hand.size() == (n + 1 if how == "right:light" else n - 1), "a LIGHT thrown draws a card, a HEAVY doesn't", str(d.in_hand.size()))
+	var d := _with(["pike"])
+	_play(d, "card:100")
+	d.swings = 1
+	check(not d.throws("right:light"), "only the dagger")
+	d = _with(["dagger"], Vector2(-70, 0))
+	_play(d, "card:100")
+	d.swings = 1
+	d.coat = "fire"
+	d.areas.append({"k": "roots", "at": d.knight.pos + Vector2(-30, 0), "left": 40, "fire": false})
+	_play(d, "right:light")
+	for i in 3:
+		_one(d)
+	check(d.areas.any(func(a): return a["fire"]), "thrown with fire on it, it lights what it flies over")
 
 
 ## Arrows at someone behind a low wall.

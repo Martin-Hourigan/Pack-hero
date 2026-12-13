@@ -60,6 +60,7 @@ var numbers: Array = []  # {p, s, life, col}
 var sparks: Array = []  # {p, v, life, max, col}
 var shake_amt := 0.0
 var foe_started := false  # an enemy started an attack in the last step
+var flying := {}  # the shot that's hitting someone now ({} = none)
 var wiggle := {}  # HUD thing -> seconds left (a stamina bar that's too low)
 
 
@@ -1711,7 +1712,9 @@ func _fly() -> void:
 				s["left"] = 0.0
 				break
 		if hit != null:
+			flying = s
 			_hurt(hit, s["by"], int(sp["dmg"]))
+			flying = {}
 			if sp.has("burn"):
 				hit.burns[sp["burn"]] = int(Acts.BURNS[sp["burn"]]["steps"])
 			gone.append(s)
@@ -1749,7 +1752,10 @@ func _sparks(at: Vector2, n: int, c: Color) -> void:
 		sparks.append({"p": at, "v": v, "life": 0.4, "max": 0.4, "col": c})
 
 
-func fx(dt: float) -> void:
+## dt seconds of real time; moving: whether time's passing for the
+## characters. What's in the world (sparks, numbers) waits when it isn't;
+## the shake, the blink of a hit and the HUD's wiggle just finish.
+func fx(dt: float, moving := true) -> void:
 	shake_amt = maxf(shake_amt - dt * 12.0, 0.0)
 	for k in wiggle.keys():
 		wiggle[k] = float(wiggle[k]) - dt
@@ -1757,6 +1763,8 @@ func fx(dt: float) -> void:
 			wiggle.erase(k)
 	for u in units:
 		u.flash = maxf(u.flash - dt * 4.0, 0.0)
+	if not moving:
+		return
 	for list in [numbers, sparks]:
 		for e in list:
 			e["life"] = float(e["life"]) - dt

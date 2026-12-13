@@ -85,6 +85,11 @@ func aimed_card(k: String) -> bool:
 	return not c.is_empty() and (k.begins_with("ready:") or data(c)["kind"] in ["attack", "area"])
 
 
+## Whether tool k would throw the weapon card he's holding: its last swing.
+func throws(k: String) -> bool:
+	return swings == 1 and not weapon.is_empty() and data(weapon).has("throw") and k in ["right:light", "right:heavy"]
+
+
 ## Locked on, areas aim themselves too.
 func auto_aims(k: String) -> bool:
 	return super(k) or spec(k).has("area")
@@ -93,7 +98,13 @@ func auto_aims(k: String) -> bool:
 func spec(k: String) -> Dictionary:
 	var c := card_of(k)
 	if c.is_empty():
-		return super(k)
+		if not throws(k):
+			return super(k)
+		var th: Dictionary = super(k).duplicate()
+		th["shot"] = data(weapon)["throw"][k.trim_prefix("right:")]
+		th["live"] = []  # (the blade's in the air, not on his arm)
+		th.erase("lunge")
+		return th
 	var t := data(c)
 	if k.begins_with("ready:"):
 		var s: Dictionary = Acts.ITEMS[t["item"]]["does"][t["does"]].duplicate()
@@ -104,7 +115,7 @@ func spec(k: String) -> Dictionary:
 		if t.has("shot"):
 			s["shot"] = t["shot"]
 		return s
-	return super("right:heavy") if t["kind"] == "attack" else t
+	return spec("right:heavy") if t["kind"] == "attack" else t
 
 
 ## Steps tool k takes (a card's number).
@@ -223,6 +234,14 @@ func _parts(a: Dictionary, t: Dictionary) -> void:
 ## An action with "as" (an Acts.ITEMS key) is done holding that instead:
 ## a one-handed item in the left hand.
 func pose_for(u: Unit, st: Dictionary, a: Dictionary) -> Dictionary:
+	if u == hero and a.get("threw", false):
+		var empty := super(u, st, a)
+		for n in Acts.ITEMS[item_key("right")]["nodes"]:
+			for side in ["_r", "_l"]:
+				if empty.has(n + side):
+					empty[n + side] = empty[n + side].duplicate()
+					empty[n + side]["vis"] = false
+		return empty
 	if u != hero or not a.has("as"):
 		return super(u, st, a)
 	var was := [gear, up, grip]
@@ -361,6 +380,12 @@ func tick(dt: float) -> void:
 func _shoot(k: String, unload: String, u: Unit = null) -> void:
 	super(k, unload, u)
 	var s: Dictionary = shots.pop_back()
+	if Acts.SHOTS[k].get("thrown", false):
+		s["coat"] = coat
+		coat = ""
+		s["draws"] = hero.cur["k"] == "right:light"
+		hero.cur["threw"] = true
+		hero.pose = pose_for(hero, current(hero), hero.cur)
 	for off in fan(k):
 		var one := s.duplicate()
 		one["ang"] = float(s["ang"]) + off
@@ -381,7 +406,7 @@ func _fly() -> void:
 	super()
 	_not_blade = false
 	for s in shots + gone:
-		if Acts.SHOTS[s["k"]].get("burn", "") == "fire":
+		if Acts.SHOTS[s["k"]].get("burn", s.get("coat", "")) == "fire":
 			for a in areas:
 				var near := Geometry2D.get_closest_point_to_segment(a["at"], s["from"], s["p"])
 				if near.distance_to(a["at"]) <= radius(a):
@@ -390,6 +415,13 @@ func _fly() -> void:
 
 func _hurt(v: Unit, by: Unit, d: int) -> void:
 	super(v, by, d)
+	if by == hero and flying.has("coat"):
+		# The weapon he threw: the same as a hit with it in his hand.
+		if flying["coat"] != "":
+			v.burns[flying["coat"]] = int(Acts.BURNS[flying["coat"]]["steps"])
+		for i in (int(Acts.CARD_RULES["draw"]) if flying["draws"] else 0):
+			draw_card()
+		return
 	if by != hero or _not_blade:
 		return
 	if coat != "":

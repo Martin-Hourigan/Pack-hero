@@ -406,6 +406,9 @@ const SHOTS := {
 	"bolt": {"speed": 28.0, "range": 120.0, "r": 1.0, "dmg": 35, "col": "#c9c2b0"},
 	"poison bolt": {"speed": 28.0, "range": 120.0, "r": 1.0, "dmg": 25, "burn": "poison", "col": "#8e5c8e"},
 	"magic bolt": {"speed": 14.0, "range": 100.0, "r": 2.0, "dmg": 30, "col": "#a89bd0"},
+	# thrown: the weapon itself, end over end (what's on the blade goes too).
+	"thorn dagger": {"speed": 18.0, "range": 110.0, "r": 1.5, "dmg": 12, "col": "#e6dcbc", "thrown": true},
+	"heavy thorn dagger": {"speed": 22.0, "range": 130.0, "r": 1.5, "dmg": 24, "col": "#e6dcbc", "thrown": true},
 	"druid bolt": {"speed": 10.0, "range": 100.0, "r": 3.5, "dmg": 70, "col": "#a6d867"},
 	# fan: this many at once, `spread` degrees apart.
 	"poison dart": {"speed": 28.0, "range": 120.0, "r": 1.0, "dmg": 9, "burn": "poison", "col": "#b98cc0", "fan": 3, "spread": 8.0},
@@ -469,6 +472,7 @@ const FOES := {"knight": KNIGHT, "soldier": SOLDIER, "spearman": SPEARMAN, "arch
 ## "area": aimed at a spot; after `steps` of wind-up `area` (AREAS) grows
 ## there.
 ## "weapon": he holds `item` instead of his own weapon for `swings` swings.
+## throw: its last one, LIGHT or HEAVY, throws it (Acts.SHOTS). PLACEHOLDER.
 ## st: the stamina playing it takes (an attack: what the weapon's takes).
 const CARDS := {
 	"heavy": {"name": "HEAVY", "kind": "attack"},
@@ -483,7 +487,8 @@ const CARDS := {
 	"poison cloud": {"name": "POISON CLOUD", "kind": "area", "area": "poison cloud", "steps": 4, "st": 25},
 	"greatsword": {"name": "BONE GREATSWORD", "kind": "weapon", "item": "claymore", "swings": 5, "st": 0},
 	"pike": {"name": "THORN PIKE", "kind": "weapon", "item": "pike", "swings": 5, "st": 0},
-	"dagger": {"name": "THORN DAGGER", "kind": "weapon", "item": "dagger", "swings": 5, "st": 0},
+	"dagger": {"name": "THORN DAGGER", "kind": "weapon", "item": "dagger", "swings": 5, "st": 0,
+		"throw": {"light": "thorn dagger", "heavy": "heavy thorn dagger"}},
 }
 ## What the druid calls what he's holding.
 const DRUID_NAMES := {"longsword": "BONE SABER", "claymore": "BONE GREATSWORD", "pike": "THORN PIKE", "dagger": "THORN DAGGER"}

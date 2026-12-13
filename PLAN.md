@@ -78,6 +78,23 @@ PLACEHOLDER
 - The deck: 18 cards (FIRE and FIRE ARROW twice, ROOTS twice).
 - A mossy floor.
 
+THE DAGGER THROWN, EFFECTS THAT WAIT, FIRE (2026-12-14)
+DECIDED (Martin): the THORN DAGGER's last use throws it. Any effects stop
+while time's stopped. The burning animation wanted work.
+BUILT
+- Acts.CARDS "throw", CardDuel.throws: the last LIGHT or HEAVY is a shot
+  (aimed and shown like one; LIGHT's button says THROW). What's on the
+  blade goes with it; a LIGHT thrown that hits draws a card.
+- main.world: the characters' time; fires, torches, the poison cloud,
+  sparks and damage numbers all go by it.
+- scripts/fire_art.gd: looping tongues of flame; burning ground catches
+  from the middle out, chars, then dies to embers and smoke; people alight
+  have flames on them (there was nothing before); the campfire too.
+PLACEHOLDER: a throw does what the stab did (12 / 24), 110 / 130 px; a
+BACKSTAB as its last use is still a stab; a throw that misses is lost with
+what's on it; the shake and the white blink of a hit still finish when
+time stops (they're under a quarter of a second or so).
+
 TREES THAT DIFFER (2026-12-14)
 DECIDED (Martin): variation in the trees' trunks, their canopies, and the
 upper branches in the shadow.

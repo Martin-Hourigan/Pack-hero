@@ -199,7 +199,7 @@ func _tools(d: Duel) -> void:
 			under = main.walk_name()
 		_button(r, b[2], col, picked, under)
 		if id in ["right:light", "right:backstab"] and d is CardDuel:
-			_light(d, r, b[2], col)
+			_light(d, r, "THROW" if d.throws(id) else String(b[2]), col)
 	for b in main.menu_buttons():
 		var id: String = b[1]
 		var sp := d.spec(id)
@@ -296,7 +296,7 @@ func _card_icon(d: CardDuel, c: Dictionary, r: Rect2) -> void:
 		return
 	if t.has("area"):
 		var mid := r.get_center().round()
-		DuelView.draw_area(self, mid, 8.0, t["area"], false, 0.0, 7)
+		DuelView.draw_area(self, mid, 8.0, t["area"], 0.0, 7)
 		return
 	_icon(String(t["item"]) if t.has("item") else d.item_key("right"), r)
 

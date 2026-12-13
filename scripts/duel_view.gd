@@ -200,6 +200,9 @@ func _draw() -> void:
 	_sketches(d)
 	for u in _order(d):
 		_unit(d, u)
+		if u.burns.has("fire"):
+			var left: float = (float(u.burns["fire"]) - main.u + 1.0) / float(Acts.BURNS["fire"]["steps"])
+			FireArt.body(self, _px(_placed(u)[0]), Duel._radius(u), clampf(left, 0.0, 1.0), main.world, d.units.find(u) * 5)
 	if d is CardDuel:
 		_held(d)
 	_trees(d)
@@ -264,15 +267,23 @@ func _areas(d: CardDuel) -> void:
 			continue
 		var gone: bool = not a["fire"] and int(a["left"]) <= 8 and int(a["left"]) % 2 == 0
 		if not gone:
-			draw_area(self, _px(a["at"]), CardDuel.radius(a), a["k"], a["fire"], main.clock, int(a["at"].x) * 31 + int(a["at"].y))
+			var key := int(a["at"].x) * 31 + int(a["at"].y)
+			if a["fire"]:
+				# How long it's burned, and has left, in steps.
+				var left: float = float(a["left"]) - main.u
+				var lit := float(Acts.AREA_FIRE) - 1.0 - left
+				draw_area(self, _px(a["at"]), CardDuel.radius(a), a["k"], main.world, key, clampf(lit / 7.0, 0.0, 0.75))
+				FireArt.ground(self, _px(a["at"]), CardDuel.radius(a), clampf((lit + 1.0) / 3.0, 0.3, 1.0), clampf((left + 0.8) / 5.0, 0.0, 1.0), main.world, key)
+			else:
+				draw_area(self, _px(a["at"]), CardDuel.radius(a), a["k"], main.world, key)
 
 
 ## An area k (Acts.AREAS), rad px round c, a pixel at a time, the same
 ## each time for the same key.
-static func draw_area(ci: CanvasItem, c: Vector2, rad: float, k: String, fire: bool, clock: float, key: int) -> void:
+static func draw_area(ci: CanvasItem, c: Vector2, rad: float, k: String, clock: float, key: int, charred := 0.0) -> void:
 	var rnd := RandomNumberGenerator.new()
 	rnd.seed = key + 1
-	var col := Color(Acts.AREAS[k]["col"])
+	var col := Color(Acts.AREAS[k]["col"]).lerp(FireArt.ASH, charred)
 	var small := rad < 12.0
 	match k:
 		"roots":
@@ -289,31 +300,23 @@ static func draw_area(ci: CanvasItem, c: Vector2, rad: float, k: String, fire: b
 					p += Vector2.from_angle(ang)
 					ci.draw_rect(Rect2(p.round(), Vector2.ONE * (2.0 if not small and p.distance_to(c) < far * 0.5 else 1.0)), shade)
 				if i % 2 == 0:
-					ci.draw_rect(Rect2(p.round(), Vector2(2, 1)), Color("#7fa650"))
+					ci.draw_rect(Rect2(p.round(), Vector2(2, 1)), Color("#7fa650").lerp(FireArt.ASH, charred))
 		"thorns":
 			# Spikes up out of the ground.
 			for i in (12 if small else 44):
 				var p := (c + Vector2.from_angle(rnd.randf() * TAU) * rad * sqrt(rnd.randf())).round()
-				ci.draw_rect(Rect2(p + Vector2(-1, 1), Vector2(3, 1)), Color("#4f6b34"))
+				ci.draw_rect(Rect2(p + Vector2(-1, 1), Vector2(3, 1)), Color("#4f6b34").lerp(FireArt.ASH, charred))
 				ci.draw_rect(Rect2(p + Vector2(0, -2), Vector2(1, 3)), col)
-				ci.draw_rect(Rect2(p + Vector2(0, -3), Vector2.ONE), Color("#e6dcbc"))
+				ci.draw_rect(Rect2(p + Vector2(0, -3), Vector2.ONE), Color("#e6dcbc").lerp(FireArt.ASH, charred))
 		_:
 			# A cloud: dots adrift, thick in the middle.
 			for i in (36 if small else 260):
 				var a := rnd.randf() * TAU + clock * rnd.randf_range(-0.5, 0.5)
 				var p := (c + Vector2.from_angle(a) * rad * rnd.randf()).round()
 				ci.draw_rect(Rect2(p, Vector2.ONE * (2.0 if i % 3 == 0 and not small else 1.0)), col.darkened(rnd.randf_range(0.0, 0.5)))
-	if not small:
-		for i in 40:
-			if i % 2 == 0 or fire:
-				ci.draw_rect(Rect2((c + Vector2.from_angle(TAU * i / 40) * rad).round(), Vector2.ONE), FLAME if fire else col.darkened(0.3))
-	if fire:
-		rnd.seed = key + int(clock * 8.0)
-		for i in 46:
-			var p := (c + Vector2.from_angle(rnd.randf() * TAU) * rad * sqrt(rnd.randf())).round()
-			var h := rnd.randi_range(2, 5)
-			ci.draw_rect(Rect2(p + Vector2(-1, -h + 1), Vector2(3, h - 1)), Pal.DANGER)
-			ci.draw_rect(Rect2(p + Vector2(0, -h), Vector2(1, h)), FLAME_HOT if i % 3 == 0 else FLAME)
+	if not small and charred <= 0.0:
+		for i in range(0, 40, 2):
+			ci.draw_rect(Rect2((c + Vector2.from_angle(TAU * i / 40) * rad).round(), Vector2.ONE), col.darkened(0.3))
 
 
 ## Roots round the enemies they hold.
@@ -331,7 +334,7 @@ func _held(d: CardDuel) -> void:
 
 ## The torches and the campfire (where seen, now or before).
 func _flames(d: Duel) -> void:
-	var flick := int(main.clock * 8.0) % 2
+	var flick := int(main.world * 8.0) % 2
 	for l in d.lights:
 		var at := _px(l["at"])
 		var q := d.square(l["at"])
@@ -342,8 +345,8 @@ func _flames(d: Duel) -> void:
 				draw_rect(Rect2(at + o, Vector2.ONE), Pal.DIM)
 			draw_rect(Rect2(at.x - 2, at.y, 5, 1), WOOD)
 			draw_rect(Rect2(at.x, at.y - 2, 1, 5), WOOD)
-			draw_rect(Rect2(at.x - 1, at.y - 1, 3, 2), FLAME)
-			draw_rect(Rect2(at.x - flick, at.y - 2, 1, 2), FLAME_HOT)
+			FireArt.tongue(self, at + Vector2(-1, 1), 0.5, main.world, 1)
+			FireArt.tongue(self, at + Vector2(0, 2), 1.0, main.world, 2)
 		else:
 			draw_rect(Rect2(at.x, at.y, 1, 3), WOOD)
 			draw_rect(Rect2(at.x - 1, at.y - 2, 3, 2), FLAME)
@@ -585,7 +588,7 @@ func _placed(u: Unit) -> Array:
 		a = lerp_angle(float(was["ang"]), u.ang, t)
 		pose = RigArt.blend(was["pose"], u.pose, t)
 	if String(u.cur.get("k", "")) == "stagger":
-		a += sin(main.clock * 30.0) * 0.12  # reeling
+		a += sin(main.world * 30.0) * 0.12  # reeling
 	return [p, a, pose]
 
 
@@ -674,7 +677,17 @@ func _shots(d: Duel) -> void:
 		if (d.gone.has(s) and t >= 1.0) or not d.can_see(p):
 			continue
 		var f := Vector2.from_angle(float(s["ang"]))
-		if float(sp["r"]) >= 2.0:
+		if sp.get("thrown", false):
+			# End over end, what's on the blade trailing behind it.
+			var a: float = float(s["ang"]) + main.world * 28.0
+			var e := Vector2.from_angle(a)
+			if s.get("coat", "") == "fire":
+				FireArt.tongue(self, _px(p - f * 4.0) + Vector2(0, 3), 0.5, main.world, 3)
+			elif s.get("coat", "") != "":
+				draw_line(_px(p - f * 9.0), _px(p - f * 3.0), Color(Acts.BURNS[s["coat"]]["col"]))
+			draw_line(_px(p - e * 4.0), _px(p), Color("#7a5836"), 2.0)
+			draw_line(_px(p), _px(p + e * 5.0), col, 2.0)
+		elif float(sp["r"]) >= 2.0:
 			draw_circle(_px(p), float(sp["r"]), col)
 		else:
 			draw_line(_px(p - f * 5.0), _px(p), col)
