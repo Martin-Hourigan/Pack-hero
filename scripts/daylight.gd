@@ -96,7 +96,8 @@ func shade(p: Vector2, room: int, o: float) -> float:
 		s = maxf(s, cover(p, b["r"], 0.0, o * float(b["h"])))
 	for c in canopies:
 		if c["room"] == room:
-			var d := float(c["r"]) - p.distance_to(Vector2(c["at"]) + Vector2(o * float(Acts.DAY["canopy"]), 0))
+			var v := p - Vector2(c["at"]) - Vector2(o * float(Acts.DAY["canopy"]), 0)
+			var d := TreeArt.reach(c, v.angle()) - v.length()
 			s = maxf(s, clampf(d / float(Acts.DAY["soft"]) + 0.5, 0.0, 1.0))
 	return s
 
@@ -161,6 +162,8 @@ func to_shader(m: ShaderMaterial) -> void:
 	var img := Image.create_from_data(wide, rows.size(), false, Image.FORMAT_RGBAF, data.to_byte_array())
 	m.set_shader_parameter("shapes", ImageTexture.create_from_image(img))
 	m.set_shader_parameter("counts", Vector4i(rooms.size(), boxes.size(), canopies.size(), openings.size()))
+	m.set_shader_parameter("leaves", ImageTexture.create_from_image(TreeArt.shadows(canopies)))
+	m.set_shader_parameter("leaf_cell", TreeArt.CELL)
 	m.set_shader_parameter("canopy_up", float(Acts.DAY["canopy"]))
 	m.set_shader_parameter("soft", float(Acts.DAY["soft"]))
 	m.set_shader_parameter("glow", float(Acts.DAY["glow"]))

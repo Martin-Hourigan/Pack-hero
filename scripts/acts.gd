@@ -99,7 +99,7 @@ const MAP := {
 	# Trees along the top of the first area: shade most of the way to the
 	# first enemies.
 	"trees": [{"at": Vector2(-96, 44), "r": 24.0}, {"at": Vector2(-48, 160), "r": 26.0}, {"at": Vector2(12, 42), "r": 26.0},
-		{"at": Vector2(46, 46), "r": 26.0}, {"at": Vector2(80, 44), "r": 26.0}, {"at": Vector2(118, 46), "r": 26.0},
+		{"at": Vector2(46, 46), "r": 26.0}, {"at": Vector2(80, 44), "r": 26.0}, {"at": Vector2(118, 46), "r": 27.0},
 		{"at": Vector2(112, 160), "r": 26.0}, {"at": Vector2(184, 42), "r": 26.0}, {"at": Vector2(216, 36), "r": 24.0},
 		{"at": Vector2(312, 164), "r": 22.0}],
 	"skylights": [Rect2(484, 56, 56, 48), Rect2(660, 188, 48, 36), Rect2(560, 530, 64, 48), Rect2(140, 448, 80, 64)],

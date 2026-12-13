@@ -9,6 +9,9 @@
 // side: 0 roof, 1 east, -1 west, room).
 uniform highp sampler2D shapes : filter_nearest, repeat_disable;
 uniform ivec4 counts = ivec4(0);  // rooms, boxes, canopies, openings
+uniform sampler2D leaves : filter_nearest, repeat_disable;  // TreeArt.shadows
+uniform int leaf_cell = 81;
+uniform float branch = 0.35;  // how much darker a branch's shadow is
 uniform float canopy_up = 36.0;
 uniform float soft = 4.0;
 uniform float glow = 24.0;
@@ -53,13 +56,13 @@ float sun_value(vec2 world) {
 	for (int i = 0; i < counts.z; i++) {
 		vec4 tree = texelFetch(shapes, ivec2(i, 4), 0);
 		if (abs(tree.w - me) < 0.5) {
-			vec2 q = p - tree.xy - vec2(off * canopy_up, 0.0);
-			float c = clamp((tree.z - length(q)) / soft + 0.5, 0.0, 1.0);
-			vec2 cell = floor(q / 3.0);
-			if (fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453) > 0.86) {
-				c *= 0.2;
+			// Cut from the tree's own picture: leaves, the gaps in them, and
+			// its branches, a little darker.
+			ivec2 q = ivec2(floor(p - tree.xy - vec2(off * canopy_up, 0.0))) + leaf_cell / 2;
+			if (q.x >= 0 && q.y >= 0 && q.x < leaf_cell && q.y < leaf_cell) {
+				vec2 leaf = texelFetch(leaves, ivec2(i * leaf_cell + q.x, q.y), 0).rg;
+				sh = max(sh, leaf.r + leaf.g * branch);
 			}
-			sh = max(sh, c);
 		}
 	}
 	if (texelFetch(shapes, ivec2(room, 1), 0).x > 0.5) {
@@ -80,7 +83,7 @@ float sun_value(vec2 world) {
 				q = vec4(min(a, b), r.y, max(a, b), r.w);
 			}
 			float bar = o.x > 0.0 ? sun_bar(p, q.x, q.z, q.y, q.w) : 0.0;
-			v = max(v, 2.0 * sun_cover(p, q, 0.0, 0.0) * (1.0 - sh) * (1.0 - 0.5 * bar));
+			v = max(v, 2.0 * sun_cover(p, q, 0.0, 0.0) * max(1.0 - sh, 0.0) * (1.0 - 0.5 * bar));
 		}
 		if (abs(o.z) < 0.5) {
 			r.xz += off * o.x;  // a skylight's glow goes with its patch

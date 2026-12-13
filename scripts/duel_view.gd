@@ -40,10 +40,8 @@ const DARK_FILL := Color("#070606")
 const SUN_LOW := Color(1.0, 0.62, 0.3, 0.17)
 const SUN_HIGH := Color(1.0, 0.95, 0.78, 0.13)
 const PERSON_SHADE := 0.5
-const TREE_BARK := Color("#5a4632")
-const LEAVES := [Color("#34452a"), Color("#465c34"), Color("#5c7740")]
 
-var _canopies := {}  # a canopy's r -> its ImageTexture
+var _tree_tex := {}  # [a tree's place, "canopy" or "trunk"] -> its ImageTexture
 var _day_key := []  # what the shaders' sun was set from
 var _sight_tex: ImageTexture
 var _seen_tex: ImageTexture
@@ -144,34 +142,25 @@ func _trees(d: Duel) -> void:
 	for t in d.trees:
 		var at: Vector2 = t["at"]
 		var r := float(t["r"])
-		var q := d.square(at + Vector2(0, Acts.TRUNK))
-		var fog := d.fog_at(q.x, q.y)
+		var fog := 0  # seen if the ground by any side of its trunk is
+		for side in [Vector2(0, 1), Vector2(0, -1), Vector2(1, 0), Vector2(-1, 0)]:
+			var q := d.square(at + side * Acts.TRUNK)
+			fog = maxi(fog, d.fog_at(q.x, q.y))
 		if fog == 0:
 			continue
-		if not _canopies.has(r):
-			_canopies[r] = _canopy(int(r))
 		var b := 0.3 + 0.7 * (Daylight.strength(d.time) if d.day != null else 1.0)
 		if fog == 1:
 			b *= 0.4
 		var under := d.hero.pos.distance_to(at) < r + 4.0
-		draw_texture(_canopies[r], _px(at) - Vector2(int(r), int(r)), Color(b, b, b, 0.3 if under else 0.85))
+		draw_texture(_tree(t, "canopy"), _px(at) - Vector2.ONE * (TreeArt.CELL / 2), Color(b, b, b, 0.3 if under else 0.85))
 
 
-## A canopy r px round: clumps of leaves with gaps between.
-static func _canopy(r: int) -> ImageTexture:
-	var img := Image.create_empty(2 * r + 1, 2 * r + 1, false, Image.FORMAT_RGBA8)
-	var rnd := RandomNumberGenerator.new()
-	rnd.seed = r
-	for i in r * 3:
-		var c := Vector2(r, r) + Vector2.from_angle(rnd.randf() * TAU) * (r - 3) * sqrt(rnd.randf())
-		var n := rnd.randi_range(2, 3)
-		var col: Color = LEAVES[rnd.randi() % LEAVES.size()]
-		for x in range(-n, n + 1):
-			for y in range(-n, n + 1):
-				var p := Vector2i((c + Vector2(x, y)).round())
-				if absi(x) + absi(y) <= n and Vector2(p).distance_to(Vector2(r, r)) <= r:
-					img.set_pixelv(p, col if y < n - 1 else col.darkened(0.25))
-	return ImageTexture.create_from_image(img)
+## Tree t's picture k (TreeArt.of).
+func _tree(t: Dictionary, k: String) -> ImageTexture:
+	var key := [t["at"], k]
+	if not _tree_tex.has(key):
+		_tree_tex[key] = ImageTexture.create_from_image(TreeArt.of(t)[k])
+	return _tree_tex[key]
 
 
 ## The windows: a pale line in the wall, where he can see.
@@ -249,11 +238,8 @@ func _room(c: CanvasItem, d: Duel) -> void:
 		c.draw_rect(pl, Pal.DARK)
 		c.draw_rect(Rect2(pl).grow(-0.5), Pal.DIM, false)
 	for t in d.trees:
-		var r := Duel.trunk(t)
-		c.draw_rect(r, FLOOR_MOSS if d is CardDuel else FLOOR)
-		c.draw_rect(r.grow_individual(0, -2, 0, -2), TREE_BARK)
-		c.draw_rect(r.grow_individual(-2, 0, -2, 0), TREE_BARK)
-		c.draw_rect(r.grow(-2), TREE_BARK.lightened(0.2))
+		c.draw_rect(Duel.trunk(t), FLOOR_MOSS if d is CardDuel else FLOOR)
+		c.draw_texture(_tree(t, "trunk"), Vector2(t["at"]) - Vector2.ONE * (TreeArt.TRUNK_CELL / 2))
 	for lw in d.low_walls:
 		c.draw_rect(lw, LOW_WALL)
 		c.draw_rect(Rect2(lw).grow(-0.5), LOW_EDGE, false)

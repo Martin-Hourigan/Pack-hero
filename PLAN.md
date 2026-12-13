@@ -78,6 +78,17 @@ PLACEHOLDER
 - The deck: 18 cards (FIRE and FIRE ARROW twice, ROOTS twice).
 - A mossy floor.
 
+TREES THAT DIFFER (2026-12-14)
+DECIDED (Martin): variation in the trees' trunks, their canopies, and the
+upper branches in the shadow.
+BUILT: scripts/tree_art.gd, each tree worked out from where it stands (the
+same every time): lumpy trunk and roots, canopy outline, branches, leaf
+clumps, one of three greens. The shadow on the ground is cut from the same
+drawing, branches a little darker. The shade that hides you follows the
+outline; small gaps in the leaves are only looks, and so is the trunk's
+shape (every trunk still blocks the same 8 px square).
+PLACEHOLDER: the greens, how uneven the shapes are.
+
 SNEAKING UP, ARROWS AT LOW WALLS (2026-12-14)
 DECIDED (Martin): the first area longer, so you can sneak up on the first
 enemies; crouching behind a low wall blocks arrows (they still go over it
