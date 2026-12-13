@@ -57,7 +57,7 @@ extends Node2D
 
 ## The time of day: on a map with a sun, a bar along the bottom of the view.
 ## Drag it to set the time (which stops the clock); the button at its left
-## runs or stops it. Dev flag: --time=0.3 (stopped there).
+## runs or stops it. It only runs while the characters' time does. Dev flag: --time=0.3 (stopped there).
 const DAY_BAR := Rect2(84, 198, 216, 18)
 const DAY_BUTTON := 20.0  # px of it the button takes
 const DAY_TRACK := Rect2(110, 206, 158, 2)
@@ -270,7 +270,8 @@ func _process(dt: float) -> void:
 	if not touch:
 		Input.mouse_mode = Input.MOUSE_MODE_HIDDEN if mode == "duel" and picking else Input.MOUSE_MODE_VISIBLE
 	if mode == "duel":
-		if day_runs:
+		var moving := duel.result == "" and (u < 1.0 or not duel.hero.idle() or held == "wait")  # time's passing for everyone
+		if day_runs and moving:
 			day_t = fposmod(day_t + dt / float(Acts.DAY["length"]), 1.0)
 		duel.time = day_t
 		if tool.ends_with(":backstab") and duel.spec(tool).is_empty():
@@ -278,7 +279,7 @@ func _process(dt: float) -> void:
 		if ":" in tool and duel.spec(tool).is_empty():
 			tool = "right:light" if cards else "move"  # its item's been put away or changed (or the card's used)
 		duel.fx(dt)
-		if cards and duel.result == "" and (u < 1.0 or not duel.hero.idle() or held == "wait"):
+		if cards and moving:
 			(duel as CardDuel).tick(dt)
 		_camera(dt)
 		u = minf(u + dt / step_t, 1.0)

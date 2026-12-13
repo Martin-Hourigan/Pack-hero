@@ -89,6 +89,7 @@ DECIDED (Martin)
 - The shadows are ones you can hide in, on top of the light that's there.
 - Skylights in the roofs and windows in the sides of buildings, light
   shining in through them.
+- The day stops when time stops for the characters.
 BUILT, both modes (they share the map): scripts/daylight.gd (the rules)
 and shaders/sun.gdshaderinc (the look): the same sum, change both together.
 Acts.DAY (numbers), Acts.MAP "outside", "trees", "skylights", "windows".
@@ -102,8 +103,7 @@ tests: card_checks _day. Dev: --time=0.3.
 - The bar along the bottom of the view: drag it to set the time (that
   stops the clock), the button at its left runs or stops it.
 PLACEHOLDER
-- The day runs in real time, even while the game waits for you. A fight
-  starts just before dawn (about 5 in the morning).
+- A fight starts just before dawn (about 5 in the morning).
 - 4 trees in the first room, a skylight in each big room, where the
   windows are. A trunk blocks walking, shots and sight; a canopy only
   throws shade. Windows can't be seen, shot or climbed through.

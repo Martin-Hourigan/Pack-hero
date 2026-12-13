@@ -201,6 +201,17 @@ func _taps() -> void:
 	m._press(Vector2(92, 207))
 	check(m.day_runs, "its button runs it again")
 	m.held = ""
+	while not d.hero.idle():
+		d.step()
+	check(d.result == "", "(still fighting)")
+	m.u = 1.0
+	var was: float = m.day_t
+	m._process(0.05)
+	check(d.hero.idle() and m.day_t == was, "the day stands still while the game waits for you")
+	m.u = 0.0
+	m._process(0.05)
+	check(m.day_t > was, "and goes on while the characters move")
+	m.u = 1.0
 	m._to_title()
 	m._press(Vector2(192, 122))
 	check(m.mode == "gear" and not m.cards, "the smaller button: the weapons' gear screen")
