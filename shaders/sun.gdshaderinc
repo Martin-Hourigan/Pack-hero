@@ -1,0 +1,87 @@
+// The daylight at a world pixel, the same sum as scripts/daylight.gd (change
+// both together): 0 dark, 1 dim (a shadow by day), 2 in the sun. The only
+// differences are looks: gaps in the leaves' shadow, the bars of skylights
+// and windows.
+
+uniform vec4 rooms[12];  // x0, y0, x1, y1
+uniform float room_out[12];  // 1 outside, 0 under a roof
+uniform vec4 boxes[40];
+uniform vec2 box_of[40];  // height, room
+uniform vec4 canopies[12];  // x, y, r, room
+uniform vec4 openings[20];
+uniform vec4 opening_of[20];  // low, high, side (0 roof, 1 east, -1 west), room
+uniform float canopy_up = 36.0;
+uniform float soft = 4.0;
+uniform float glow = 24.0;
+uniform float day = 0.0;  // Daylight.strength
+uniform float off = 0.0;  // Daylight.off
+
+float sun_cover(vec2 p, vec4 r, float a, float b) {
+	float x0 = r.x + min(a, b);
+	float x1 = r.z + max(a, b);
+	return clamp(min(min(p.x - x0, x1 - p.x), min(p.y - r.y, r.w - p.y)) / soft + 0.5, 0.0, 1.0);
+}
+
+// 1 on a window's bar: across the middle of a patch x0..x1 by y0..y1.
+float sun_bar(vec2 p, float x0, float x1, float y0, float y1) {
+	float wide = abs(x1 - x0) > 10.0 && abs(p.x - (x0 + x1) / 2.0) < 1.0 ? 1.0 : 0.0;
+	return max(wide, abs(p.y - (y0 + y1) / 2.0) < 1.0 ? 1.0 : 0.0);
+}
+
+float sun_value(vec2 world) {
+	if (day <= 0.0) {
+		return 0.0;
+	}
+	vec2 p = floor(world) + 0.5;
+	int room = -1;
+	for (int i = 0; i < 12; i++) {
+		vec4 r = rooms[i];
+		if (room < 0 && p.x >= r.x && p.y >= r.y && p.x < r.z && p.y < r.w) {
+			room = i;
+		}
+	}
+	if (room < 0) {
+		return 0.0;
+	}
+	float me = float(room);
+	float sh = 0.0;
+	for (int i = 0; i < 40; i++) {
+		if (abs(box_of[i].y - me) < 0.5) {
+			sh = max(sh, sun_cover(p, boxes[i], 0.0, off * box_of[i].x));
+		}
+	}
+	for (int i = 0; i < 12; i++) {
+		if (abs(canopies[i].w - me) < 0.5) {
+			vec2 q = p - canopies[i].xy - vec2(off * canopy_up, 0.0);
+			float c = clamp((canopies[i].z - length(q)) / soft + 0.5, 0.0, 1.0);
+			vec2 cell = floor(q / 3.0);
+			if (fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453) > 0.86) {
+				c *= 0.2;
+			}
+			sh = max(sh, c);
+		}
+	}
+	if (room_out[room] > 0.5) {
+		return day * (2.0 - sh);
+	}
+	float v = 0.0;
+	for (int i = 0; i < 20; i++) {
+		vec4 o = opening_of[i];
+		if (abs(o.w - me) >= 0.5) {
+			continue;
+		}
+		vec4 r = openings[i];
+		if (abs(o.z) < 0.5 || o.z * off < 0.0) {
+			vec4 q = vec4(r.x + off * o.x, r.y, r.z + off * o.x, r.w);
+			if (abs(o.z) > 0.5) {
+				float a = r.x + off * o.x;
+				float b = r.x + off * o.y;
+				q = vec4(min(a, b), r.y, max(a, b), r.w);
+			}
+			float bar = o.x > 0.0 ? sun_bar(p, q.x, q.z, q.y, q.w) : 0.0;
+			v = max(v, 2.0 * sun_cover(p, q, 0.0, 0.0) * (1.0 - sh) * (1.0 - 0.5 * bar));
+		}
+		v = max(v, clamp((glow - distance(p, clamp(p, r.xy, r.zw))) / 8.0 + 0.5, 0.0, 1.0));
+	}
+	return v * day;
+}

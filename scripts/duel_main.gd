@@ -55,6 +55,13 @@ extends Node2D
 ## not named keep Acts.HANDS'), --gearscreen (open the gear
 ## screen) with --gearscroll=N (its list scrolled N px), --dohero=right:heavy_bolt (the hero starts it, before --steps).
 
+## The time of day: on a map with a sun, a bar along the bottom of the view.
+## Drag it to set the time (which stops the clock); the button at its left
+## runs or stops it. Dev flag: --time=0.3 (stopped there).
+const DAY_BAR := Rect2(84, 198, 216, 18)
+const DAY_BUTTON := 20.0  # px of it the button takes
+const DAY_TRACK := Rect2(110, 206, 158, 2)
+
 const STEP_T := 0.07  # s a step takes on screen
 const HOLD_T := 0.3  # s from one step to the next while WAIT is held
 const STEER_T := 0.12  # s a step takes on screen while MOVE is held (one after another, no gap)
@@ -78,6 +85,8 @@ const CARD_AT := Rect2(304, 20, 76, 24)  # the first card in his hand
 const READY_AT := Rect2(304, 154, 37, 24)  # the first READY slot
 
 var duel: Duel
+var day_t := float(Acts.DAY["start"])
+var day_runs := true
 var cards := true  # the mode: with cards, or with weapons
 var mode := "title"  # title, gear, duel
 var gear := {"left": Array(Acts.HANDS["left"]).duplicate(), "right": Array(Acts.HANDS["right"]).duplicate()}
@@ -139,6 +148,9 @@ func _ready() -> void:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(Update.APK))
 	if OS.has_feature("mobile"):
 		_check_update()
+	if flags.has("time"):
+		day_t = float(flags["time"])
+		day_runs = false
 	if flags.has("gear"):
 		var lr := String(flags["gear"]).replace("_", " ").split(",")
 		if lr.size() == 4:
@@ -233,6 +245,9 @@ func begin() -> void:
 		duel = CardDuel.new(int(flags.get("seed", "0")), Acts.DECK, m, int(flags.get("room", "0")), memory_cards)
 	else:
 		duel = Duel.new(int(flags.get("seed", "0")), gear, m, int(flags.get("room", "0")), memory)
+	if day_runs:
+		day_t = float(Acts.DAY["start"])
+	duel.time = day_t
 	mode = "duel"
 	tool = "move"
 	u = 1.0
@@ -255,6 +270,9 @@ func _process(dt: float) -> void:
 	if not touch:
 		Input.mouse_mode = Input.MOUSE_MODE_HIDDEN if mode == "duel" and picking else Input.MOUSE_MODE_VISIBLE
 	if mode == "duel":
+		if day_runs:
+			day_t = fposmod(day_t + dt / float(Acts.DAY["length"]), 1.0)
+		duel.time = day_t
 		if tool.ends_with(":backstab") and duel.spec(tool).is_empty():
 			tool = tool.split(":")[0] + ":light"  # no BACKSTAB now
 		if ":" in tool and duel.spec(tool).is_empty():
@@ -377,6 +395,8 @@ func _unhandled_input(ev: InputEvent) -> void:
 			dragged = true
 		if dragged:
 			gear_scroll = clampf(gear_scroll - ev.relative.y, 0.0, gear_scroll_max())
+	elif ev is InputEventMouseMotion and mode == "duel" and held == "day":
+		_set_day(get_global_mouse_position())
 	elif ev is InputEventMouseMotion and mode == "duel":
 		if ev.button_mask & MOUSE_BUTTON_MASK_RIGHT:
 			pan -= ev.relative  # PC: the right button drags the view
@@ -625,6 +645,13 @@ func _hit(list: Array, p: Vector2) -> String:
 	return ""
 
 
+## The time of day set to where p is along the bar.
+func _set_day(p: Vector2) -> void:
+	day_runs = false
+	day_t = clampf((p.x - DAY_TRACK.position.x) / DAY_TRACK.size.x, 0.0, 0.999)
+	duel.time = day_t
+
+
 ## Off the title: into the card fight, or the weapons' gear screen.
 func _start(with_cards: bool) -> void:
 	cards = with_cards
@@ -661,6 +688,13 @@ func _press(p: Vector2) -> void:
 				begin()
 			"back":
 				_to_title()
+		return
+	if duel.day != null and DAY_BAR.has_point(p):
+		if p.x < DAY_BAR.position.x + DAY_BUTTON:
+			day_runs = not day_runs
+		else:
+			held = "day"  # dragging it, until let go
+			_set_day(p)
 		return
 	if duel.result != "":
 		begin()

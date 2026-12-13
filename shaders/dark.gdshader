@@ -3,6 +3,7 @@ shader_type canvas_item;
 // that are dark (dithered like the floor, light.gdshaderinc).
 
 #include "res://shaders/light.gdshaderinc"
+#include "res://shaders/sun.gdshaderinc"
 
 uniform sampler2D light : filter_linear, repeat_disable;
 uniform vec2 squares;
@@ -18,7 +19,7 @@ void vertex() {
 
 void fragment() {
 	vec2 uv = (world - origin) / (squares * square_px);
-	if (light_level(light, uv, squares, spread, world) >= 0.5) {
+	if (light_level(light, uv, squares, spread, world, sun_value(world)) >= 0.5) {
 		discard;
 	}
 }

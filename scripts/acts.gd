@@ -79,7 +79,12 @@ const ARENA := Rect2(12, 12, 360, 158)
 ## lit only by its lights (else it's all lit); sun: an Acts.SUNS key
 ## instead (outside); lights: {k (Acts.LIGHTS), at}. foes: {k (Acts.FOES), at, a (facing; left if
 ## not said), patrol (points it walks round, waiting at each; none: it
-## stands at its post)}. All PLACEHOLDER.
+## stands at its post)}.
+## DAYLIGHT (daylight.gd): outside: which areas have no roof (the rest do);
+## trees: {at (the trunk's middle), r (the canopy's)}: the trunk blocks like
+## a pillar, the canopy only throws shade; skylights: Rect2s, holes in the
+## roof; windows: {at (its top end, on the wall), len, side (the wall it's
+## in: "east" or "west"), doorway (down to the ground)}. All PLACEHOLDER.
 const MAP := {
 	"areas": [Rect2(0, 0, 360, 200), Rect2(420, 0, 420, 260), Rect2(400, 320, 460, 320), Rect2(0, 380, 360, 200)],
 	"halls": [Rect2(360, 80, 60, 40), Rect2(608, 260, 40, 60), Rect2(360, 460, 40, 40)],
@@ -90,6 +95,16 @@ const MAP := {
 	"pillars": [Rect2(600, 100, 40, 60), Rect2(520, 460, 36, 36), Rect2(700, 380, 36, 80)],
 	"shrubs": [Rect2(140, 40, 32, 32), Rect2(500, 180, 32, 32), Rect2(460, 560, 32, 32)],
 	"low walls": [Rect2(180, 128, 8, 40), Rect2(680, 60, 8, 40), Rect2(580, 360, 8, 40), Rect2(760, 500, 40, 8)],
+	"outside": [0],
+	"trees": [{"at": Vector2(80, 48), "r": 22.0}, {"at": Vector2(112, 160), "r": 26.0},
+		{"at": Vector2(216, 36), "r": 24.0}, {"at": Vector2(312, 164), "r": 22.0}],
+	"skylights": [Rect2(484, 56, 56, 48), Rect2(660, 188, 48, 36), Rect2(560, 530, 64, 48), Rect2(140, 448, 80, 64)],
+	"windows": [{"at": Vector2(360, 80), "len": 40, "side": "west", "doorway": true},
+		{"at": Vector2(420, 176), "len": 40, "side": "west"}, {"at": Vector2(840, 24), "len": 36, "side": "east"},
+		{"at": Vector2(840, 184), "len": 40, "side": "east"},
+		{"at": Vector2(400, 344), "len": 40, "side": "west"}, {"at": Vector2(860, 420), "len": 40, "side": "east"},
+		{"at": Vector2(0, 396), "len": 36, "side": "west"}, {"at": Vector2(0, 524), "len": 36, "side": "west"},
+		{"at": Vector2(360, 396), "len": 36, "side": "east"}, {"at": Vector2(360, 524), "len": 36, "side": "east"}],
 	"dark": true,
 	# A torch either side of each door, on the side you come to it from;
 	# a campfire in the second area.
@@ -170,6 +185,16 @@ const SUNS := {
 	"morning": {"from": 0.0, "len": 24.0},
 	"evening": {"from": 180.0, "len": 24.0},
 }
+## DAYLIGHT. length: s a whole day takes; start: the time a fight starts
+## (0 midnight, 0.25 sunrise, 0.5 noon, 0.75 sunset). Heights, px: wall
+## (and pillars, doors, trunks), low (low walls, shrubs), canopy, roof; a
+## window's sill and top. longest: the most a shadow stretches for each px
+## up; dawn: how far up the sun is (of 1) when it's full day; soft: px a
+## shadow's edge blurs over; glow: px round an opening that's dim by day;
+## person: how tall someone's shadow is. PLACEHOLDER.
+const DAY := {"length": 20.0, "start": 0.2, "wall": 28.0, "low": 8.0, "canopy": 36.0, "roof": 32.0, "sill": 8.0, "top": 26.0,
+	"longest": 5.0, "dawn": 0.3, "soft": 4.0, "glow": 20.0, "person": 9.0}
+const TRUNK := 8.0  # px across a tree's trunk
 ## Someone dim is seen only within DIM_SIGHT px, dark within DARK_SIGHT
 ## (lit: as far as the one looking sees). The same for everyone.
 ## PLACEHOLDER.

@@ -68,6 +68,11 @@ const KNIGHT_ROOM := {"area": Acts.ARENA, "start": Vector2(110, 92),
 	"foes": [{"k": "knight", "at": Vector2(270, 92), "a": PI, "aware": true}]}
 ## What a fog square is.
 enum {OPEN, WALL, PILLAR, DOOR, LOW, SHRUB}
+## The square of ground tree t's trunk takes up.
+static func trunk(t: Dictionary) -> Rect2:
+	return Rect2(Vector2(t["at"]) - Vector2.ONE * Acts.TRUNK / 2.0, Vector2.ONE * Acts.TRUNK)
+
+
 ## What stops sight, a body, a shot (bits of the kinds of square).
 const SIGHT_STOPS := (1 << WALL) | (1 << PILLAR) | (1 << DOOR)
 const CROUCH_SIGHT_STOPS := SIGHT_STOPS | (1 << SHRUB) | (1 << LOW)
@@ -94,6 +99,9 @@ var solid := PackedByteArray()  # each square: OPEN, WALL, PILLAR, DOOR (closed)
 var light := PackedByteArray()  # each square: 0 dark, 1 dim, 2 lit (now)
 var fixed_light := PackedByteArray()  # the same from the sun and the lights that stay put
 var lights: Array = []  # {k (Acts.LIGHTS), at}
+var trees: Array = []  # {at, r}: their trunks are in pillars
+var day: Daylight = null  # the sun over the map (null: a map without one)
+var time := 0.0  # the time of day (0 midnight, 0.5 noon), set from outside
 var touches := PackedByteArray()  # each square: which sides (bits) are next to one sight stops at
 var paths := AStarGrid2D.new()  # the squares a body's middle can go (room to spare)
 
@@ -116,7 +124,8 @@ func _init(seed_ := 0, gear_ := Acts.HANDS, map_: Dictionary = KNIGHT_ROOM, firs
 	for fl in floors:
 		area = area.merge(fl)
 	area = area.grow(Acts.FOG)
-	pillars = map.get("pillars", [])
+	trees = map.get("trees", [])
+	pillars = Array(map.get("pillars", [])) + trees.map(func(t): return trunk(t))
 	shrubs = map.get("shrubs", [])
 	low_walls = map.get("low walls", [])
 	lights = map.get("lights", [])
@@ -1021,6 +1030,8 @@ func _build() -> void:
 					bits |= 1 << b
 			touches[y * fog_size.x + x] = bits
 	_fixed_light()
+	if map.has("outside") and not map.has("sun"):
+		day = Daylight.new(map, floors, pillars, low_walls, shrubs, doors)
 	paths = AStarGrid2D.new()
 	paths.region = Rect2i(Vector2i.ZERO, fog_size)
 	paths.cell_size = Vector2(f, f)
@@ -1282,10 +1293,11 @@ static func _crosses(a: Vector2, b: Vector2, r: Rect2) -> bool:
 	return false
 
 
-## LIGHT: how lit p is: 0 dark, 1 dim, 2 lit.
+## LIGHT: how lit p is, by the lights or the sun: 0 dark, 1 dim, 2 lit.
 func light_at(p: Vector2) -> int:
 	var q := square(p)
-	return light[q.y * fog_size.x + q.x]
+	var l := int(light[q.y * fog_size.x + q.x])
+	return l if day == null or l == 2 else maxi(l, day.level(p, time))
 
 
 ## How far someone at p can be seen from (as far as `sight` if lit).

@@ -3,6 +3,7 @@ shader_type canvas_item;
 // sight now; seen: 1 seen before; light: see light.gdshaderinc.
 
 #include "res://shaders/light.gdshaderinc"
+#include "res://shaders/sun.gdshaderinc"
 
 uniform sampler2D sight : filter_nearest, repeat_disable;
 uniform sampler2D seen : filter_nearest, repeat_disable;
@@ -12,6 +13,8 @@ uniform float spread = 1.5;
 uniform float greyed = 0.65;
 uniform float dim_shade = 0.4;
 uniform float dark_shade = 0.7;
+uniform vec4 sunlight : source_color = vec4(1.0, 0.95, 0.78, 0.1);  // laid over the ground in the sun
+uniform vec4 skylight : source_color = vec4(0.5, 0.62, 0.75, 0.05);
 
 varying vec2 world;
 
@@ -23,7 +26,14 @@ void fragment() {
 	if (texture(sight, UV).r < 0.5 / 255.0) {
 		COLOR = vec4(0.0, 0.0, 0.0, texture(seen, UV).r < 0.5 / 255.0 ? 1.0 : greyed);
 	} else {
-		float l = light_level(light, UV, squares, spread, world);
+		float s = sun_value(world);
+		float l = light_level(light, UV, squares, spread, world, s);
 		COLOR = vec4(0.0, 0.0, 0.0, l >= 1.5 ? 0.0 : (l >= 0.5 ? dim_shade : dark_shade));
+		if (l >= 1.5 && s > 1.0) {
+			COLOR = vec4(sunlight.rgb, sunlight.a * (s - 1.0));
+		} else if (l >= 0.5 && s > 0.0) {
+			// A shadow by day: the sky's still on it, not as black as a dim night.
+			COLOR = vec4(skylight.rgb, skylight.a * min(s, 1.0));
+		}
 	}
 }

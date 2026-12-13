@@ -78,6 +78,40 @@ PLACEHOLDER
 - The deck: 18 cards (FIRE and FIRE ARROW twice, ROOTS twice).
 - A mossy floor.
 
+DAY AND NIGHT (2026-12-14)
+DECIDED (Martin)
+- A simulated day and night, not in every room: the first room is outside,
+  the rest have roofs. A slider to change the time of day, or it runs: a
+  full day in about 20 s.
+- The sun goes directly overhead. Dark at night; long shadows in the
+  morning, shorter as the day goes on; none at noon except under trees
+  with a canopy.
+- The shadows are ones you can hide in, on top of the light that's there.
+- Skylights in the roofs and windows in the sides of buildings, light
+  shining in through them.
+BUILT, both modes (they share the map): scripts/daylight.gd (the rules)
+and shaders/sun.gdshaderinc (the look): the same sum, change both together.
+Acts.DAY (numbers), Acts.MAP "outside", "trees", "skylights", "windows".
+tests: card_checks _day. Dev: --time=0.3.
+- The sun rises in the east (right) and sets in the west (left). Outside,
+  walls, trunks, canopies, low walls and shrubs throw shadows; in the sun
+  is lit, in a shadow by day is dim, night is dark (the same three as the
+  torches, and the brighter counts).
+- Inside: a skylight's patch slides across the floor, a window's beam comes
+  in only when the sun's on its side; pillars block both.
+- The bar along the bottom of the view: drag it to set the time (that
+  stops the clock), the button at its left runs or stops it.
+PLACEHOLDER
+- The day runs in real time, even while the game waits for you. A fight
+  starts just before dawn (about 5 in the morning).
+- 4 trees in the first room, a skylight in each big room, where the
+  windows are. A trunk blocks walking, shots and sight; a canopy only
+  throws shade. Windows can't be seen, shot or climbed through.
+- All of Acts.DAY: heights, the longest shadow, how fast dawn comes.
+- People's shadows are only looks. No moonlight. Clouds, weather: no.
+- A dim glow round skylights and windows by day.
+- The bar's for trying it out: where the time shows in the end is OPEN.
+
 DARK AGAIN, SLOWER ARCHERS (2026-12-14)
 - v0.12 had the card mode's map in evening light (Claude's change, not
   asked for): enemies saw you from right across a room. Dark again, the

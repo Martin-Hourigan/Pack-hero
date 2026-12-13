@@ -19,6 +19,7 @@ func _process(_dt: float) -> bool:
 		_run()
 		_areas()
 		_map()
+		_day()
 		_taps()
 		print("DONE fails=%d" % fails)
 		quit(1 if fails > 0 else 0)
@@ -194,6 +195,12 @@ func _taps() -> void:
 	check(m.tool == "ready:0", "readied, and tapped: picked to aim")
 	m.u = 1.0
 	check(m.act(m.tool, d.knight.pos) and d.hero.cur["as"] == "crossbow", "and it's shot")
+	check(m.day_runs, "the day runs by itself")
+	m._press(Vector2(m.DAY_TRACK.get_center().x, 207))
+	check(not m.day_runs and absf(d.time - 0.5) < 0.01 and m.held == "day", "the bar tapped in the middle: noon, and it stops")
+	m._press(Vector2(92, 207))
+	check(m.day_runs, "its button runs it again")
+	m.held = ""
 	m._to_title()
 	m._press(Vector2(192, 122))
 	check(m.mode == "gear" and not m.cards, "the smaller button: the weapons' gear screen")
@@ -305,3 +312,40 @@ func _map() -> void:
 	for k in d.hero.pose:
 		if d.hero.pose[k]["vis"] and not d.hero.pose[k].has("part"):
 			check(false, "a part missing", k)
+
+
+## The sun, shadows, skylights and windows.
+func _day() -> void:
+	var d := CardDuel.new(1, Acts.DECK, Acts.MAP)
+	var at := func(p: Vector2, t: float) -> int:
+		d.time = t
+		return d.light_at(p)
+	var open := Vector2(160, 104)  # the first room's grass
+	check(at.call(open, 0.0) == 0 and at.call(open, 0.5) == 2, "outside: dark at midnight, lit at noon")
+	var left := Vector2(168, 131)  # either side of the low wall
+	var right := Vector2(200, 131)
+	check(at.call(left, 0.33) == 1 and at.call(right, 0.33) == 2, "in the morning its shadow's to the left")
+	check(at.call(left, 0.67) == 2 and at.call(right, 0.67) == 1, "in the afternoon to the right")
+	check(at.call(left, 0.5) == 2 and at.call(right, 0.5) == 2, "none at noon")
+	check(at.call(Vector2(80, 62), 0.5) == 1, "but under a tree it's shady")
+	var wide := func(t: float) -> int:
+		d.time = t
+		return range(190, 250).filter(func(x): return d.light_at(Vector2(x, 148)) == 1).size()
+	check(wide.call(0.7) > wide.call(0.62) and wide.call(0.62) > wide.call(0.54), "longer the lower the sun")
+	var sky := Vector2(512, 80)  # under the second room's skylight
+	check(at.call(sky, 0.5) == 2 and at.call(sky, 0.0) == 0 and at.call(Vector2(540, 20), 0.5) == 0, "a skylight at noon; the rest of the room's dark")
+	check(at.call(Vector2(512 - 40, 80), 0.36) == 2 and at.call(Vector2(512 + 40, 80), 0.64) == 2, "its patch slides across the floor")
+	var win := Vector2(810, 204)  # inside the east window
+	check(at.call(win, 0.32) == 2 and at.call(win, 0.68) < 2, "an east window: sun in the morning only")
+	check(at.call(Vector2(460, 196), 0.68) == 2 and at.call(Vector2(460, 196), 0.32) < 2, "a west one: the evening only")
+	# Hiding in it.
+	var f: Unit = d.foes[0]
+	f.pos = Vector2(300, 131)
+	f.ang = PI
+	d.hero.pos = right
+	d.time = 0.5
+	check(d.spots(f), "in the sun he's seen from 100 px")
+	d.time = 0.67
+	check(not d.spots(f), "in a shadow he isn't")
+	var w := Duel.new(1, Acts.HANDS, Acts.MAP)
+	check(w.day != null and Duel.new(1).day == null, "the weapons mode has it too; a lone room doesn't")

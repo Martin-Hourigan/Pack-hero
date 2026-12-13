@@ -35,6 +35,16 @@ const WOOD := Color("#5a4632")
 const DARK_LINE := Color("#a29d92")
 const DARK_FILL := Color("#070606")
 
+## DAYLIGHT: what the sun lays on the ground, low and high; how dark
+## someone's shadow is; the trees. PLACEHOLDER.
+const SUN_LOW := Color(1.0, 0.62, 0.3, 0.17)
+const SUN_HIGH := Color(1.0, 0.95, 0.78, 0.13)
+const PERSON_SHADE := 0.5
+const TREE_BARK := Color("#5a4632")
+const LEAVES := [Color("#34452a"), Color("#465c34"), Color("#5c7740")]
+
+var _canopies := {}  # a canopy's r -> its ImageTexture
+var _day_key := []  # what the shaders' sun was set from
 var _sight_tex: ImageTexture
 var _seen_tex: ImageTexture
 var _light_tex: ImageTexture
@@ -89,6 +99,108 @@ func _process(_dt: float) -> void:
 		_shade.queue_redraw()
 		_wall_lines.queue_redraw()
 	_dark.queue_redraw()
+	_sun(d)
+
+
+## Tells the shaders where the sun is (and, when a door changes, what's in
+## its way).
+func _sun(d: Duel) -> void:
+	var mats := [_shade.material, _dark.material]
+	var key := [d, d.day]
+	for m in mats:
+		if key != _day_key and d.day != null:
+			d.day.to_shader(m)
+		m.set_shader_parameter("day", 0.0 if d.day == null else Daylight.strength(d.time))
+		m.set_shader_parameter("off", Daylight.off(d.time))
+	_day_key = key
+	_shade.material.set_shader_parameter("sunlight", SUN_LOW.lerp(SUN_HIGH, smoothstep(0.15, 0.7, Daylight.up(d.time))))
+
+
+## Everyone in the sun throws a shadow (only for looks).
+func _person_shadows(d: Duel) -> void:
+	if d.day == null or Daylight.strength(d.time) <= 0.0:
+		return
+	var o := Daylight.off(d.time) * float(Acts.DAY["person"])
+	for u in _order(d):
+		var p := _px(_placed(u)[0])
+		var sun := d.day.value(p, d.time) - 1.0
+		var room := d.day.room_of(p)
+		if sun <= 0.0 or room < 0:
+			continue
+		var in_: Rect2 = d.day.rooms[room]["r"]
+		var r := Duel._radius(u) * 0.9
+		var q := Vector2(clampf(p.x + o, in_.position.x + r, in_.end.x - r), p.y)
+		var pts := PackedVector2Array()
+		var way := 1.0 if q.x >= p.x else -1.0
+		for i in 9:
+			pts.append(q + Vector2.from_angle(-PI / 2.0 + PI * i / 8.0) * Vector2(way, 1) * r)
+		for i in 9:
+			pts.append(p + Vector2.from_angle(PI / 2.0 + PI * i / 8.0) * Vector2(way, 1) * r)
+		draw_colored_polygon(pts, Color(0, 0, 0, PERSON_SHADE * minf(sun, 1.0)))
+
+
+## The trees' canopies, over everyone: thin, thinner still over the hero.
+func _trees(d: Duel) -> void:
+	for t in d.trees:
+		var at: Vector2 = t["at"]
+		var r := float(t["r"])
+		var q := d.square(at + Vector2(0, Acts.TRUNK))
+		var fog := d.fog_at(q.x, q.y)
+		if fog == 0:
+			continue
+		if not _canopies.has(r):
+			_canopies[r] = _canopy(int(r))
+		var b := 0.3 + 0.7 * (Daylight.strength(d.time) if d.day != null else 1.0)
+		if fog == 1:
+			b *= 0.4
+		var under := d.hero.pos.distance_to(at) < r + 4.0
+		draw_texture(_canopies[r], _px(at) - Vector2(int(r), int(r)), Color(b, b, b, 0.3 if under else 0.85))
+
+
+## A canopy r px round: clumps of leaves with gaps between.
+static func _canopy(r: int) -> ImageTexture:
+	var img := Image.create_empty(2 * r + 1, 2 * r + 1, false, Image.FORMAT_RGBA8)
+	var rnd := RandomNumberGenerator.new()
+	rnd.seed = r
+	for i in r * 3:
+		var c := Vector2(r, r) + Vector2.from_angle(rnd.randf() * TAU) * (r - 3) * sqrt(rnd.randf())
+		var n := rnd.randi_range(2, 3)
+		var col: Color = LEAVES[rnd.randi() % LEAVES.size()]
+		for x in range(-n, n + 1):
+			for y in range(-n, n + 1):
+				var p := Vector2i((c + Vector2(x, y)).round())
+				if absi(x) + absi(y) <= n and Vector2(p).distance_to(Vector2(r, r)) <= r:
+					img.set_pixelv(p, col if y < n - 1 else col.darkened(0.25))
+	return ImageTexture.create_from_image(img)
+
+
+## The windows (a pale line in the wall) and, faintly, the corners of the
+## skylights overhead, where he can see.
+func _openings(d: Duel) -> void:
+	if d.day == null:
+		return
+	var s := Daylight.strength(d.time)
+	for w in d.day.openings:
+		var r: Rect2 = w["r"]
+		var side := int(w["side"])
+		if float(w["low"]) <= 0.0:
+			continue  # (a doorway)
+		var q := d.square(r.get_center() - Vector2(side * 4, 0))
+		var fog := d.fog_at(q.x, q.y)
+		if fog == 0:
+			continue
+		var col := Color("#33475a").lerp(Color("#cfe3ea"), s)
+		col.a = 1.0 if fog == 2 else 0.4
+		if side != 0:
+			draw_rect(Rect2(r.position.x if side > 0 else r.position.x - 2, r.position.y, 2, r.size.y), col)
+			continue
+		col.a *= 0.35
+		for cx in [r.position.x, r.end.x - 4]:
+			for cy in [r.position.y, r.end.y - 1]:
+				draw_rect(Rect2(cx, cy, 4, 1), col)
+		for cx in [r.position.x, r.end.x - 1]:
+			for cy in [r.position.y, r.end.y - 4]:
+				draw_rect(Rect2(cx, cy, 1, 4), col)
 
 
 func _drawing() -> bool:
@@ -99,6 +211,8 @@ func _draw() -> void:
 	if main.mode != "duel" or main.duel == null:
 		return
 	var d: Duel = main.duel
+	_openings(d)
+	_person_shadows(d)
 	_flames(d)
 	if d is CardDuel:
 		_areas(d)
@@ -109,6 +223,7 @@ func _draw() -> void:
 		_unit(d, u)
 	if d is CardDuel:
 		_held(d)
+	_trees(d)
 	_foe_bars(d)
 	_hidden(d)
 	_cones(d)
@@ -143,6 +258,12 @@ func _room(c: CanvasItem, d: Duel) -> void:
 	for pl in d.pillars:
 		c.draw_rect(pl, Pal.DARK)
 		c.draw_rect(Rect2(pl).grow(-0.5), Pal.DIM, false)
+	for t in d.trees:
+		var r := Duel.trunk(t)
+		c.draw_rect(r, FLOOR_MOSS if d is CardDuel else FLOOR)
+		c.draw_rect(r.grow_individual(0, -2, 0, -2), TREE_BARK)
+		c.draw_rect(r.grow_individual(-2, 0, -2, 0), TREE_BARK)
+		c.draw_rect(r.grow(-2), TREE_BARK.lightened(0.2))
 	for lw in d.low_walls:
 		c.draw_rect(lw, LOW_WALL)
 		c.draw_rect(Rect2(lw).grow(-0.5), LOW_EDGE, false)

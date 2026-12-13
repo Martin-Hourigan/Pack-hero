@@ -45,6 +45,8 @@ func _draw() -> void:
 	draw_rect(Rect2(r.end.x, 0, 1, 216), Pal.DARK)
 	_bars(d)
 	_alerts(d)
+	if d.day != null:
+		_day(d)
 	_tools(d)
 	if d is CardDuel:
 		_cards(d)
@@ -76,6 +78,34 @@ func _bars(d: Duel) -> void:
 	for b in k.burns:
 		draw_rect(Rect2(380 - int(k.burns[b]) * 2, y, int(k.burns[b]) * 2, 1), Color(Acts.BURNS[b]["col"]))
 		y += 2
+
+
+## The time of day: a button (run / stop), a bar from midnight to midnight
+## with the daytime lit, the sun (or the moon) on it, and the hour.
+func _day(d: Duel) -> void:
+	var r: Rect2 = main.DAY_BAR
+	draw_rect(r, Color(0, 0, 0, 0.75))
+	var c := Vector2(r.position.x + 10, r.position.y + 9)
+	if main.day_runs:
+		draw_rect(Rect2(c + Vector2(-3, -3), Vector2(2, 7)), Pal.INK)
+		draw_rect(Rect2(c + Vector2(1, -3), Vector2(2, 7)), Pal.INK)
+	else:
+		for i in 4:
+			draw_rect(Rect2(c + Vector2(-2 + i, -3 + i), Vector2(1, 7 - 2 * i)), Pal.INK)
+	var t: Rect2 = main.DAY_TRACK
+	draw_rect(t, Color("#33475a"))
+	draw_rect(Rect2(t.position.x + t.size.x / 4.0, t.position.y, t.size.x / 2.0, t.size.y), Color("#b98f58"))
+	draw_rect(Rect2(t.get_center().x, t.position.y - 2, 1, 6), Color("#b98f58"))
+	var at := Vector2(round(t.position.x + t.size.x * d.time), t.position.y + 1)
+	if Daylight.up(d.time) > 0.0:
+		draw_rect(Rect2(at + Vector2(-3, -2), Vector2(7, 5)), Color("#f2d08a"))
+		draw_rect(Rect2(at + Vector2(-2, -3), Vector2(5, 7)), Color("#f2d08a"))
+	else:
+		draw_rect(Rect2(at + Vector2(-2, -3), Vector2(3, 7)), Color("#a9bccb"))
+		draw_rect(Rect2(at + Vector2(0, -3), Vector2(2, 2)), Color("#a9bccb"))
+		draw_rect(Rect2(at + Vector2(0, 2), Vector2(2, 2)), Color("#a9bccb"))
+	var mins := int(d.time * 1440.0)
+	Pal.text(self, Vector2(277, 205), "%02d:%02d" % [mins / 60, mins % 60], Pal.DIM)
 
 
 ## Each enemy off the view that knows of the hero: a dot on the view's
