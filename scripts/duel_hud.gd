@@ -13,7 +13,7 @@ const LEAF_LIGHT := Color("#d3ecA4")
 const MOSS := Color("#46562f")
 const MOSS_DARK := Color("#222a18")
 ## Each kind of card's colour.
-const KIND_COL := {"attack": Color("#e6dcbc"), "weapon": Color("#b98f58"), "ready": Color("#9fc862"), "area": Color("#6fb7a8"), "hand": Color("#d9784a")}
+const KIND_COL := {"attack": Color("#e6dcbc"), "weapon": Color("#b98f58"), "shield": Color("#b98f58"), "ready": Color("#9fc862"), "area": Color("#6fb7a8"), "hand": Color("#d9784a")}
 ## An enemy spotting the hero: a ! in a circle flips up (s to flip up, s
 ## it stays), a small one over it if it's on the view and seen, else on
 ## the view's edge where it is, then a dot there while it's off the view
@@ -212,7 +212,10 @@ func _tools(d: Duel) -> void:
 		var col: Color = Pal.INK if on else (Pal.DIM if main.can_toggle(id) else Pal.DIM.darkened(0.45))
 		var r: Rect2 = b[0]
 		r.position.x += _wig(d, id)
-		_button(r, b[2], col, on)
+		var label: String = b[2]
+		if id == "guard" and d is CardDuel and d.guard_spec().get("hand", "") == "left":
+			label += " %d" % d.blocks_left  # hits the shield has left
+		_button(r, label, col, on)
 	var s := str(d.step_n)
 	Pal.text(self, Vector2(380 - Pal.width(s), 204), s, Pal.DARK.lightened(0.2))
 
@@ -232,7 +235,7 @@ func _light(d: CardDuel, r: Rect2, label: String, col: Color) -> void:
 ## His hand of cards and the READY slots. A card: its picture, its name,
 ## what kind it is and the steps it takes, the stamina it takes. A readied
 ## one shows the time it has left only over its last second.
-const KINDS := {"attack": "SWING", "ready": "READY", "weapon": "WEAPON", "hand": "HELD", "area": "GROW"}
+const KINDS := {"attack": "SWING", "ready": "READY", "weapon": "WEAPON", "shield": "GUARD", "hand": "HELD", "area": "GROW"}
 const LAST := 1.0
 func _cards(d: CardDuel) -> void:
 	var n := 0

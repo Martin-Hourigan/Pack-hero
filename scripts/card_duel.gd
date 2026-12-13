@@ -2,7 +2,8 @@ class_name CardDuel
 extends Duel
 ## The duel as a druid with cards (Acts.CARDS, Acts.DECK, Acts.CARD_RULES).
 ## Moving, ROLL, LIGHT (and BACKSTAB), GUARD, FLASK, LOCK, CROUCH and WAIT
-## are always there; the rest is cards. A LIGHT or BACKSTAB that hits draws
+## are always there (GUARD only with something to block with: his left hand's
+## empty but for a shield card or a flame); the rest is cards. A LIGHT or BACKSTAB that hits draws
 ## one; used cards are shuffled back in when the deck runs out. What's
 ## readied is lost (used) after CARD_RULES "keep" seconds of time moving
 ## (tick). Some cards grow areas on the ground (Acts.AREAS), and fire sets
@@ -19,6 +20,8 @@ var used: Array = []
 var readied: Array = []  # a slot each: its card ({} = empty), with "t": s it has left
 var weapon := {}  # the weapon card he's holding ({} = his own weapon)
 var swings := 0  # swings it has left
+var shield := {}  # the shield card in his left hand ({} = none)
+var blocks_left := 0  # hits it'll still stop
 var flame := {}  # the "hand" card burning in his left hand ({} = none), with "t" like a readied one
 var coat := ""  # the Acts.BURNS entry his next melee hit puts on
 
@@ -159,7 +162,7 @@ func steps_of(k: String) -> int:
 			return int(s["wind"]) + int(s["swing"]) + int(s["rec"])
 		"ready", "area":
 			return int(t["steps"])
-		"weapon":
+		"weapon", "shield":
 			return 1
 	return 0
 
@@ -180,8 +183,8 @@ func shape(k: String, at: Vector2) -> Dictionary:
 			return _readying(k, c, t)
 		"area":
 			return _growing(k, c, t, at)
-		"weapon":
-			var a := _act(k, [{"ph": "change", "change": ["right", k]}])
+		"weapon", "shield":
+			var a := _act(k, [{"ph": "change", "change": ["right" if t["kind"] == "weapon" else "left", k]}])
 			a["label"] = t["name"]
 			return a
 	return {}
@@ -393,6 +396,14 @@ func _change(h: String, what: String) -> void:
 	if c.is_empty():
 		super(h, what)
 		return
+	if data(c)["kind"] == "shield":
+		if not shield.is_empty():
+			used.append(shield)
+		in_hand.erase(c)
+		shield = c  # (it's used once it breaks)
+		blocks_left = int(data(c)["blocks"])
+		gear["left"] = [data(c)["item"], data(c)["item"]]
+		return
 	if not weapon.is_empty():
 		used.append(weapon)
 	in_hand.erase(c)
@@ -416,6 +427,15 @@ func step() -> void:
 	if st.has("empties"):
 		used.append(readied[int(st["empties"])])
 		readied[int(st["empties"])] = {}
+	# The shield's stopped its last hit: it breaks.
+	if not shield.is_empty() and blocks_left <= 0:
+		used.append(shield)
+		shield = {}
+		gear["left"] = Acts.CARD_RULES["hands"]["left"].duplicate()
+		if guard_spec().is_empty():
+			guard = false
+		_sparks(hero.pos + Vector2.from_angle(hero.ang) * 6.0, 14, Color("#8a6540"))
+		hero.pose = rest(hero) if hero.idle() else pose_for(hero, current(hero), hero.cur)
 	# Its last swing done (or stopped): his own weapon back.
 	if not weapon.is_empty() and swings <= 0 and not String(hero.cur.get("k", "")).begins_with("right:"):
 		used.append(weapon)
@@ -425,6 +445,12 @@ func step() -> void:
 			guard = false
 		if hero.idle():
 			hero.pose = rest(hero)
+
+
+func _blocked(at: Vector2) -> void:
+	super(at)
+	if not shield.is_empty() and guard_spec().get("hand", "") == "left":
+		blocks_left -= 1
 
 
 ## dt seconds of time moving: what's readied, and the flame in his hand,

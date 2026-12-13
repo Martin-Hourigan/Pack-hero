@@ -59,7 +59,7 @@ func _one(d: CardDuel) -> void:
 
 func _all(d: CardDuel) -> int:
 	return d.deck.size() + d.in_hand.size() + d.used.size() + d.readied.filter(func(c): return not c.is_empty()).size() \
-		+ (0 if d.weapon.is_empty() else 1) + (0 if d.flame.is_empty() else 1)
+		+ (0 if d.weapon.is_empty() else 1) + (0 if d.flame.is_empty() else 1) + (0 if d.shield.is_empty() else 1)
 
 
 func _run() -> void:
@@ -87,11 +87,36 @@ func _run() -> void:
 	check(_play(d, "card:100") and d.in_hand.is_empty() and hp - d.knight.hp == 55, "HEAVY: the longsword's, then it's used, no card drawn", str(hp - d.knight.hp))
 	check(not d.plan("card:100", d.knight.pos), "a used card can't be played")
 
-	d = _with(["fire"])
+	# The shield's a card.
+	d = _with(["shield", "shield"])
+	var shown := func() -> bool: return d.hero.pose["sh_l"]["vis"]
+	check(d.item_key("left") == "empty" and not shown.call() and not d.toggle_guard(), "his left hand's empty: no GUARD")
+	check(_play(d, "card:100") and d.item_key("left") == "kite shield" and shown.call() and d.toggle_guard(), "OAKEN SHIELD: in his left hand, and there's GUARD")
+	d.hero.ang = (d.knight.pos - d.hero.pos).angle()
+	hp = d.hero.hp
+	d.start_attack("sweep", d.knight)
+	for i in 20:
+		if d.blocks_left < 5:
+			break
+		if d.hero.idle():
+			d.hero.cur = d.shape("wait", d.hero.pos)
+		d.step()
+	check(d.blocks_left == 4 and d.hero.hp == hp, "it stops a sweep: 4 left", "%d, %d" % [d.blocks_left, d.hero.hp - hp])
+	d.hero.cur = {}
+	_play(d, "card:101")
+	check(d.blocks_left == 5 and d.used.size() == 1, "another one's fresh, the old one's used")
+	d.toggle_guard()
+	for i in 5:
+		d._blocked(d.hero.pos)
+	_play(d, "wait")
+	check(d.item_key("left") == "empty" and not shown.call() and not d.guard and d.shield.is_empty() and d.used.size() == 2, "after 5 it breaks")
+
+	d = _with(["fire", "shield"])
+	_play(d, "card:101")
 	var n := d.step_n
 	check(d.plan("card:100", d.hero.pos) and d.hero.idle() and d.step_n == n and d.flame.get("k", "") == "fire" and d.coat == "", "FIRE: a flame in his hand, no step")
 	check(not d.toggle_guard() and d.hero.pose.keys().filter(func(k): return String(k).begins_with("sh_")).all(func(k): return not d.hero.pose[k]["vis"]), "the shield's away: no GUARD")
-	check(d.plan("flame:blade", d.hero.pos) and d.hero.idle() and d.coat == "fire" and d.flame.is_empty() and d.used.size() == 1, "onto the blade, no step")
+	check(d.plan("flame:blade", d.hero.pos) and d.hero.idle() and d.coat == "fire" and d.flame.is_empty() and d.used.size() == 1 and not d.shield.is_empty(), "onto the blade, no step")
 	check(d.toggle_guard() and d.toggle_guard(), "and the shield's back")
 	d.plan("right:light", d.knight.pos)
 	for i in 5:
@@ -169,8 +194,8 @@ func _run() -> void:
 		n = d.step_n
 		var it: String = Acts.CARDS[k]["item"]
 		check(_play(d, "card:100") and d.step_n - n == 1 and d.item_key("right") == it, k + ": held, 1 step")
-		check((d.hands().size() == 1) == (k == "greatsword"), k + ": the shield's away only for the greatsword")
-		check(d.toggle_guard() and d.guard, k + ": GUARD still works")
+		check((d.hands().size() == 1) == (k == "greatsword"), k + ": both hands only for the greatsword")
+		check(d.toggle_guard() == (k == "greatsword"), k + ": GUARD only if it blocks")
 		hp = d.knight.hp
 		d.stamina = 100
 		_play(d, "card:101")

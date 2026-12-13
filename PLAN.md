@@ -78,6 +78,16 @@ PLACEHOLDER
 - The deck: 18 cards (FIRE and FIRE ARROW twice, ROOTS twice).
 - A mossy floor.
 
+THE SHIELD'S A CARD (2026-12-14)
+DECIDED (Martin): his off hand is empty by default; the shield is a card,
+OAKEN SHIELD.
+BUILT: the "shield" kind of card, CardDuel.shield. Played, it's in his left
+hand and there's GUARD; GUARD's button shows the hits it'll still stop.
+PLACEHOLDER: 1 step to play; stops 5 hits, then breaks; 2 in the deck (20
+cards now); a second one replaces the first; a flame in that hand puts it
+away until the flame's gone. Empty-handed he's quieter (15, was 30).
+OPEN: no block stops arrows (it never has, in either mode).
+
 A FLAME IN HIS HAND, THE DAGGER STEPS IN (2026-12-14)
 DECIDED (Martin): FIRE and POISON are a held flame, in his off hand once
 cast, which he can throw as an attack or put on his weapon. The thorn

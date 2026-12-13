@@ -323,6 +323,8 @@ const ITEMS := {
 		"heavy": {"clip": "ls2_heavy", "wind": 3, "swing": 5, "rec": 3, "live": [4, 5], "lunge": 2.0, "dmg": 55, "st": 35},
 		"block": {"clip": "ls2_block", "block": 180.0, "cut": 0.5, "st": 0},
 	}},
+	# Nothing in that hand (the card mode's left one, until there's a card).
+	"empty": {"name": "EMPTY", "hands": 1, "noise": 0, "key": "sh", "nodes": [], "does": {}},
 	"kite shield": {"name": "KITE SHIELD", "hands": 1, "noise": 15, "key": "sh", "nodes": ["sh"], "does": {
 		"block": {"clip": "sh_block", "block": 180.0, "st": 0},
 	}},
@@ -466,7 +468,7 @@ const FOES := {"knight": KNIGHT, "soldier": SOLDIER, "spearman": SPEARMAN, "arch
 ## grow from wood and bone. All PLACEHOLDER.
 ## A card's kind:
 ## "attack": the HEAVY of the weapon he's holding, aimed, then used up.
-## "hand": a flame in his left hand, the shield away (no GUARD), at once, no
+## "hand": a flame in his left hand, any shield away (no GUARD), at once, no
 ## steps. Then he throws it (HAND_THROW, the SHOTS entry `throw`) or puts it
 ## on his weapon (no steps): coat: the BURNS entry his next melee hit puts
 ## on. Like what's readied, it's lost after CARD_RULES keep seconds.
@@ -476,6 +478,8 @@ const FOES := {"knight": KNIGHT, "soldier": SOLDIER, "spearman": SPEARMAN, "arch
 ## shoots; shot: this SHOTS entry instead of its own.
 ## "area": aimed at a spot; after `steps` of wind-up `area` (AREAS) grows
 ## there.
+## "shield": he holds `item` in his left hand (so there's GUARD) until it's
+## stopped `blocks` hits.
 ## "weapon": he holds `item` instead of his own weapon for `swings` swings.
 ## throw: its last one, LIGHT or HEAVY, throws it (Acts.SHOTS). PLACEHOLDER.
 ## st: the stamina playing it takes (an attack: what the weapon's takes).
@@ -491,6 +495,7 @@ const CARDS := {
 	"roots": {"name": "ENTANGLING ROOTS", "kind": "area", "area": "roots", "steps": 4, "st": 25},
 	"thorns": {"name": "THORNS", "kind": "area", "area": "thorns", "steps": 4, "st": 25},
 	"poison cloud": {"name": "POISON CLOUD", "kind": "area", "area": "poison cloud", "steps": 4, "st": 25},
+	"shield": {"name": "OAKEN SHIELD", "kind": "shield", "item": "kite shield", "blocks": 5, "st": 0},
 	"greatsword": {"name": "BONE GREATSWORD", "kind": "weapon", "item": "claymore", "swings": 5, "st": 0},
 	"pike": {"name": "THORN PIKE", "kind": "weapon", "item": "pike", "swings": 5, "st": 0},
 	"dagger": {"name": "THORN DAGGER", "kind": "weapon", "item": "dagger", "swings": 5, "st": 0,
@@ -515,10 +520,10 @@ const AREA_FIRE := 14
 const AREA_RANGE := 100.0  # px: how far off he can grow one
 ## The deck he starts with.
 const DECK := ["heavy", "heavy", "heavy", "fire", "fire", "poison", "heavy bolt", "fire arrow", "fire arrow", "heavy shot",
-	"poison darts", "roots", "roots", "thorns", "poison cloud", "greatsword", "pike", "dagger"]
+	"poison darts", "roots", "roots", "thorns", "poison cloud", "greatsword", "pike", "dagger", "shield", "shield"]
 ## deal: the cards he starts holding; most: the most he can hold; readied:
 ## how many at once; keep: s (while time's moving) a readied one lasts;
 ## draw: cards a LIGHT that hits draws; wind: steps of wind-up left on a
 ## readied one; hands: what he holds.
 const CARD_RULES := {"deal": 3, "most": 5, "readied": 2, "keep": 10.0, "draw": 1, "wind": 1,
-	"hands": {"left": ["kite shield", "kite shield"], "right": ["longsword", "longsword"]}}
+	"hands": {"left": ["empty", "empty"], "right": ["longsword", "longsword"]}}
