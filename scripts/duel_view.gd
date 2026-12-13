@@ -13,6 +13,8 @@ var main = null
 
 ## The floor in sight: just lighter than the black it greys back to.
 const FLOOR := Color("#161514")
+const FLOOR_MOSS := Color("#13180f")  # the druid's
+const GRASS := Color("#2f3b20")
 ## Shrubs (muted green, lighter leaves) and low walls (a lighter block than
 ## a pillar). PLACEHOLDER.
 const SHRUB := Color("#2e3626")
@@ -98,11 +100,15 @@ func _draw() -> void:
 		return
 	var d: Duel = main.duel
 	_flames(d)
+	if d is CardDuel:
+		_areas(d)
 	_ghosts(d)
 	_preview(d)
 	_sketches(d)
 	for u in _order(d):
 		_unit(d, u)
+	if d is CardDuel:
+		_held(d)
 	_foe_bars(d)
 	_hidden(d)
 	_cones(d)
@@ -121,9 +127,18 @@ func _draw() -> void:
 func _room(c: CanvasItem, d: Duel) -> void:
 	for fl in d.floors:
 		var a: Rect2 = fl
-		c.draw_rect(a, FLOOR)
+		var moss := d is CardDuel
+		c.draw_rect(a, FLOOR_MOSS if moss else FLOOR)
 		for x in range(int(a.position.x) + 8, int(a.end.x), 16):
 			for y in range(int(a.position.y) + 8, int(a.end.y), 16):
+				if moss:
+					# Tufts of grass, here and there.
+					var h := hash(Vector2i(x, y))
+					var at := Vector2(x + h % 13 - 6, y + (h / 13) % 13 - 6).clamp(a.position + Vector2(1, 2), a.end - Vector2(4, 2))
+					if h % 3 > 0:
+						c.draw_rect(Rect2(at, Vector2(1, 2)), GRASS)
+						c.draw_rect(Rect2(at + Vector2(2, -1), Vector2(1, 3)), GRASS)
+					continue
 				c.draw_rect(Rect2(x + ((y / 16) % 2) * 8, y, 1, 1), Pal.DARK)
 	for pl in d.pillars:
 		c.draw_rect(pl, Pal.DARK)
@@ -143,6 +158,78 @@ func _room(c: CanvasItem, d: Duel) -> void:
 		var r: Rect2 = dr["rect"]
 		c.draw_rect(r, Pal.DANGER_DIM if dr["boss"] else Pal.DARK)
 		c.draw_rect(r.grow(-0.5), Pal.DANGER if dr["boss"] else Pal.DIM, false)
+
+
+## What's grown on the ground, seen: flickering as it goes.
+func _areas(d: CardDuel) -> void:
+	for a in d.areas:
+		if not d.can_see(a["at"]):
+			continue
+		var gone: bool = not a["fire"] and int(a["left"]) <= 8 and int(a["left"]) % 2 == 0
+		if not gone:
+			draw_area(self, _px(a["at"]), CardDuel.radius(a), a["k"], a["fire"], main.clock, int(a["at"].x) * 31 + int(a["at"].y))
+
+
+## An area k (Acts.AREAS), rad px round c, a pixel at a time, the same
+## each time for the same key.
+static func draw_area(ci: CanvasItem, c: Vector2, rad: float, k: String, fire: bool, clock: float, key: int) -> void:
+	var rnd := RandomNumberGenerator.new()
+	rnd.seed = key + 1
+	var col := Color(Acts.AREAS[k]["col"])
+	var small := rad < 12.0
+	match k:
+		"roots":
+			# Crooked roots out from the middle, a few leaves on them.
+			var n := 7 if small else 13
+			for i in n:
+				var ang := TAU * i / n + rnd.randf_range(-0.2, 0.2)
+				var p := c
+				var far := rad * rnd.randf_range(0.75, 1.0)
+				var shade := col.darkened(rnd.randf_range(0.0, 0.35))
+				while p.distance_to(c) < far:
+					ang += rnd.randf_range(-0.35, 0.35)
+					ang = lerp_angle(ang, (p - c).angle() if p != c else ang, 0.15)
+					p += Vector2.from_angle(ang)
+					ci.draw_rect(Rect2(p.round(), Vector2.ONE * (2.0 if not small and p.distance_to(c) < far * 0.5 else 1.0)), shade)
+				if i % 2 == 0:
+					ci.draw_rect(Rect2(p.round(), Vector2(2, 1)), Color("#7fa650"))
+		"thorns":
+			# Spikes up out of the ground.
+			for i in (12 if small else 44):
+				var p := (c + Vector2.from_angle(rnd.randf() * TAU) * rad * sqrt(rnd.randf())).round()
+				ci.draw_rect(Rect2(p + Vector2(-1, 1), Vector2(3, 1)), Color("#4f6b34"))
+				ci.draw_rect(Rect2(p + Vector2(0, -2), Vector2(1, 3)), col)
+				ci.draw_rect(Rect2(p + Vector2(0, -3), Vector2.ONE), Color("#e6dcbc"))
+		_:
+			# A cloud: dots adrift, thick in the middle.
+			for i in (36 if small else 260):
+				var a := rnd.randf() * TAU + clock * rnd.randf_range(-0.5, 0.5)
+				var p := (c + Vector2.from_angle(a) * rad * rnd.randf()).round()
+				ci.draw_rect(Rect2(p, Vector2.ONE * (2.0 if i % 3 == 0 and not small else 1.0)), col.darkened(rnd.randf_range(0.0, 0.5)))
+	if not small:
+		for i in 40:
+			if i % 2 == 0 or fire:
+				ci.draw_rect(Rect2((c + Vector2.from_angle(TAU * i / 40) * rad).round(), Vector2.ONE), FLAME if fire else col.darkened(0.3))
+	if fire:
+		rnd.seed = key + int(clock * 8.0)
+		for i in 46:
+			var p := (c + Vector2.from_angle(rnd.randf() * TAU) * rad * sqrt(rnd.randf())).round()
+			var h := rnd.randi_range(2, 5)
+			ci.draw_rect(Rect2(p + Vector2(-1, -h + 1), Vector2(3, h - 1)), Pal.DANGER)
+			ci.draw_rect(Rect2(p + Vector2(0, -h), Vector2(1, h)), FLAME_HOT if i % 3 == 0 else FLAME)
+
+
+## Roots round the enemies they hold.
+func _held(d: CardDuel) -> void:
+	for f in d.foes:
+		if not f.alive() or not d.sees(f) or not d.is_held(f):
+			continue
+		var r := Duel._radius(f)
+		for i in 5:
+			var out := Vector2.from_angle(TAU * i / 5 + 0.4)
+			for j in 6:
+				var q: Vector2 = f.pos + out * (r + 2.0 - j) + out.orthogonal() * sin(j * 1.1 + i) * 1.5
+				draw_rect(Rect2(_px(q), Vector2.ONE), Color("#a07a4c") if j < 4 else Color("#7fa650"))
 
 
 ## The torches and the campfire (where seen, now or before).
@@ -341,7 +428,20 @@ func _preview(d: Duel) -> void:
 		return
 	var sp := d.spec(main.tool)
 	if sp.has("shot"):
-		_shot_path(d, String(sp["shot"]), float(a["steps"][0]["face"]), int(sp["wind"]))
+		for off in CardDuel.fan(sp["shot"]):
+			_shot_path(d, String(sp["shot"]), float(a["steps"][0]["face"]) + off, int(sp["wind"]))
+		return
+	if sp.has("area"):
+		# Where it'd grow, and the steps until it does.
+		for st in a["steps"]:
+			if st.has("grow"):
+				var at: Vector2 = st["grow"]["at"]
+				var rad := float(Acts.AREAS[sp["area"]]["r"])
+				_dots(h.pos, at, Pal.INK.darkened(0.6))
+				for i in 48:
+					draw_rect(Rect2(_px(at + Vector2.from_angle(TAU * i / 48) * rad), Vector2.ONE), Pal.INK.darkened(0.2))
+				var s := str(int(sp["steps"]) + 1)
+				Pal.text(self, _px(at) - Vector2(Pal.width(s) / 2.0, 2), s, Pal.INK)
 		return
 	var tr := d.trace(h, a)
 	if tr.is_empty():

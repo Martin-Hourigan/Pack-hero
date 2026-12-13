@@ -216,6 +216,7 @@ const BLEED := {"hits": 2, "beats": 8, "move": 1, "attack": 2}
 ## puppet's blade actually is, swept between steps. All numbers PLACEHOLDER.
 const DUEL_UNITS := {
 	"hero": {"label": "HERO", "hp": 200, "body": [[0.0, 4.0]], "art": "res://art/hero.rig.json", "scale": 1.0},
+	"druid": {"label": "DRUID", "hp": 200, "body": [[0.0, 4.0]], "art": "res://art/druid.rig.json", "scale": 1.0},
 	"knight": {"label": "KNIGHT", "hp": 600, "body": [[0.0, 8.0]], "art": "res://art/knight.rig.json", "scale": 1.0},
 	"soldier": {"label": "SOLDIER", "hp": 60, "body": [[0.0, 4.5]], "art": "res://art/soldier.rig.json", "scale": 1.0},
 	"spearman": {"label": "SPEARMAN", "hp": 70, "body": [[0.0, 4.5]], "art": "res://art/spearman.rig.json", "scale": 1.0},
@@ -376,6 +377,9 @@ const SHOTS := {
 	"bolt": {"speed": 28.0, "range": 120.0, "r": 1.0, "dmg": 35, "col": "#c9c2b0"},
 	"poison bolt": {"speed": 28.0, "range": 120.0, "r": 1.0, "dmg": 25, "burn": "poison", "col": "#8e5c8e"},
 	"magic bolt": {"speed": 14.0, "range": 100.0, "r": 2.0, "dmg": 30, "col": "#a89bd0"},
+	"druid bolt": {"speed": 10.0, "range": 100.0, "r": 3.5, "dmg": 70, "col": "#a6d867"},
+	# fan: this many at once, `spread` degrees apart.
+	"poison dart": {"speed": 28.0, "range": 120.0, "r": 1.0, "dmg": 9, "burn": "poison", "col": "#b98cc0", "fan": 3, "spread": 8.0},
 	"heavy magic bolt": {"speed": 10.0, "range": 100.0, "r": 3.5, "dmg": 70, "col": "#a89bd0"},
 }
 ## Damage every step for so many steps (hit again: back to full).
@@ -423,7 +427,8 @@ const FOES := {"knight": KNIGHT, "soldier": SOLDIER, "spearman": SPEARMAN, "arch
 
 
 # ---------------------------------------------------------------- cards
-## The card mode (card_duel.gd). All PLACEHOLDER.
+## The card mode (card_duel.gd): a druid, a plant creature whose weapons
+## grow from wood and bone. All PLACEHOLDER.
 ## A card's kind:
 ## "attack": the HEAVY of the weapon he's holding, aimed, then used up.
 ## "instant": happens at once, no steps. coat: the BURNS entry his next
@@ -431,26 +436,49 @@ const FOES := {"knight": KNIGHT, "soldier": SOLDIER, "spearman": SPEARMAN, "arch
 ## "ready": his wind-up now (`steps` of the item's clip `clip`), then it's
 ## kept in one of the READY slots to be shot later, with only the last
 ## step(s) of its wind-up (CARD_RULES wind). item, does: the ITEMS entry it
-## shoots.
+## shoots; shot: this SHOTS entry instead of its own.
+## "area": aimed at a spot; after `steps` of wind-up `area` (AREAS) grows
+## there.
 ## "weapon": he holds `item` instead of his own weapon for `swings` swings.
 ## st: the stamina playing it takes (an attack: what the weapon's takes).
 const CARDS := {
 	"heavy": {"name": "HEAVY", "kind": "attack"},
 	"fire": {"name": "FIRE", "kind": "instant", "coat": "fire", "st": 10},
 	"poison": {"name": "POISON", "kind": "instant", "coat": "poison", "st": 10},
-	"heavy bolt": {"name": "HEAVY BOLT", "kind": "ready", "item": "staff", "does": "heavy bolt", "clip": "st_heavy", "steps": 9, "st": 40},
+	"heavy bolt": {"name": "HEAVY BOLT", "kind": "ready", "item": "staff", "does": "heavy bolt", "shot": "druid bolt", "clip": "st_heavy", "steps": 9, "st": 40},
 	"fire arrow": {"name": "FIRE ARROW", "kind": "ready", "item": "bow", "does": "fire arrow", "clip": "bow_shot", "steps": 7, "st": 15},
 	"heavy shot": {"name": "HEAVY SHOT", "kind": "ready", "item": "bow", "does": "heavy shot", "clip": "bow_heavy", "steps": 9, "st": 30},
-	"poison bolt": {"name": "POISON BOLT", "kind": "ready", "item": "crossbow", "does": "poison bolt", "clip": "xb_reload", "steps": 4, "st": 10},
-	"claymore": {"name": "CLAYMORE", "kind": "weapon", "item": "claymore", "swings": 5, "st": 0},
-	"pike": {"name": "PIKE", "kind": "weapon", "item": "pike", "swings": 5, "st": 0},
-	"dagger": {"name": "DAGGER", "kind": "weapon", "item": "dagger", "swings": 5, "st": 0},
+	"poison darts": {"name": "POISON DARTS", "kind": "ready", "item": "crossbow", "does": "poison bolt", "shot": "poison dart", "clip": "xb_reload", "steps": 4, "st": 10},
+	"roots": {"name": "ENTANGLING ROOTS", "kind": "area", "area": "roots", "steps": 4, "st": 25},
+	"thorns": {"name": "THORNS", "kind": "area", "area": "thorns", "steps": 4, "st": 25},
+	"poison cloud": {"name": "POISON CLOUD", "kind": "area", "area": "poison cloud", "steps": 4, "st": 25},
+	"greatsword": {"name": "BONE GREATSWORD", "kind": "weapon", "item": "claymore", "swings": 5, "st": 0},
+	"pike": {"name": "THORN PIKE", "kind": "weapon", "item": "pike", "swings": 5, "st": 0},
+	"dagger": {"name": "THORN DAGGER", "kind": "weapon", "item": "dagger", "swings": 5, "st": 0},
 }
+## What the druid calls what he's holding.
+const DRUID_NAMES := {"longsword": "BONE SABER", "claymore": "BONE GREATSWORD", "pike": "THORN PIKE", "dagger": "THORN DAGGER"}
+## What grows on the ground: r px round, for `steps` steps. holds: enemies
+## whose middle is in it can't move from where they are (they can still
+## turn and attack). dmg: to an enemy for each step it moves in it. burn:
+## the BURNS entry it keeps on enemies in it. None of that touches the
+## druid, but fire does. Fire (a burning shot over it, someone burning in
+## it, or another burning area touching it) sets it alight: it burns for
+## AREA_FIRE steps, keeping everyone in it on fire, then it's gone; one
+## with `blast` blows up at once instead, for that much damage.
+const AREAS := {
+	"roots": {"r": 22.0, "steps": 40, "holds": true, "col": "#7a5836"},
+	"thorns": {"r": 26.0, "steps": 80, "dmg": 4, "col": "#b98f58"},
+	"poison cloud": {"r": 26.0, "steps": 50, "burn": "poison", "blast": 60, "col": "#8e5c8e"},
+}
+const AREA_FIRE := 14
+const AREA_RANGE := 100.0  # px: how far off he can grow one
 ## The deck he starts with.
-const DECK := ["heavy", "heavy", "heavy", "fire", "poison", "heavy bolt", "fire arrow", "heavy shot",
-	"poison bolt", "claymore", "pike", "dagger"]
+const DECK := ["heavy", "heavy", "heavy", "fire", "fire", "poison", "heavy bolt", "fire arrow", "fire arrow", "heavy shot",
+	"poison darts", "roots", "roots", "thorns", "poison cloud", "greatsword", "pike", "dagger"]
 ## deal: the cards he starts holding; most: the most he can hold; readied:
-## how many at once; draw: cards a LIGHT that hits draws; wind: steps of
-## wind-up left on a readied one; hands: what he holds.
-const CARD_RULES := {"deal": 3, "most": 5, "readied": 2, "draw": 1, "wind": 1,
+## how many at once; keep: s (while time's moving) a readied one lasts;
+## draw: cards a LIGHT that hits draws; wind: steps of wind-up left on a
+## readied one; sun: the map's light (SUNS); hands: what he holds.
+const CARD_RULES := {"deal": 3, "most": 5, "readied": 2, "keep": 10.0, "draw": 1, "wind": 1, "sun": "evening",
 	"hands": {"left": ["kite shield", "kite shield"], "right": ["longsword", "longsword"]}}

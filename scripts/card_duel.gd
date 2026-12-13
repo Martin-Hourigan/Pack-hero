@@ -1,9 +1,12 @@
 class_name CardDuel
 extends Duel
-## The duel with cards (Acts.CARDS, Acts.DECK, Acts.CARD_RULES). Moving,
-## ROLL, LIGHT, GUARD, FLASK, LOCK, CROUCH and WAIT are always there; the
-## rest is cards. A LIGHT that hits draws one; used cards are shuffled back
-## in when the deck runs out.
+## The duel as a druid with cards (Acts.CARDS, Acts.DECK, Acts.CARD_RULES).
+## Moving, ROLL, LIGHT (and BACKSTAB), GUARD, FLASK, LOCK, CROUCH and WAIT
+## are always there; the rest is cards. A LIGHT or BACKSTAB that hits draws
+## one; used cards are shuffled back in when the deck runs out. What's
+## readied is lost (used) after CARD_RULES "keep" seconds of time moving
+## (tick). Some cards grow areas on the ground (Acts.AREAS), and fire sets
+## those alight.
 ##
 ## Tools on top of Duel's: "card:N" (the card in hand whose n is N) and
 ## "ready:0" / "ready:1" (shoot what's readied in that slot).
@@ -11,16 +14,18 @@ extends Duel
 var deck: Array = []  # {n, k (Acts.CARDS)}: drawn from the back
 var in_hand: Array = []
 var used: Array = []
-var readied: Array = []  # a slot each: its card ({} = empty)
+var readied: Array = []  # a slot each: its card ({} = empty), with "t": s it has left
 var weapon := {}  # the weapon card he's holding ({} = his own weapon)
 var swings := 0  # swings it has left
 var coat := ""  # the Acts.BURNS entry his next melee hit puts on
 
-var _flying := false  # the shots are hitting now, not the blades
+var areas: Array = []  # {k (Acts.AREAS), at, left (steps), fire (it's burning)}
+
+var _not_blade := false  # what's hitting now is a shot or a blast, not his blade
 
 
-func _init(seed_ := 0, cards: Array = Acts.DECK) -> void:
-	super(seed_, Acts.CARD_RULES["hands"])
+func _init(seed_ := 0, cards: Array = Acts.DECK, map_: Dictionary = KNIGHT_ROOM, first := 0, memory_ := {}) -> void:
+	super(seed_, Acts.CARD_RULES["hands"], map_, first, memory_)
 	for i in cards.size():
 		deck.append({"n": i, "k": cards[i]})
 	_shuffle(deck)
@@ -28,6 +33,15 @@ func _init(seed_ := 0, cards: Array = Acts.DECK) -> void:
 		readied.append({})
 	for i in int(Acts.CARD_RULES["deal"]):
 		draw_card()
+
+
+func hero_kind() -> String:
+	return "druid"
+
+
+## What he calls the weapon he's holding.
+func weapon_name() -> String:
+	return Acts.DRUID_NAMES.get(item_key("right"), item("right")["name"])
 
 
 func _shuffle(a: Array) -> void:
@@ -68,7 +82,12 @@ func card_of(k: String) -> Dictionary:
 ## Whether tool k is a card you aim (the others just happen).
 func aimed_card(k: String) -> bool:
 	var c := card_of(k)
-	return not c.is_empty() and (k.begins_with("ready:") or data(c)["kind"] == "attack")
+	return not c.is_empty() and (k.begins_with("ready:") or data(c)["kind"] in ["attack", "area"])
+
+
+## Locked on, areas aim themselves too.
+func auto_aims(k: String) -> bool:
+	return super(k) or spec(k).has("area")
 
 
 func spec(k: String) -> Dictionary:
@@ -82,6 +101,8 @@ func spec(k: String) -> Dictionary:
 		s["st"] = 0  # (paid for when it was readied)
 		s.erase("casts")
 		s.erase("loaded")
+		if t.has("shot"):
+			s["shot"] = t["shot"]
 		return s
 	return super("right:heavy") if t["kind"] == "attack" else t
 
@@ -93,7 +114,7 @@ func steps_of(k: String) -> int:
 		"attack":
 			var s := spec(k)
 			return int(s["wind"]) + int(s["swing"]) + int(s["rec"])
-		"ready":
+		"ready", "area":
 			return int(t["steps"])
 		"weapon":
 			return 1
@@ -112,6 +133,8 @@ func shape(k: String, at: Vector2) -> Dictionary:
 			return super("right:heavy", at)
 		"ready":
 			return _readying(k, c, t)
+		"area":
+			return _growing(k, c, t, at)
 		"weapon":
 			var a := _act(k, [{"ph": "change", "change": ["right", k]}])
 			a["label"] = t["name"]
@@ -136,6 +159,38 @@ func _readying(k: String, c: Dictionary, t: Dictionary) -> Dictionary:
 	return a
 
 
+## Growing an area at `at` (as near it as he can): the staff's BOLT clip,
+## its wind-up in `steps` steps.
+func _growing(k: String, c: Dictionary, t: Dictionary, at: Vector2) -> Dictionary:
+	if target != null:
+		at = target.pos
+	at = spot(at)
+	var wind := int(t["steps"])
+	var full := int(Acts.ITEMS["staff"]["does"]["bolt"]["wind"])
+	var steps := []
+	for i in range(1, wind + 1):
+		steps.append({"ph": "wind", "clip": "st_bolt", "frame": roundi(float(full * i) / wind), "mirror": true})
+	steps.append({"ph": "act", "clip": "st_bolt", "frame": full + 1, "mirror": true, "grow": {"k": t["area"], "at": at}, "card": c})
+	steps.append({"ph": "rec", "clip": "st_bolt", "frame": full + 2, "mirror": true})
+	steps[0]["face"] = (at - hero.pos).angle() if at.distance_to(hero.pos) > 0.5 else hero.ang
+	var a := _act(k, steps)
+	a["label"] = t["name"]
+	a["as"] = "staff"
+	return a
+
+
+## Where an area aimed at `at` would grow: in range, this side of a wall.
+func spot(at: Vector2) -> Vector2:
+	var to := hero.pos + (at - hero.pos).limit_length(Acts.AREA_RANGE)
+	var out := hero.pos
+	for i in range(1, ceili(hero.pos.distance_to(to) / 2.0) + 1):
+		var q := hero.pos.move_toward(to, 2.0 * i)
+		if not open_at(q):
+			break
+		out = q
+	return out
+
+
 ## Shooting a readied one: the end of its wind-up, then the shot.
 func _shot(k: String, t: Dictionary, at: Vector2) -> Dictionary:
 	if target != null:
@@ -147,6 +202,8 @@ func _shot(k: String, t: Dictionary, at: Vector2) -> Dictionary:
 		st["mirror"] = int(Acts.ITEMS[t["item"]]["hands"]) == 1
 		if st.has("shoot"):
 			st["empties"] = int(k.trim_prefix("ready:"))
+			if t.has("shot"):
+				st["shoot"] = t["shot"]
 			if t["item"] == "crossbow":
 				st["unload"] = "left0"
 	steps[0]["face"] = (at - hero.pos).angle() if at.distance_to(hero.pos) > 0.5 else hero.ang
@@ -190,7 +247,7 @@ func plan(k: String, at: Vector2) -> bool:
 		if k.begins_with("card:") or k.begins_with("ready:"):
 			return false
 		var ok := super(k, at)
-		if ok and k == "right:light":
+		if ok and k in ["right:light", "right:backstab"]:
 			_swung()
 		return ok
 	if not hero.idle() or result != "":
@@ -271,7 +328,11 @@ func step() -> void:
 	super()
 	if st.has("ready"):
 		in_hand.erase(st["ready"])
+		st["ready"]["t"] = float(Acts.CARD_RULES["keep"])
 		readied[_free_slot()] = st["ready"]
+	if st.has("grow"):
+		areas.append({"k": st["grow"]["k"], "at": st["grow"]["at"], "left": int(Acts.AREAS[st["grow"]["k"]]["steps"]), "fire": false})
+		_use(st["card"])
 	if st.has("empties"):
 		used.append(readied[int(st["empties"])])
 		readied[int(st["empties"])] = {}
@@ -286,20 +347,142 @@ func step() -> void:
 			hero.pose = rest(hero)
 
 
+## dt seconds of time moving: what's readied runs out (not one being shot).
+func tick(dt: float) -> void:
+	for i in readied.size():
+		if readied[i].is_empty() or String(hero.cur.get("k", "")) == "ready:%d" % i:
+			continue
+		readied[i]["t"] = float(readied[i]["t"]) - dt
+		if readied[i]["t"] <= 0.0:
+			used.append(readied[i])
+			readied[i] = {}
+
+
+func _shoot(k: String, unload: String, u: Unit = null) -> void:
+	super(k, unload, u)
+	var s: Dictionary = shots.pop_back()
+	for off in fan(k):
+		var one := s.duplicate()
+		one["ang"] = float(s["ang"]) + off
+		one["p"] = shot_from(s["by"], one["ang"])
+		one["from"] = one["p"]
+		shots.append(one)
+
+
+## The angles shot k goes off at, round where it's aimed (a fan of darts).
+static func fan(k: String) -> Array:
+	var sp: Dictionary = Acts.SHOTS[k]
+	var n := int(sp.get("fan", 1))
+	return range(n).map(func(i): return deg_to_rad(float(sp.get("spread", 0.0))) * (i - (n - 1) / 2.0))
+
+
 func _fly() -> void:
-	_flying = true
+	_not_blade = true
 	super()
-	_flying = false
+	_not_blade = false
+	for s in shots + gone:
+		if Acts.SHOTS[s["k"]].get("burn", "") == "fire":
+			for a in areas:
+				var near := Geometry2D.get_closest_point_to_segment(a["at"], s["from"], s["p"])
+				if near.distance_to(a["at"]) <= radius(a):
+					ignite(a)
 
 
 func _hurt(v: Unit, by: Unit, d: int) -> void:
 	super(v, by, d)
-	if by != hero or _flying:
+	if by != hero or _not_blade:
 		return
 	if coat != "":
 		v.burns[coat] = int(Acts.BURNS[coat]["steps"])
 		coat = ""
-	if String(hero.cur.get("k", "")) == "right:light" and not hero.cur.has("drew"):
+	if String(hero.cur.get("k", "")) in ["right:light", "right:backstab"] and not hero.cur.has("drew"):
 		hero.cur["drew"] = true  # (once a swing)
 		for i in int(Acts.CARD_RULES["draw"]):
 			draw_card()
+
+
+# ---------------------------------------------------------------- areas
+
+static func radius(a: Dictionary) -> float:
+	return float(Acts.AREAS[a["k"]]["r"])
+
+
+## Whether u's middle is in area a.
+func inside(a: Dictionary, u: Unit) -> bool:
+	return u.alive() and u.pos.distance_to(a["at"]) <= radius(a)
+
+
+## Whether roots hold enemy u where it is.
+func is_held(u: Unit) -> bool:
+	return u.side == "enemy" and areas.any(func(a): return Acts.AREAS[a["k"]].get("holds", false) and inside(a, u))
+
+
+func _walk(u: Unit, to: Vector2) -> void:
+	if not is_held(u):
+		super(u, to)
+
+
+func lunge(u: Unit, st: Dictionary) -> float:
+	return 0.0 if is_held(u) else super(u, st)
+
+
+## Area a catches fire (one with a blast goes off).
+func ignite(a: Dictionary) -> void:
+	if a["fire"]:
+		return
+	a["fire"] = true
+	a["left"] = Acts.AREA_FIRE
+	var blast := int(Acts.AREAS[a["k"]].get("blast", 0))
+	if blast <= 0:
+		return
+	a["left"] = 1
+	var was := _not_blade
+	_not_blade = true
+	for u in units:
+		if inside(a, u):
+			_hurt(u, hero, blast)
+	_not_blade = was
+	for i in 24:
+		_sparks(a["at"] + Vector2.from_angle(rng.randf() * TAU) * radius(a) * sqrt(rng.randf()), 2, Pal.DANGER)
+	shake_amt = maxf(shake_amt, 3.0)
+
+
+## A step of every area, before the burns do their damage.
+func _burn() -> void:
+	for a in areas:
+		if units.any(func(u): return inside(a, u) and u.burns.has("fire")):
+			ignite(a)
+	var lit := areas.filter(func(a): return a["fire"])
+	while not lit.is_empty():
+		var a: Dictionary = lit.pop_back()
+		for b in areas:
+			if not b["fire"] and Vector2(a["at"]).distance_to(b["at"]) < radius(a) + radius(b):
+				ignite(b)
+				lit.append(b)
+	for a in areas:
+		var t: Dictionary = Acts.AREAS[a["k"]]
+		for u in units:
+			if not inside(a, u):
+				continue
+			if a["fire"]:
+				u.burns["fire"] = int(Acts.BURNS["fire"]["steps"])
+				if u != hero:
+					_alarm(u)
+			elif u != hero:
+				if t.has("burn"):
+					u.burns[t["burn"]] = int(Acts.BURNS[t["burn"]]["steps"])
+				if t.has("dmg") and u.pos.distance_to(u.was.get("pos", u.pos)) > 0.5:
+					u.hp -= int(t["dmg"])
+					_number(u.pos + Vector2(0, -12), str(int(t["dmg"])), Color(t["col"]))
+					_alarm(u)
+		a["left"] = int(a["left"]) - 1
+	areas = areas.filter(func(a): return int(a["left"]) > 0)
+	super()
+
+
+## What's burning lights up round it.
+func _light() -> void:
+	super()
+	for a in areas:
+		if a["fire"]:
+			_shine(light, a["at"], Acts.LIGHTS["campfire"])

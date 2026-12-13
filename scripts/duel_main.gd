@@ -1,16 +1,20 @@
 extends Node2D
-## The hero against the big knight: with cards (card_duel.gd, the main
-## mode), or with weapons through the map (duel.gd); and the way to the
+## Through the map to the big knight: as a druid with cards (card_duel.gd,
+## the main mode), or as the hero with weapons (duel.gd); and the way to the
 ## raptor fight kept from Pack-free (scenes/main.tscn).
 ##
 ## Title: Space the cards, W the weapons, R the raptor (not on the phone:
 ## its controls are keys).
 ## With cards: the buttons are all on the left, his hand of cards and what
 ## he's readied on the right. Tapping a HEAVY or a readied one makes it the
-## tool (then aim it, like the rest); any other card just happens. Keys:
+## tool (then aim it, like the rest), and so does one that grows an area;
+## any other card just happens. LIGHT is BACKSTAB while there's one to do.
+## Time moving (or held WAIT) runs down what's readied. Keys:
 ## W MOVE, R ROLL, E LIGHT, T FLASK, F GUARD, Q LOCK, C CROUCH, Space WAIT,
 ## 1-5 the cards, Z and X what's readied. Dev flags: --cards (straight in),
-## --deal=heavy,fire_arrow (his hand), --ready=heavy_bolt (readied).
+## --deal=heavy,fire_arrow (his hand), --ready=heavy_bolt (readied),
+## --keep=N (s it has left), --grow=roots,thorns (by the first enemy; with
+## --lit burning); --room, --foes and --sun as below.
 ## The rest of this is the weapons mode. The update button checks GitHub for a newer APK.
 ## Gear (before the knight): two slots a hand down each side (the top one
 ## held first), between them a list of every item, a line each, under
@@ -107,6 +111,7 @@ var picking := false  # LOCK tapped: tap an enemy to lock on
 var slot := "right0"  # the gear screen's slot being filled
 var gear_scroll := 0.0  # px the gear screen's list is scrolled down
 var memory := {}  # what the hero's seen of each room (kept when he dies)
+var memory_cards := {}  # the same, in the card mode
 
 var update_state := "idle"  # idle, checking, latest, new, failed, downloading, ready, download_failed
 var update_tag := ""
@@ -188,13 +193,18 @@ func _begin_cards_flags() -> void:
 			n += 1
 	if flags.has("ready"):
 		for k in String(flags["ready"]).replace("_", " ").split(","):
-			d.readied[d._free_slot()] = {"n": n, "k": k}
+			d.readied[d._free_slot()] = {"n": n, "k": k, "t": float(flags.get("keep", Acts.CARD_RULES["keep"]))}
 			n += 1
+	if flags.has("grow"):
+		for k in String(flags["grow"]).replace("_", " ").split(","):
+			d.areas.append({"k": k, "at": d.foes[0].pos + Vector2(56 * d.areas.size(), 4), "left": int(Acts.AREAS[k]["steps"]), "fire": false})
+		if flags.has("lit"):
+			d.ignite(d.areas[0])
 	if flags.has("at"):
 		var xy := String(flags["at"]).split(",")
 		d.hero.pos = Vector2(float(xy[0]), float(xy[1]))
 	if flags.has("dohero"):
-		d.plan(String(flags["dohero"]).replace("_", " "), d.knight.pos)
+		d.plan(String(flags["dohero"]).replace("_", " "), d.foes[0].pos)
 	for i in int(flags.get("steps", "0")):
 		if d.hero.idle():
 			d.hero.cur = d.shape("wait", d.hero.pos)
@@ -216,11 +226,11 @@ func run_map() -> Dictionary:
 
 func begin() -> void:
 	var m := run_map()
-	if flags.has("sun"):
+	if flags.has("sun") or cards:
 		m = m.duplicate()
-		m["sun"] = flags["sun"]  # dev: the map outside
+		m["sun"] = flags.get("sun", Acts.CARD_RULES["sun"])  # the map outside (always, for the druid)
 	if cards:
-		duel = CardDuel.new(int(flags.get("seed", "0")))
+		duel = CardDuel.new(int(flags.get("seed", "0")), Acts.DECK, m, int(flags.get("room", "0")), memory_cards)
 	else:
 		duel = Duel.new(int(flags.get("seed", "0")), gear, m, int(flags.get("room", "0")), memory)
 	mode = "duel"
@@ -250,6 +260,8 @@ func _process(dt: float) -> void:
 		if ":" in tool and duel.spec(tool).is_empty():
 			tool = "right:light" if cards else "move"  # its item's been put away or changed (or the card's used)
 		duel.fx(dt)
+		if cards and duel.result == "" and (u < 1.0 or not duel.hero.idle() or held == "wait"):
+			(duel as CardDuel).tick(dt)
 		_camera(dt)
 		u = minf(u + dt / step_t, 1.0)
 		if u >= 1.0 and duel.result == "" and not duel.hero.idle():
@@ -397,7 +409,9 @@ func buttons() -> Array:
 	var out := []
 	if cards:
 		for t in CARD_TOOLS:
-			out.append([CARD_PLACES[t[1]], t[1], t[2] if touch else "%s %s" % [t[0], t[2]]])
+			var id := _light_tool() if t[1] == "right:light" else String(t[1])
+			var label := "BACKSTAB" if id == "right:backstab" else String(t[2])
+			out.append([CARD_PLACES[t[1]], id, label if touch else "%s %s" % [t[0], label]])
 		out.append([CARD_PLACES["back"], "back", "<"])
 		return out
 	for t in TOOLS:
@@ -412,6 +426,11 @@ func buttons() -> Array:
 	out.append([PLACES["wait"], "wait", "WAIT" if touch else "SPC WAIT"])
 	out.append([PLACES["back"], "back", "<"])
 	return out
+
+
+## With cards, LIGHT's button: BACKSTAB while there's one to do.
+func _light_tool() -> String:
+	return "right:light" if duel.spec("right:backstab").is_empty() else "right:backstab"
 
 
 ## His hand of cards and the READY slots, down the right: [rect, id].
@@ -778,6 +797,8 @@ func _card_key(k: int) -> void:
 	var d: CardDuel = duel
 	if CARD_KEYS.has(k):
 		var t: String = CARD_KEYS[k]
+		if t == "right:light":
+			t = _light_tool()
 		if t == "flask":
 			act(t, duel.hero.pos)
 		elif t == "move" and tool == "move":

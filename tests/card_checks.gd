@@ -17,6 +17,8 @@ func _process(_dt: float) -> bool:
 		ran = true
 		create_timer(30.0).timeout.connect(func(): quit(1))
 		_run()
+		_areas()
+		_map()
 		_taps()
 		print("DONE fails=%d" % fails)
 		quit(1 if fails > 0 else 0)
@@ -90,7 +92,7 @@ func _run() -> void:
 		_one(d)
 	check(d.knight.burns.has("fire") and d.coat == "", "the next hit burns him, and it's gone")
 
-	for k in ["heavy bolt", "fire arrow", "heavy shot", "poison bolt"]:
+	for k in ["heavy bolt", "fire arrow", "heavy shot", "poison darts"]:
 		d = _with([k], Vector2(-60, 0))
 		n = d.step_n
 		check(_play(d, "card:100") and d.readied[0].get("k", "") == k and d.in_hand.is_empty() \
@@ -100,7 +102,7 @@ func _run() -> void:
 		d.plan("ready:0", d.knight.pos)
 		_one(d)
 		_one(d)
-		check(d.shots.size() == 1 and d.stamina >= st and d.readied[0].is_empty() and d.used.size() == 1, k + ": shot in 2 steps, nothing more to pay")
+		check(d.shots.size() == (3 if k == "poison darts" else 1) and d.stamina >= st and d.readied[0].is_empty() and d.used.size() == 1, k + ": shot in 2 steps, nothing more to pay")
 		for i in 10:
 			_one(d)
 		check(d.knight.hp < hp, k + ": it hits")
@@ -119,21 +121,22 @@ func _run() -> void:
 	_go(d)
 	check(d.in_hand.size() == 1 and d.readied[0].is_empty(), "hit while readying: not readied, the card's still in hand")
 
-	for k in ["claymore", "pike", "dagger"]:
+	for k in ["greatsword", "pike", "dagger"]:
 		d = _with([k, "heavy"])
 		n = d.step_n
-		check(_play(d, "card:100") and d.step_n - n == 1 and d.item_key("right") == k, k + ": held, 1 step")
-		check((d.hands().size() == 1) == (k == "claymore"), k + ": the shield's away only for the claymore")
+		var it: String = Acts.CARDS[k]["item"]
+		check(_play(d, "card:100") and d.step_n - n == 1 and d.item_key("right") == it, k + ": held, 1 step")
+		check((d.hands().size() == 1) == (k == "greatsword"), k + ": the shield's away only for the greatsword")
 		check(d.toggle_guard() and d.guard, k + ": GUARD still works")
 		hp = d.knight.hp
 		d.stamina = 100
 		_play(d, "card:101")
-		var s: Dictionary = Acts.ITEMS[k]["two" if k == "claymore" else "does"]["heavy"]
+		var s: Dictionary = Acts.ITEMS[it]["two" if k == "greatsword" else "does"]["heavy"]
 		check(hp - d.knight.hp == int(s["dmg"]), k + ": HEAVY is its own", str(hp - d.knight.hp))
 		for i in 4:
 			d.stamina = 100
 			d.hero.pos = d.knight.pos + Vector2(-100, 0)
-			check(d.item_key("right") == k and _play(d, "right:light"), k + ": swing %d" % (i + 2))
+			check(d.item_key("right") == it and _play(d, "right:light"), k + ": swing %d" % (i + 2))
 		check(d.item_key("right") == "longsword" and d.hands().size() == 2 and d.weapon.is_empty() \
 			and d.used.any(func(c): return c["k"] == k), k + ": after 5 swings the longsword's back")
 	d = _with(["pike", "dagger"])
@@ -172,7 +175,7 @@ func _taps() -> void:
 	m._press(Vector2(192, 90))
 	check(m.mode == "duel" and m.duel is CardDuel, "the title's big button: the cards")
 	var d: CardDuel = m.duel
-	d.in_hand = [{"n": 100, "k": "claymore"}, {"n": 101, "k": "fire"}, {"n": 102, "k": "heavy"}, {"n": 103, "k": "poison bolt"}]
+	d.in_hand = [{"n": 100, "k": "greatsword"}, {"n": 101, "k": "fire"}, {"n": 102, "k": "heavy"}, {"n": 103, "k": "poison darts"}]
 	var tap := func(id: String):
 		m.u = 1.0
 		for b in m.card_buttons():
@@ -181,7 +184,7 @@ func _taps() -> void:
 	tap.call("card:101")
 	check(d.coat == "fire" and d.step_n == 0, "tap FIRE: on the blade, no step")
 	tap.call("card:100")
-	check(d.item_key("right") == "claymore" and d.step_n == 1, "tap CLAYMORE: held")
+	check(d.item_key("right") == "claymore" and d.step_n == 1, "tap BONE GREATSWORD: held")
 	tap.call("card:102")
 	check(m.tool == "card:102" and d.in_hand.size() == 2, "tap HEAVY: picked, waiting to be aimed")
 	tap.call("card:103")
@@ -197,3 +200,108 @@ func _taps() -> void:
 	m.begin()
 	check(not m.duel is CardDuel and m.card_buttons().is_empty(), "and the game as it was")
 	m.free()
+
+
+## A spell grown at the knight's feet.
+func _grown(k: String, more := []) -> CardDuel:
+	var d := _with([k] + more, Vector2(-60, 0))
+	_play(d, "card:100")
+	return d
+
+
+## The knight walks at the hero for n steps.
+func _chase(d: CardDuel, n: int) -> void:
+	for i in n:
+		var to := d.knight.pos.move_toward(d.hero.pos, 3.0)
+		d.knight.cur = {"k": "walk", "b": 0, "steps": [{"ph": "move", "to": to}, {"ph": "move", "to": to}]}
+		if d.hero.idle():
+			d.hero.cur = d.shape("wait", d.hero.pos)
+		d.step()
+
+
+func _areas() -> void:
+	var d := _grown("roots")
+	check(d.areas.size() == 1 and d.used.size() == 1 and d.in_hand.is_empty(), "ROOTS grow, the card's used")
+	var p := d.knight.pos
+	_chase(d, 5)
+	check(d.knight.pos == p, "roots hold the knight")
+	_chase(d, 60)
+	check(d.areas.is_empty() and d.knight.pos != p, "they go, and he's off")
+	d = _with(["roots"], Vector2(-60, 0))
+	d.areas.append({"k": "roots", "at": d.hero.pos, "left": 40, "fire": false})
+	p = d.hero.pos
+	d.plan("steer", p + Vector2(-50, 0))
+	_one(d)
+	check(d.hero.pos != p, "they don't hold the druid")
+
+	d = _grown("roots", ["fire arrow"])
+	d.stamina = 100
+	_play(d, "card:101")
+	d.areas[0]["left"] = 40
+	d.plan("ready:0", d.knight.pos)
+	for i in 6:
+		_one(d)
+	check(d.areas.size() == 1 and d.areas[0]["fire"], "a FIRE ARROW sets roots on fire")
+	p = d.knight.pos
+	_chase(d, 4)
+	check(d.knight.pos == p and int(d.knight.burns.get("fire", 0)) > 0, "still held, and burning")
+	for i in 14:
+		_one(d)
+	check(d.areas.is_empty(), "burnt up")
+	d = _with(["fire"])
+	d.areas.append({"k": "thorns", "at": d.knight.pos, "left": 80, "fire": false})
+	d.plan("card:100", d.hero.pos)
+	_play(d, "right:light")
+	check(d.areas[0]["fire"] and d.hero.burns.has("fire"), "FIRE on the blade lights what he's standing in, and the druid too")
+
+	d = _grown("thorns")
+	var hp := d.knight.hp
+	for i in 3:
+		_one(d)
+	check(d.knight.hp == hp, "standing still in THORNS: nothing")
+	_chase(d, 3)
+	check(d.knight.hp == hp - 12, "moving in them: hurt every step", str(hp - d.knight.hp))
+
+	d = _grown("poison cloud")
+	_one(d)
+	check(d.knight.burns.has("poison") and not d.hero.burns.has("poison"), "POISON CLOUD poisons him")
+	d.areas.append({"k": "roots", "at": Vector2(d.areas[0]["at"]) + Vector2(40, 0), "left": 40, "fire": false})
+	d.knight.burns["fire"] = 3
+	hp = d.knight.hp
+	var held := d.in_hand.size()
+	_one(d)
+	check(hp - d.knight.hp >= 60 and d.areas.size() == 1 and d.areas[0]["fire"] and d.in_hand.size() == held, "fire blows it up, and lights the roots beside it")
+
+	d = _with(["roots"], Vector2(-60, 0))
+	d.plan("card:100", d.knight.pos)
+	_one(d)
+	d._hurt(d.hero, d.knight, 10)
+	_go(d)
+	check(d.areas.is_empty() and d.in_hand.size() == 1, "hit while growing it: nothing grows, the card's still in hand")
+	check(d.spot(d.hero.pos + Vector2(500, 0)).distance_to(d.hero.pos) <= Acts.AREA_RANGE, "no further than its range")
+
+	# The time limit.
+	d = _with(["heavy bolt"], Vector2(-60, 0))
+	_play(d, "card:100")
+	d.tick(9.5)
+	check(not d.readied[0].is_empty(), "readied: still there after 9.5 s")
+	d.tick(0.6)
+	check(d.readied[0].is_empty() and d.used.size() == 1, "gone after 10")
+
+
+## On the whole map.
+func _map() -> void:
+	var d := CardDuel.new(1, Acts.DECK, Acts.MAP)
+	check(d.foes.size() == Acts.MAP["foes"].size() and d.hero.kind == "druid", "the whole map, as the druid")
+	var f: Unit = d.foes[0]
+	f.ang = 0.0
+	d.hero.pos = f.pos + Vector2(-12, 0)
+	f.aware = false
+	var n := d.in_hand.size()
+	check(d.plan("right:backstab", f.pos), "BACKSTAB's there")
+	for i in 12:
+		d.step()
+	check(f.hp < f.max_hp and d.in_hand.size() == n + 1, "and draws a card")
+	for k in d.hero.pose:
+		if d.hero.pose[k]["vis"] and not d.hero.pose[k].has("part"):
+			check(false, "a part missing", k)

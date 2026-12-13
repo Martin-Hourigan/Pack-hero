@@ -7,6 +7,13 @@ extends Node2D
 var main = null
 
 const STEAL := Color("#6fb7a8")  # the stamina bar
+## The card mode's greens: the stamina bar, what's picked, the edges.
+const LEAF := Color("#9fc862")
+const LEAF_LIGHT := Color("#d3ecA4")
+const MOSS := Color("#46562f")
+const MOSS_DARK := Color("#222a18")
+## Each kind of card's colour.
+const KIND_COL := {"attack": Color("#e6dcbc"), "weapon": Color("#b98f58"), "ready": Color("#9fc862"), "area": Color("#6fb7a8"), "instant": Color("#d9784a")}
 ## An enemy spotting the hero: a ! in a circle flips up (s to flip up, s
 ## it stays), a small one over it if it's on the view and seen, else on
 ## the view's edge where it is, then a dot there while it's off the view
@@ -53,7 +60,7 @@ func _bars(d: Duel) -> void:
 	draw_rect(Rect2(4, 4, 76, 4), Pal.DARK)
 	draw_rect(Rect2(4, 4, round(76.0 * maxf(h.hp, 0) / h.max_hp), 4), Pal.INK)
 	draw_rect(Rect2(4 + wx, 10, 76, 2), Pal.DARK)
-	draw_rect(Rect2(4 + wx, 10, round(76.0 * d.stamina / float(Acts.HERO["stamina"])), 2), STEAL)
+	draw_rect(Rect2(4 + wx, 10, round(76.0 * d.stamina / float(Acts.HERO["stamina"])), 2), LEAF if main.cards else STEAL)
 	var fx := _wig(d, "flasks")
 	for i in int(Acts.HERO["flasks"]):
 		draw_rect(Rect2(4 + i * 5 + fx, 15, 3, 4), Pal.DANGER if i < d.flasks else Pal.DARK)
@@ -151,7 +158,9 @@ func _tools(d: Duel) -> void:
 		var col: Color = Pal.INK if picked or main.held == id or (hand != "" and main.menu == hand) else Pal.DIM
 		if hand != "" and d.options(hand).has("backstab") and fmod(main.clock, 0.6) < 0.3:
 			col = Pal.INK  # a BACKSTAB to do: it flickers
-		if (id in ["roll", "right:light"] and d.cost(id) > d.stamina) or (id == "flask" and d.flasks <= 0):
+		if id == "right:backstab" and fmod(main.clock, 0.6) < 0.3:
+			col = Pal.INK  # a BACKSTAB to do: it flickers
+		if (id in ["roll", "right:light", "right:backstab"] and d.cost(id) > d.stamina) or (id == "flask" and d.flasks <= 0):
 			col = Pal.DIM.darkened(0.45)
 		var r: Rect2 = b[0]
 		r.position.x += _wig(d, id)
@@ -159,7 +168,7 @@ func _tools(d: Duel) -> void:
 		if id == "move":
 			under = main.walk_name()
 		_button(r, b[2], col, picked, under)
-		if id == "right:light":
+		if id in ["right:light", "right:backstab"] and d is CardDuel:
 			_light(d, r, b[2], col)
 	for b in main.menu_buttons():
 		var id: String = b[1]
@@ -181,7 +190,7 @@ func _tools(d: Duel) -> void:
 ## LIGHT's button, with cards: under it the weapon it swings, the swings a
 ## weapon card has left, in the colour of what's on the blade.
 func _light(d: CardDuel, r: Rect2, label: String, col: Color) -> void:
-	var s := String(d.item("right")["name"])
+	var s := d.weapon_name()
 	if not d.weapon.is_empty():
 		s += " %d" % d.swings
 	draw_rect(r.grow(-1), Pal.BG)
@@ -191,8 +200,10 @@ func _light(d: CardDuel, r: Rect2, label: String, col: Color) -> void:
 
 
 ## His hand of cards and the READY slots. A card: its picture, its name,
-## what kind it is and the steps it takes, the stamina it takes.
-const KINDS := {"attack": "SWING", "ready": "READY", "weapon": "WEAPON", "instant": "INSTANT"}
+## what kind it is and the steps it takes, the stamina it takes. A readied
+## one shows the time it has left only over its last second.
+const KINDS := {"attack": "SWING", "ready": "READY", "weapon": "WEAPON", "instant": "INSTANT", "area": "GROW"}
+const LAST := 1.0
 func _cards(d: CardDuel) -> void:
 	var n := 0
 	for b in main.card_buttons():
@@ -202,11 +213,15 @@ func _cards(d: CardDuel) -> void:
 		var on: bool = main.tool == id
 		if id.begins_with("ready:"):
 			r.position.x += _wig(d, "readied")
-			draw_rect(r.grow(-0.5), Pal.INK if on else (Pal.DARK if c.is_empty() else Pal.DIM), false)
+			draw_rect(r.grow(-0.5), LEAF_LIGHT if on else (MOSS_DARK if c.is_empty() else LEAF), false)
 			if not c.is_empty():
 				_card_icon(d, c, Rect2(r.position + Vector2(7, 0), Vector2(24, 24)))
 				# (which shot: the same bow shoots several)
 				draw_rect(Rect2(r.position + Vector2(3, r.size.y - 4), Vector2(r.size.x - 6, 1)), Color(Acts.SHOTS[d.spec(id)["shot"]]["col"]))
+				var left := float(c.get("t", LAST)) / LAST
+				if left < 1.0:
+					draw_rect(r.grow(-0.5), Pal.DANGER, false)
+					draw_rect(Rect2(r.position + Vector2(0, r.size.y + 1), Vector2(ceilf(r.size.x * left), 2)), Pal.DANGER)
 			if not main.touch:
 				Pal.text(self, r.position + Vector2(3, 3), "Z" if id == "ready:0" else "X", Pal.DIM)
 			continue
@@ -214,17 +229,23 @@ func _cards(d: CardDuel) -> void:
 		var t := CardDuel.data(c)
 		var no := d.cost(id) > d.stamina
 		draw_rect(r, Pal.BG)
-		draw_rect(r.grow(-0.5), Pal.INK if on else (Pal.DARK if no else Pal.DIM), false)
+		draw_rect(Rect2(r.position, Vector2(24, 24)), MOSS_DARK.darkened(0.45))
+		draw_rect(r.grow(-0.5), LEAF_LIGHT if on else (MOSS_DARK if no else MOSS), false)
 		_card_icon(d, c, Rect2(r.position, Vector2(24, 24)))
 		var x := r.position.x + 26
-		Pal.text(self, Vector2(x, r.position.y + 5), String(t["name"]), Pal.DIM.darkened(0.45) if no else Pal.INK)
+		# A long name takes two lines.
+		var lines := [String(t["name"])]
+		if Pal.width(lines[0]) > r.end.x - x - 3:
+			lines = Array(lines[0].split(" "))
+		for i in lines.size():
+			Pal.text(self, Vector2(x, r.position.y + (5 if lines.size() == 1 else 3 + 6 * i)), lines[i], Pal.DIM.darkened(0.45) if no else Pal.INK)
 		var under: String = KINDS[t["kind"]]
-		if t["kind"] in ["attack", "ready"]:
+		if t["kind"] in ["attack", "ready", "area"]:
 			under += " %d" % d.steps_of(id)
-		Pal.text(self, Vector2(x, r.position.y + 14), under, Pal.DIM)
+		Pal.text(self, Vector2(x, r.position.y + 16), under, KIND_COL[t["kind"]].darkened(0.6 if no else 0.25))
 		if d.cost(id) > 0:
 			var st := str(d.cost(id))
-			Pal.text(self, Vector2(r.end.x - 3 - Pal.width(st), r.position.y + 14), st, STEAL.darkened(0.45) if no else STEAL)
+			Pal.text(self, Vector2(r.end.x - 3 - Pal.width(st), r.position.y + 16), st, LEAF.darkened(0.5) if no else LEAF)
 		if not main.touch:
 			Pal.text(self, r.position + Vector2(3, 3), str(n), Pal.DIM)
 	Pal.text(self, Vector2(304, 184), "DECK %d" % d.deck.size(), Pal.DIM)
@@ -243,13 +264,20 @@ func _card_icon(d: CardDuel, c: Dictionary, r: Rect2) -> void:
 				if DROP[y][x] == "#":
 					draw_rect(Rect2(at + Vector2(x, y), Vector2(1, 1)), Color(Acts.BURNS[t["coat"]]["col"]))
 		return
+	if t.has("area"):
+		var mid := r.get_center().round()
+		DuelView.draw_area(self, mid, 8.0, t["area"], false, 0.0, 7)
+		return
 	_icon(String(t["item"]) if t.has("item") else d.item_key("right"), r)
 
 
 ## A button; `under` is a second, dimmer line below the label.
 func _button(r: Rect2, label: String, col: Color, picked := false, under := "") -> void:
 	draw_rect(r, Pal.BG)
-	draw_rect(r.grow(-0.5), col if picked else Pal.DARK, false)
+	var edge_col := col if picked else Pal.DARK
+	if main.cards:
+		edge_col = LEAF if picked else MOSS_DARK
+	draw_rect(r.grow(-0.5), edge_col, false)
 	var y: float = round(r.size.y / 2.0) - (5.0 if under != "" else 2.0)
 	Pal.text(self, r.position + Vector2(round((r.size.x - Pal.width(label)) / 2.0), y), label, col)
 	if under != "":
@@ -259,7 +287,7 @@ func _button(r: Rect2, label: String, col: Color, picked := false, under := "") 
 func _result(d: Duel) -> void:
 	var r: Rect2 = main.VIEW
 	draw_rect(Rect2(r.position.x, 80, r.size.x, 40), Color(0, 0, 0, 0.85))
-	var s := "THE KNIGHT FALLS" if d.result == "win" else "YOU FALL"
+	var s: String = "THE KNIGHT FALLS" if d.result == "win" else "YOU FALL"
 	var w := Pal.width(s, 2)
 	var mid := r.get_center().x
 	Pal.text(self, Vector2(mid - w / 2.0, 88), s, Pal.INK if d.result == "win" else Pal.DANGER, 2)
@@ -315,7 +343,7 @@ func _gear() -> void:
 ## tall ones lie on their side: _icon_lying).
 func _icon(th: String, r: Rect2, flat := false) -> void:
 	var it: Dictionary = Acts.ITEMS[th]
-	var path := String(Acts.DUEL_UNITS["hero"]["art"])
+	var path := String(Acts.DUEL_UNITS["druid" if main.cards and main.mode == "duel" else "hero"]["art"])
 	var only := []
 	for n in it["nodes"]:
 		only.append(Duel.node_of(n, it, "right"))
@@ -386,7 +414,7 @@ func _title() -> void:
 	for b in main.title_buttons():
 		var col := Pal.DIM
 		if b[1] == "cards":
-			col = Pal.INK
+			col = LEAF
 		elif b[1] == "update" and main.update_state in ["new", "downloading", "ready", "download_failed"]:
 			col = Pal.INK
 		_button(b[0], b[2], col)

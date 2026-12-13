@@ -39,7 +39,45 @@ PLACEHOLDER
   your hand, the stamina's gone. Readying drops GUARD.
 - Starts with the longsword and kite shield; no gear screen, no 2H, no
   BACKSTAB.
-OPEN: more instants (Martin's); winning cards and a run; the map.
+OPEN: more instants (Martin's); winning cards and a run.
+
+THE DRUID, AREAS, THE MAP, A TIME LIMIT (2026-12-14; replaces what's above
+where they differ)
+DECIDED (Martin)
+- You're a druid: some sort of plant creature, not a human. Nature magic
+  summons the weapons, made of wood; "bone saber", "bone greatsword" or
+  the like. No crossbow: darts fire out of your arms. Mostly a change of
+  colours. The enemies stay generic.
+- Area spells like entangling roots, and fire sets them alight.
+- The card mode isn't only the boss's room.
+- LIGHT drawing a card is enough for now.
+- A readied card runs out after 10 real seconds, not counting while the
+  game's stopped waiting for you; no timer shown until the last second.
+BUILT: art/druid.rig.json (tools/make_druid.py: the hero's joints and
+clips, new parts; don't run it again once the druid's edited). Acts.AREAS,
+new CARDS, DRUID_NAMES. The whole of Acts.MAP, from its start, as the
+weapons mode. LIGHT's button is BACKSTAB while there's one to do.
+PLACEHOLDER
+- Wooden grips with bone blades (BONE SABER, BONE GREATSWORD); all wood
+  with a long thorn (THORN PIKE, THORN DAGGER); a bark shield. Reach,
+  damage and steps as before (the saber's blade bends a little).
+- POISON DARTS: 3 at once, 8 degrees apart, 9 damage each.
+- ENTANGLING ROOTS: 22 px round, 40 steps; enemies in it can't move, but
+  can turn and attack. THORNS: 26 px, 80 steps, 4 damage each step an enemy
+  moves in it. POISON CLOUD: 26 px, 50 steps, poisons enemies in it.
+  Each: 4 steps of wind-up, 25 stamina, up to 100 px away. Locked on, they
+  go on the target. Hit while growing one: the card stays in your hand.
+- Fire: a FIRE ARROW passing over an area, or anyone burning in it, lights
+  it; it spreads to areas touching it. Roots and thorns burn for 14 steps,
+  setting everyone in them on fire (roots still hold), then they're gone.
+  A poison cloud blows up at once: 60 to everyone in it.
+- Your own areas don't hold, hurt or poison you; their fire and the blast
+  do. Fire doesn't touch the map's shrubs.
+- The time limit is only for the READY slots (not a weapon card's swings,
+  nor FIRE / POISON on the blade); held WAIT counts as time moving.
+- The deck: 18 cards (FIRE and FIRE ARROW twice, ROOTS twice).
+- The map's in evening light in this mode (in the dark you're only a grey
+  outline, so the colours didn't show). A mossy floor.
 
 ## The duel
 

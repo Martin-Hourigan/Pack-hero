@@ -105,7 +105,7 @@ func _init(seed_ := 0, gear_ := Acts.HANDS, map_: Dictionary = KNIGHT_ROOM, firs
 	rng.seed = seed_ if seed_ != 0 else int(Time.get_ticks_usec())
 	gear = {"left": Array(gear_["left"]).duplicate(), "right": Array(gear_["right"]).duplicate()}
 	_settle("right")
-	hero = _add("hero", Vector2.ZERO, 0.0)
+	hero = _add(hero_kind(), Vector2.ZERO, 0.0)
 	hero.side = "hero"
 	stamina = int(Acts.HERO["stamina"])
 	flasks = int(Acts.HERO["flasks"])
@@ -165,13 +165,18 @@ static func foe_data(u: Unit) -> Dictionary:
 	return Acts.FOES[u.kind]
 
 
+## The hero's Acts.DUEL_UNITS entry.
+func hero_kind() -> String:
+	return "hero"
+
+
 func art(u: Unit) -> String:
 	return String(u.data()["art"])
 
 
 ## The puppet's own pose (between actions).
 func rest(u: Unit) -> Dictionary:
-	if u == hero or (hero == null and u.kind == "hero"):
+	if u == hero or (hero == null and u.kind == hero_kind()):
 		return hero_pose("", 0.0, false)
 	return RigArt.pose(art(u), "", 0.0)
 
@@ -358,7 +363,7 @@ func spec(k: String) -> Dictionary:
 ## The hero's pose: what's in each hand held, and clip k at frame f on top
 ## (mirror: played in the left hand). parts: {node: part} swapped in.
 func hero_pose(k: String, f: float, mirror: bool, parts := {}) -> Dictionary:
-	var path := String(Acts.DUEL_UNITS["hero"]["art"])
+	var path := String(Acts.DUEL_UNITS[hero_kind()]["art"])
 	var out := RigArt.pose(path, "", 0.0)
 	var shown := {}
 	var look := {}
@@ -876,11 +881,16 @@ func _do(u: Unit) -> void:
 		u.ang = turned(u, u.ang, (hero.pos - u.pos).angle())
 	if st.has("to"):
 		_walk(u, st["to"])
-	if float(st.get("fwd", 0.0)) > 0.0:
-		_walk(u, u.pos + Vector2.from_angle(u.ang) * float(st["fwd"]))
+	if lunge(u, st) > 0.0:
+		_walk(u, u.pos + Vector2.from_angle(u.ang) * lunge(u, st))
 	if u == hero and target != null and not st.has("clip"):
 		u.ang = (target.pos - u.pos).angle()  # walking, waiting...: facing it
 	u.pose = pose_for(u, st, u.cur)
+
+
+## Px forward step st takes u.
+func lunge(_u: Unit, st: Dictionary) -> float:
+	return float(st.get("fwd", 0.0))
 
 
 ## Enemy u, facing `from`, turned toward `to` as far as it turns in a step.
@@ -1605,7 +1615,7 @@ func trace(u: Unit, a := {}) -> Array:
 			ang = float(st["face"]) if u == hero else turned(u, ang, float(st["face"]))
 		if st.has("to"):
 			p = st["to"]
-		p += Vector2.from_angle(ang) * float(st.get("fwd", 0.0))
+		p += Vector2.from_angle(ang) * lunge(u, st)
 		var np := pose_for(u, st, act)
 		var e := {"n": i - int(act["b"]) + 1, "ph": st["ph"], "pose": np, "pos": p, "ang": ang, "live": st.get("live", false),
 			"swept": [], "blade": String(act.get("blade", "blade")), "shoot": st.get("shoot", "")}
