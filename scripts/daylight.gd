@@ -141,44 +141,27 @@ func level(p: Vector2, t: float) -> int:
 	return 2 if v >= 1.5 else (1 if v >= 0.5 else 0)
 
 
-## Everything the shaders need that only changes with the doors.
+## Everything the shaders need that only changes with the doors: the shapes
+## in a small texture (shaders/sun.gdshaderinc says which row is which).
 func to_shader(m: ShaderMaterial) -> void:
-	var rm := PackedVector4Array()
-	var ro := PackedFloat32Array()
-	for r in rooms:
-		rm.append(_v4(r["r"]))
-		ro.append(1.0 if r["out"] else 0.0)
-	_put(m, "rooms", rm, 12, Vector4.ZERO)
-	_put(m, "room_out", ro, 12, 0.0)
-	var bx := PackedVector4Array()
-	var bh := PackedVector2Array()
-	for b in boxes:
-		bx.append(_v4(b["r"]))
-		bh.append(Vector2(b["h"], b["room"]))
-	_put(m, "boxes", bx, 40, Vector4.ZERO)
-	_put(m, "box_of", bh, 40, Vector2(0, -2))
-	var cn := PackedVector4Array()
-	for c in canopies:
-		cn.append(Vector4(c["at"].x, c["at"].y, c["r"], c["room"]))
-	_put(m, "canopies", cn, 12, Vector4(0, 0, 0, -2))
-	var op := PackedVector4Array()
-	var of := PackedVector4Array()
-	for w in openings:
-		op.append(_v4(w["r"]))
-		of.append(Vector4(w["low"], w["high"], w["side"], w["room"]))
-	_put(m, "openings", op, 20, Vector4.ZERO)
-	_put(m, "opening_of", of, 20, Vector4(0, 0, 0, -2))
+	var rows := [rooms.map(func(r): return _v4(r["r"])), rooms.map(func(r): return Vector4(1.0 if r["out"] else 0.0, 0, 0, 0)),
+		boxes.map(func(b): return _v4(b["r"])), boxes.map(func(b): return Vector4(b["h"], b["room"], 0, 0)),
+		canopies.map(func(c): return Vector4(c["at"].x, c["at"].y, c["r"], c["room"])),
+		openings.map(func(w): return _v4(w["r"])), openings.map(func(w): return Vector4(w["low"], w["high"], w["side"], w["room"]))]
+	var wide := 1
+	for row in rows:
+		wide = maxi(wide, row.size())
+	var data := PackedFloat32Array()
+	for row in rows:
+		for i in wide:
+			var v: Vector4 = row[i] if i < row.size() else Vector4.ZERO
+			data.append_array([v.x, v.y, v.z, v.w])
+	var img := Image.create_from_data(wide, rows.size(), false, Image.FORMAT_RGBAF, data.to_byte_array())
+	m.set_shader_parameter("shapes", ImageTexture.create_from_image(img))
+	m.set_shader_parameter("counts", Vector4i(rooms.size(), boxes.size(), canopies.size(), openings.size()))
 	m.set_shader_parameter("canopy_up", float(Acts.DAY["canopy"]))
 	m.set_shader_parameter("soft", float(Acts.DAY["soft"]))
 	m.set_shader_parameter("glow", float(Acts.DAY["glow"]))
-
-
-## An array uniform, filled up to the size the shader has.
-static func _put(m: ShaderMaterial, k: String, a: Variant, n: int, empty: Variant) -> void:
-	assert(a.size() <= n, "too many %s for shaders/sun.gdshaderinc" % k)
-	while a.size() < n:
-		a.append(empty)
-	m.set_shader_parameter(k, a)
 
 
 static func _v4(r: Rect2) -> Vector4:

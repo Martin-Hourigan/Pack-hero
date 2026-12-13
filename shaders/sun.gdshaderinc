@@ -3,13 +3,12 @@
 // differences are looks: gaps in the leaves' shadow, the bars of skylights
 // and windows.
 
-uniform vec4 rooms[12];  // x0, y0, x1, y1
-uniform float room_out[12];  // 1 outside, 0 under a roof
-uniform vec4 boxes[40];
-uniform vec2 box_of[40];  // height, room
-uniform vec4 canopies[12];  // x, y, r, room
-uniform vec4 openings[20];
-uniform vec4 opening_of[20];  // low, high, side (0 roof, 1 east, -1 west), room
+// The map's shapes, a texel each (a texture, as phones allow few uniforms).
+// Rows: 0 rooms (x0, y0, x1, y1), 1 (1 outside, 0 under a roof); 2 boxes,
+// 3 (height, room); 4 canopies (x, y, r, room); 5 openings, 6 (low, high,
+// side: 0 roof, 1 east, -1 west, room).
+uniform highp sampler2D shapes : filter_nearest, repeat_disable;
+uniform ivec4 counts = ivec4(0);  // rooms, boxes, canopies, openings
 uniform float canopy_up = 36.0;
 uniform float soft = 4.0;
 uniform float glow = 24.0;
@@ -34,8 +33,8 @@ float sun_value(vec2 world) {
 	}
 	vec2 p = floor(world) + 0.5;
 	int room = -1;
-	for (int i = 0; i < 12; i++) {
-		vec4 r = rooms[i];
+	for (int i = 0; i < counts.x; i++) {
+		vec4 r = texelFetch(shapes, ivec2(i, 0), 0);
 		if (room < 0 && p.x >= r.x && p.y >= r.y && p.x < r.z && p.y < r.w) {
 			room = i;
 		}
@@ -45,15 +44,17 @@ float sun_value(vec2 world) {
 	}
 	float me = float(room);
 	float sh = 0.0;
-	for (int i = 0; i < 40; i++) {
-		if (abs(box_of[i].y - me) < 0.5) {
-			sh = max(sh, sun_cover(p, boxes[i], 0.0, off * box_of[i].x));
+	for (int i = 0; i < counts.y; i++) {
+		vec4 of = texelFetch(shapes, ivec2(i, 3), 0);
+		if (abs(of.y - me) < 0.5) {
+			sh = max(sh, sun_cover(p, texelFetch(shapes, ivec2(i, 2), 0), 0.0, off * of.x));
 		}
 	}
-	for (int i = 0; i < 12; i++) {
-		if (abs(canopies[i].w - me) < 0.5) {
-			vec2 q = p - canopies[i].xy - vec2(off * canopy_up, 0.0);
-			float c = clamp((canopies[i].z - length(q)) / soft + 0.5, 0.0, 1.0);
+	for (int i = 0; i < counts.z; i++) {
+		vec4 tree = texelFetch(shapes, ivec2(i, 4), 0);
+		if (abs(tree.w - me) < 0.5) {
+			vec2 q = p - tree.xy - vec2(off * canopy_up, 0.0);
+			float c = clamp((tree.z - length(q)) / soft + 0.5, 0.0, 1.0);
 			vec2 cell = floor(q / 3.0);
 			if (fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453) > 0.86) {
 				c *= 0.2;
@@ -61,16 +62,16 @@ float sun_value(vec2 world) {
 			sh = max(sh, c);
 		}
 	}
-	if (room_out[room] > 0.5) {
+	if (texelFetch(shapes, ivec2(room, 1), 0).x > 0.5) {
 		return day * (2.0 - sh);
 	}
 	float v = 0.0;
-	for (int i = 0; i < 20; i++) {
-		vec4 o = opening_of[i];
+	for (int i = 0; i < counts.w; i++) {
+		vec4 o = texelFetch(shapes, ivec2(i, 6), 0);
 		if (abs(o.w - me) >= 0.5) {
 			continue;
 		}
-		vec4 r = openings[i];
+		vec4 r = texelFetch(shapes, ivec2(i, 5), 0);
 		if (abs(o.z) < 0.5 || o.z * off < 0.0) {
 			vec4 q = vec4(r.x + off * o.x, r.y, r.z + off * o.x, r.w);
 			if (abs(o.z) > 0.5) {
