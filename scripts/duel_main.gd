@@ -11,7 +11,9 @@ extends Node2D
 ## any other card just happens. LIGHT is BACKSTAB while there's one to do.
 ## Time moving (or held WAIT) runs down what's readied. Keys:
 ## W MOVE, R ROLL, E LIGHT, T FLASK, F GUARD, Q LOCK, C CROUCH, Space WAIT,
-## 1-5 the cards, Z and X what's readied. Dev flags: --cards (straight in),
+## V THROW (the weapon card he's holding), N NEW HAND (after enough LIGHTs
+## that hit), 1-5 the cards, Z and X what's readied. A readied bow is drawn
+## while the aim's held down, harder the longer. Dev flags: --cards (straight in),
 ## --deal=heavy,fire_arrow (his hand), --ready=heavy_bolt (readied),
 ## --keep=N (s it has left), --grow=roots,thorns (by the first enemy; with
 ## --lit burning); --room, --foes and --sun as below.
@@ -80,7 +82,8 @@ const CARD_TOOLS := [["W", "move", "MOVE"], ["R", "roll", "ROLL"], ["E", "right:
 const CARD_KEYS := {KEY_W: "move", KEY_R: "roll", KEY_E: "right:light", KEY_T: "flask"}
 const CARD_PLACES := {"move": Rect2(4, 24, 76, 18), "roll": Rect2(4, 44, 76, 16), "right:light": Rect2(4, 62, 76, 18),
 	"guard": Rect2(4, 82, 76, 16), "flask": Rect2(4, 100, 76, 16), "wait": Rect2(4, 118, 76, 16),
-	"lock": Rect2(4, 142, 76, 16), "crouch": Rect2(4, 160, 76, 16), "back": Rect2(4, 194, 22, 18)}
+	"lock": Rect2(4, 142, 76, 16), "crouch": Rect2(4, 160, 76, 16), "back": Rect2(4, 194, 22, 18),
+	"right:throw": Rect2(4, 178, 76, 14), "new hand": Rect2(304, 192, 58, 18)}
 ## While there's a flame in his left hand, these are where GUARD was.
 const FLAME_PLACES := [["F", "flame:throw", "THROW", Rect2(4, 82, 37, 16)], ["G", "flame:blade", "BLADE", Rect2(43, 82, 37, 16)]]
 ## His cards lie in a stack, each `CARD_STEP` px further down over the one
@@ -339,8 +342,12 @@ func aim() -> Vector2:
 
 
 func _step() -> void:
+	if held == "draw":
+		(duel as CardDuel).aim_bow(aim())
 	duel.step()
 	u = 0.0
+	if held == "draw" and not (duel as CardDuel).drawing:
+		held = ""  # hit
 	if held == "walk" and duel.foe_started:
 		held = ""  # an enemy's attack: steering stops until pressed again
 		pressed_at = Vector2.INF
@@ -393,6 +400,9 @@ func _unhandled_input(ev: InputEvent) -> void:
 			_press(get_global_mouse_position())
 		else:
 			var steered := held == "walk"
+			if held == "draw":
+				(duel as CardDuel).loose()
+				aimed = false
 			held = ""
 			if mode == "gear" and pressed_at != Vector2.INF and not dragged:
 				var g := gear_hit(pressed_at)
@@ -406,6 +416,8 @@ func _unhandled_input(ev: InputEvent) -> void:
 			dragged = true
 		if dragged:
 			gear_scroll = clampf(gear_scroll - ev.relative.y, 0.0, gear_scroll_max())
+	elif ev is InputEventMouseMotion and mode == "duel" and held == "draw":
+		hover = get_global_mouse_position()  # the bow turns with it
 	elif ev is InputEventMouseMotion and mode == "duel" and held == "day":
 		_set_day(get_global_mouse_position())
 	elif ev is InputEventMouseMotion and mode == "duel":
@@ -443,6 +455,9 @@ func buttons() -> Array:
 			var id := _light_tool() if t[1] == "right:light" else String(t[1])
 			var label := "BACKSTAB" if id == "right:backstab" else String(t[2])
 			out.append([CARD_PLACES[t[1]], id, label if touch else "%s %s" % [t[0], label]])
+		if not (duel as CardDuel).weapon.is_empty():
+			out.append([CARD_PLACES["right:throw"], "right:throw", "THROW" if touch else "V THROW"])
+		out.append([CARD_PLACES["new hand"], "new hand", "NEW HAND" if touch else "N NEW HAND"])
 		out.append([CARD_PLACES["back"], "back", "<"])
 		return out
 	for t in TOOLS:
@@ -772,6 +787,8 @@ func _press(p: Vector2) -> void:
 			hover = p
 			held = "walk"
 			_steer()
+		elif _draw_bow(p):
+			pass
 		elif touch:
 			pressed_at = p  # a tap, or a drag to look around
 			dragged = false
@@ -787,11 +804,29 @@ func _press(p: Vector2) -> void:
 		_wait()
 	elif b == "flask":
 		act("flask", duel.hero.pos)
+	elif b == "new hand":
+		_new_hand()
 	elif b == "move" and tool == "move":
 		menu = "move"  # MOVE again: how to walk
 	elif b != "":
 		tool = b
 		aimed = false
+
+
+## Pressed on the view at p with a readied bow picked: he draws it until
+## it's let go (on the phone, pressed where it's aimed, or locked on).
+func _draw_bow(p: Vector2) -> bool:
+	if not cards or picking or not (duel as CardDuel).draws_bow(tool):
+		return false
+	if touch and duel.target == null and not (aimed and p.distance_to(hover) <= SAME_TAP):
+		return false
+	hover = p
+	(duel as CardDuel).drawing = true
+	held = "draw"
+	if not act(tool, aim()):
+		(duel as CardDuel).drawing = false
+		held = ""
+	return true
 
 
 ## A tap (click) on the view at screen point p: picking LOCK's enemy, or the
@@ -882,12 +917,24 @@ func _card_key(k: int) -> void:
 			menu = ""
 	elif k >= KEY_1 and k <= KEY_9 and k - KEY_1 < d.in_hand.size():
 		_card("card:%d" % int(d.in_hand[k - KEY_1]["n"]))
+	elif k == KEY_N:
+		_new_hand()
+	elif k == KEY_V:
+		if not d.weapon.is_empty():
+			tool = "right:throw"
+			aimed = false
+			menu = ""
 	elif k == KEY_Z or k == KEY_X:
 		_card("ready:%d" % (0 if k == KEY_Z else 1))
 	elif not d.flame.is_empty() and k in [KEY_F, KEY_G]:
 		_card("flame:throw" if k == KEY_F else "flame:blade")
 	elif TOGGLE_KEYS.has(k):
 		toggle(TOGGLES[TOGGLE_KEYS.find(k)][1])
+
+
+func _new_hand() -> void:
+	if u >= 1.0 and (duel as CardDuel).new_hand():
+		front = -1
 
 
 func _wait() -> void:

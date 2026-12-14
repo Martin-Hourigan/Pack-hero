@@ -21,6 +21,9 @@ func _process(_dt: float) -> bool:
 		_map()
 		_cover()
 		_throw()
+		_hurl()
+		_bow()
+		_new_hand()
 		_day()
 		_taps()
 		print("DONE fails=%d" % fails)
@@ -301,7 +304,8 @@ func _run() -> void:
 		d.hero.hp = d.hero.max_hp
 		d.knight.hp = d.knight.max_hp
 		if d.hero.idle():
-			var ks := ["right:light", "right:light", "roll", "wait", "steer", "ready:0", "ready:1", "flame:throw", "flame:blade"]
+			d.new_hand()
+			var ks := ["right:light", "right:light", "right:throw", "roll", "wait", "steer", "ready:0", "ready:1", "flame:throw", "flame:blade"]
 			for c in d.in_hand:
 				ks.append("card:%d" % int(c["n"]))
 			var k: String = ks[d.rng.randi() % ks.size()]
@@ -526,6 +530,105 @@ func _throw() -> void:
 	for i in 3:
 		_one(d)
 	check(d.areas.any(func(a): return a["fire"]), "thrown with fire on it, it lights what it flies over")
+
+
+## THROW: the weapon card he's holding, any time.
+func _hurl() -> void:
+	var d := _with([])
+	check(not d.plan("right:throw", d.knight.pos), "his own weapon isn't thrown")
+	for k in ["greatsword", "pike", "ice dagger"]:
+		var sp: Dictionary = Acts.SHOTS[Acts.CARDS[k]["hurl"]]
+		for far in [false, true]:
+			d = _with([k], Vector2(-float(sp["range"]) - (50.0 if far else -5.0), 0))
+			_play(d, "card:100")
+			d.stamina = 100
+			var hp := d.knight.hp
+			var n := d.in_hand.size()
+			var s: Dictionary = Acts.ITEMS[Acts.CARDS[k]["item"]]["two" if k == "greatsword" else "does"]["light"]
+			d.plan("right:throw", d.knight.pos)
+			var turned := 0.0
+			var ang := d.hero.ang
+			for i in 20:
+				_one(d)
+				turned += absf(angle_difference(ang, d.hero.ang))
+				ang = d.hero.ang
+			check(hp - d.knight.hp == (0 if far else int(s["dmg"])), k + (": too far" if far else ": thrown, a LIGHT's damage"), str(hp - d.knight.hp))
+			check(d.item_key("right") == "longsword" and d.used.size() == 1 and d.in_hand.size() == n, "it's used, no card drawn")
+			check((turned > 6.0) == (k == "greatsword") and absf(ang) < 0.01, "only the greatsword's spun round first", "%.1f" % turned)
+	d = _with(["greatsword"], Vector2(-40, 0))
+	_play(d, "card:100")
+	d.stamina = 100
+	d.plan("right:throw", d.knight.pos)
+	_one(d)
+	d._hurt(d.hero, d.knight, 5)
+	_go(d)
+	check(d.item_key("right") == "claymore" and d.swings == 5 and d.shots.is_empty(), "hit while spinning: still in his hands")
+
+
+## A readied bow held drawn.
+func _bow() -> void:
+	var did := []
+	for hold in [0, 5, 20]:
+		var d := _with(["heavy shot"], Vector2(-60, 0))
+		_play(d, "card:100")
+		d.drawing = hold > 0
+		d.plan("ready:0", d.knight.pos + Vector2(0, 60 if hold > 0 else 0))
+		for i in hold:
+			_one(d)
+			d.aim_bow(d.knight.pos)
+		check(d.shots.is_empty(), "held %d steps: not shot yet" % hold)
+		d.loose()
+		var hp := d.knight.hp
+		for i in 12:
+			_one(d)
+		did.append(hp - d.knight.hp)
+		check(d.readied[0].is_empty() and d.used.size() == 1 and d.hero.idle(), "let go: shot, used")
+	check(did[0] == 50 and did[1] > 50 and did[1] < 100 and did[2] == 100, "harder the longer, up to twice, where it's aimed by then", str(did))
+	var d := _with(["fire arrow"], Vector2(-60, 0))
+	_play(d, "card:100")
+	d.drawing = true
+	d.plan("ready:0", d.knight.pos)
+	_one(d)
+	d._hurt(d.hero, d.knight, 5)
+	_one(d)
+	check(not d.drawing and not d.readied[0].is_empty(), "hit while drawing: not shot, still readied")
+	# By mouse and by touch.
+	for touch in [false, true]:
+		var m = load("res://scenes/duel.tscn").instantiate()
+		root.add_child(m)
+		m.touch = touch
+		m.begin()
+		d = m.duel
+		d.readied[0] = {"n": 100, "k": "fire arrow", "t": 10.0}
+		m.tool = "ready:0"
+		m._camera(0.0)
+		if touch:
+			m.hover = Vector2(250, 60)
+			m.aimed = true
+		m._press(Vector2(250, 60))
+		check(m.held == "draw" and d.drawing, "pressed: he draws it")
+		for i in 6:
+			m._step()
+		check(d.drawn == 7 and d.shots.is_empty(), "held: still drawing", str(d.drawn))
+		var up := InputEventMouseButton.new()
+		up.button_index = MOUSE_BUTTON_LEFT
+		m._unhandled_input(up)
+		m._step()
+		check(m.held == "" and d.shots.size() + d.gone.size() > 0, "let go: shot")
+		m.free()
+
+
+func _new_hand() -> void:
+	var d := _with(["heavy", "fire"])
+	for i in 7:
+		check(not d.new_hand() and d.light_hits == i, "%d LIGHTs that hit: no new hand yet" % i)
+		d.stamina = 100
+		d.knight.hp = d.knight.max_hp
+		d.hero.pos = d.knight.pos + Vector2(-18, 0)
+		_play(d, "right:light")
+	d.in_hand = [{"n": 100, "k": "heavy"}]
+	var all := _all(d)
+	check(d.new_hand() and d.in_hand.size() == 5 and _all(d) == all and d.used.any(func(c): return c["n"] == 100) and d.light_hits == 0, "7: the old hand's used, five new ones")
 
 
 ## Arrows at someone behind a low wall.

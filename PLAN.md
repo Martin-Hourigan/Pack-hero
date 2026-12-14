@@ -78,6 +78,24 @@ PLACEHOLDER
 - The deck: 18 cards (FIRE and FIRE ARROW twice, ROOTS twice).
 - A mossy floor.
 
+A NEW HAND, THROWING, THE BOW HELD DRAWN (2026-12-14)
+DECIDED (Martin): a way to draw a new hand, unlocked after 7 LIGHTs that
+hit. THROW, to discard a summoned weapon: as much damage as its LIGHT; the
+swords don't go far; the greatsword spins, then lets go. Bow shots are
+charged by holding down the aim. The staff's bolt is out of the deck: it
+doesn't suit a druid.
+BUILT: CardDuel.new_hand, "right:throw" (CARDS hurl, spin), aim_bow
+(drawing, loose, power; Acts.DRAW); main._draw_bow.
+PLACEHOLDER
+- NEW HAND: every card held is used, 5 new ones, no step; then 7 more.
+  BACKSTAB counts as a LIGHT, so does the dagger's last one, thrown.
+- THROW takes the LIGHT's stamina, draws no card. The greatsword 45 px after
+  a 6-step spin (the spin itself doesn't hurt), the pike 110, the dagger 110.
+  His own saber can't be thrown. What's on the blade goes with it.
+- The bow: FIRE ARROW and HEAVY SHOT, once readied: up to twice the damage
+  over 8 steps held; it turns with the aim; a hit stops it, still readied.
+- HEAVY BOLT's card is kept, just not dealt: 19 cards now.
+
 A STACK OF CARDS, THE BLAST'S LIGHT (2026-12-14)
 DECIDED (Martin): clicking a card brings it to the front of the stack (the
 bottommost) and it's shown bigger, so they look like cards, not a list of

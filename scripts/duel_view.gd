@@ -215,6 +215,8 @@ func _draw() -> void:
 		_areas(d)
 	_ghosts(d)
 	_preview(d)
+	if d is CardDuel:
+		_drawn_bow(d)
 	_sketches(d)
 	for u in _order(d):
 		_unit(d, u)
@@ -551,7 +553,7 @@ func _preview(d: Duel) -> void:
 	var sp := d.spec(main.tool)
 	if sp.has("shot"):
 		for off in CardDuel.fan(sp["shot"]):
-			_shot_path(d, String(sp["shot"]), float(a["steps"][0]["face"]) + off, int(sp["wind"]))
+			_shot_path(d, String(sp["shot"]), float(a.get("aim", a["steps"][0]["face"])) + off, int(sp["wind"]))
 		return
 	if sp.has("area"):
 		# Where it'd grow, and the steps until it does.
@@ -589,6 +591,20 @@ func _preview(d: Duel) -> void:
 		for e in tr:
 			if d.shape("roll", main.aim())["steps"][int(e["n"]) - 1].get("safe", false):
 				_ring(e["pos"], Duel._radius(h), Pal.INK.darkened(0.6))
+
+
+## The bow he's holding drawn: where it'd go, and round him how far it's
+## drawn (lit up when that's all the way).
+func _drawn_bow(d: CardDuel) -> void:
+	if not d.drawing:
+		return
+	var at := _placed(d.hero)
+	var full := (d.power() - 1.0) / (float(Acts.DRAW["times"]) - 1.0)
+	var col := Pal.INK if full < 1.0 else (FireArt.YELLOW if fmod(main.world, 0.2) < 0.1 else FireArt.WHITE)
+	_shot_path(d, String(d.spec(d.hero.cur["k"])["shot"]), at[1], 1, Pal.INK.darkened(0.45 * (1.0 - full)))
+	for i in 24:
+		var lit := i < roundi(full * 24.0)
+		draw_rect(Rect2(_px(Vector2(at[0]) + Vector2.from_angle(-PI / 2.0 + TAU * i / 24.0) * 12.0), Vector2.ONE * (2.0 if lit else 1.0)), col if lit else Pal.DARK.lightened(0.15))
 
 
 ## The units drawn: the hero and the enemies he sees, back to front.
@@ -739,12 +755,15 @@ func _shots(d: Duel) -> void:
 		var f := Vector2.from_angle(float(s["ang"]))
 		if sp.get("thrown", false):
 			# End over end, what's on the blade trailing behind it.
-			var a: float = float(s["ang"]) + main.world * 28.0
+			var a: float = float(s["ang"]) + (0.0 if sp.get("straight", false) else -main.world * 28.0)
 			var e := Vector2.from_angle(a)
+			var long: float = sp.get("long", 9.0)
 			if s.get("coat", "") != "":
 				FireArt.tongue(self, _px(p - f * 4.0) + Vector2(0, 3), 0.5, main.world, 3, s["coat"])
-			draw_line(_px(p - e * 4.0), _px(p), Color("#4a86ad"), 2.0)
-			draw_line(_px(p), _px(p + e * 5.0), col, 2.0)
+			var grip := Color(sp.get("grip", "#4a86ad"))
+			var mid: Vector2 = p + e * long * (0.25 if sp.get("straight", false) else -0.2)
+			draw_line(_px(p - e * long * 0.5), _px(mid), grip, 2.0)
+			draw_line(_px(mid), _px(p + e * long * 0.5), col, 3.0 if long > 12.0 and not sp.get("straight", false) else 2.0)
 		elif sp.get("flame", false):
 			# A ball of it, flames streaming back off it.
 			for i in [3, 2, 1]:
@@ -759,11 +778,10 @@ func _shots(d: Duel) -> void:
 
 ## Where a shot would go from the hero aimed `ang`: a mark where it'll be
 ## each step, up to where it'd reach an enemy or its range ends.
-func _shot_path(d: Duel, k: String, ang: float, wind: int) -> void:
+func _shot_path(d: Duel, k: String, ang: float, wind: int, col := Pal.INK.darkened(0.45)) -> void:
 	var sp: Dictionary = Acts.SHOTS[k]
 	var f := Vector2.from_angle(ang)
 	var p := d.shot_from(d.hero, ang)
-	var col := Pal.INK.darkened(0.45)
 	var k_at: Array = []
 	for e in d.foes:
 		if e.alive() and d.sees(e):

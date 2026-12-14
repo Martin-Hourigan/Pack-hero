@@ -420,6 +420,10 @@ const SHOTS := {
 	# type: what kind of damage it does (DAMAGE): only looks so far.
 	"ice dagger": {"speed": 18.0, "range": 110.0, "r": 1.5, "dmg": 12, "type": "ice", "col": "#9fd8f0", "thrown": true},
 	"heavy ice dagger": {"speed": 22.0, "range": 130.0, "r": 1.5, "dmg": 24, "type": "ice", "col": "#9fd8f0", "thrown": true},
+	# dmg: as its LIGHT. long: px it's drawn; straight: point first, not
+	# end over end; grip: the colour of its other end.
+	"thrown greatsword": {"speed": 14.0, "range": 45.0, "r": 4.0, "dmg": 50, "col": "#e6dcbc", "grip": "#6b4a2f", "long": 20.0, "thrown": true},
+	"thrown pike": {"speed": 22.0, "range": 110.0, "r": 1.5, "dmg": 25, "col": "#e6dcbc", "grip": "#6b4a2f", "long": 22.0, "straight": true, "thrown": true},
 	# The flame from his hand.
 	"thrown fire": {"speed": 14.0, "range": 100.0, "r": 2.5, "dmg": 10, "burn": "fire", "col": "#f4c252", "flame": true},
 	"thrown poison": {"speed": 14.0, "range": 100.0, "r": 2.5, "dmg": 5, "burn": "poison", "col": "#b98cc0", "flame": true},
@@ -491,9 +495,14 @@ const FOES := {"knight": KNIGHT, "soldier": SOLDIER, "spearman": SPEARMAN, "arch
 ## stopped `blocks` hits. It's wood: alight, he loses one of them every
 ## SHIELD_BURN steps.
 ## "weapon": he holds `item` instead of his own weapon for `swings` swings.
-## throw: its last one, LIGHT or HEAVY, throws it (Acts.SHOTS). PLACEHOLDER.
+## throw: its last one, LIGHT or HEAVY, throws it (Acts.SHOTS). hurl: what
+## THROW, any time, throws it as, and it's used; spin: he turns right round
+## first, in this many steps. PLACEHOLDER.
 ## st: the stamina playing it takes (an attack: what the weapon's takes).
 const SHIELD_BURN := 3
+## A readied bow held drawn (the aim held down): its damage goes up to
+## `times` over `steps` steps.
+const DRAW := {"steps": 8, "times": 2.0}
 ## An enemy that's poisoned and alight at once goes up: dmg to everyone (the
 ## druid too) within r px of it, its poison used up; one poisoned that's
 ## caught in it goes up too.
@@ -518,9 +527,9 @@ const CARDS := {
 	"thorns": {"name": "THORNS", "kind": "area", "area": "thorns", "steps": 4, "st": 25},
 	"poison cloud": {"name": "POISON CLOUD", "kind": "area", "area": "poison cloud", "steps": 4, "st": 25},
 	"shield": {"name": "OAKEN SHIELD", "kind": "shield", "item": "kite shield", "blocks": 5, "st": 0},
-	"greatsword": {"name": "BONE GREATSWORD", "kind": "weapon", "item": "claymore", "swings": 5, "st": 0},
-	"pike": {"name": "THORN PIKE", "kind": "weapon", "item": "pike", "swings": 5, "st": 0},
-	"ice dagger": {"name": "ICE DAGGER", "kind": "weapon", "item": "ice dagger", "swings": 5, "st": 0,
+	"greatsword": {"name": "BONE GREATSWORD", "kind": "weapon", "item": "claymore", "swings": 5, "st": 0, "hurl": "thrown greatsword", "spin": 6},
+	"pike": {"name": "THORN PIKE", "kind": "weapon", "item": "pike", "swings": 5, "st": 0, "hurl": "thrown pike"},
+	"ice dagger": {"name": "ICE DAGGER", "kind": "weapon", "item": "ice dagger", "swings": 5, "st": 0, "hurl": "ice dagger",
 		"throw": {"light": "ice dagger", "heavy": "heavy ice dagger"}},
 }
 ## What the druid calls what he's holding.
@@ -541,11 +550,12 @@ const AREAS := {
 const AREA_FIRE := 14
 const AREA_RANGE := 100.0  # px: how far off he can grow one
 ## The deck he starts with.
-const DECK := ["heavy", "heavy", "heavy", "fire", "fire", "poison", "heavy bolt", "fire arrow", "fire arrow", "heavy shot",
+const DECK := ["heavy", "heavy", "heavy", "fire", "fire", "poison", "fire arrow", "fire arrow", "heavy shot",
 	"poison darts", "roots", "roots", "thorns", "poison cloud", "greatsword", "pike", "ice dagger", "shield", "shield"]
 ## deal: the cards he starts holding; most: the most he can hold; readied:
 ## how many at once; keep: s (while time's moving) a readied one lasts;
 ## draw: cards a LIGHT that hits draws; wind: steps of wind-up left on a
-## readied one; hands: what he holds.
-const CARD_RULES := {"deal": 3, "most": 5, "readied": 2, "keep": 10.0, "draw": 1, "wind": 1,
+## readied one; hands: what he holds; new hand: LIGHTs that hit until he can
+## swap his whole hand for `fresh` new cards.
+const CARD_RULES := {"new hand": 7, "fresh": 5, "deal": 3, "most": 5, "readied": 2, "keep": 10.0, "draw": 1, "wind": 1,
 	"hands": {"left": ["empty", "empty"], "right": ["longsword", "longsword"]}}

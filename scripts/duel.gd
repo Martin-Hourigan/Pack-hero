@@ -1729,7 +1729,7 @@ func _fly() -> void:
 			continue
 		if hit != null:
 			flying = s
-			_hurt(hit, s["by"], int(sp["dmg"]))
+			_hurt(hit, s["by"], roundi(int(sp["dmg"]) * float(s.get("power", 1.0))))
 			flying = {}
 			if sp.has("burn"):
 				hit.burns[sp["burn"]] = int(Acts.BURNS[sp["burn"]]["steps"])

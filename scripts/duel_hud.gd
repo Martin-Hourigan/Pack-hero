@@ -194,13 +194,16 @@ func _tools(d: Duel) -> void:
 			col = Pal.INK  # a BACKSTAB to do: it flickers
 		if id == "right:backstab" and fmod(main.clock, 0.6) < 0.3:
 			col = Pal.INK  # a BACKSTAB to do: it flickers
-		if (id in ["roll", "right:light", "right:backstab"] and d.cost(id) > d.stamina) or (id == "flask" and d.flasks <= 0):
+		if (id in ["roll", "right:light", "right:backstab", "right:throw"] and d.cost(id) > d.stamina) or (id == "flask" and d.flasks <= 0):
 			col = Pal.DIM.darkened(0.45)
 		var r: Rect2 = b[0]
 		r.position.x += _wig(d, id)
 		var under: String = main.tool.split(":")[1].to_upper() if hand != "" and picked else ""
 		if id == "move":
 			under = main.walk_name()
+		if id == "new hand":
+			_new_hand(d, r, b[2])
+			continue
 		_button(r, b[2], col, picked, under)
 		if id in ["right:light", "right:backstab"] and d is CardDuel:
 			_light(d, r, "THROW" if d.throws(id) else String(b[2]), col)
@@ -222,6 +225,18 @@ func _tools(d: Duel) -> void:
 		_button(r, label, col, on)
 	var s := str(d.step_n)
 	Pal.text(self, Vector2(380 - Pal.width(s), 204), s, Pal.DARK.lightened(0.2))
+
+
+## NEW HAND: a pip for each LIGHT that's hit; all of them, and it's lit.
+func _new_hand(d: CardDuel, r: Rect2, label: String) -> void:
+	var ready := d.can_new_hand()
+	_button(r, "", LEAF, ready)
+	Pal.text(self, r.position + Vector2(round((r.size.x - Pal.width(label)) / 2.0), 4), label,
+		(LEAF_LIGHT if fmod(main.clock, 1.0) < 0.5 else LEAF) if ready else Pal.DIM.darkened(0.3))
+	var n := int(Acts.CARD_RULES["new hand"])
+	var x: float = r.position.x + round((r.size.x - n * 7 + 2) / 2.0)
+	for i in n:
+		draw_rect(Rect2(x + 7 * i, r.end.y - 6, 5, 2), LEAF if i < d.light_hits else MOSS_DARK)
 
 
 ## LIGHT's button, with cards: under it the weapon it swings, the swings a

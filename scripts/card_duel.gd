@@ -12,7 +12,12 @@ extends Duel
 ## Tools on top of Duel's: "card:N" (the card in hand whose n is N) and
 ## "ready:0" / "ready:1" (shoot what's readied in that slot), "flame:throw"
 ## and "flame:blade" (the flame in his left hand: throw it, or put it on
-## his weapon).
+## his weapon), "right:throw" (the weapon card he's holding, thrown and
+## used).
+
+var light_hits := 0  # LIGHTs that have hit since his last new hand
+var drawing := false  # he's holding a readied bow drawn (aim_bow, loose)
+var drawn := 0  # steps he has
 
 var deck: Array = []  # {n, k (Acts.CARDS)}: drawn from the back
 var in_hand: Array = []
@@ -71,6 +76,33 @@ func draw_card() -> void:
 		_shuffle(deck)
 	if not deck.is_empty():
 		in_hand.append(deck.pop_back())
+
+
+## Whether he's hit enough for a new hand.
+func can_new_hand() -> bool:
+	return light_hits >= int(Acts.CARD_RULES["new hand"])
+
+
+## His whole hand used, and a new one drawn. Takes no step.
+func new_hand() -> bool:
+	if not hero.idle() or result != "":
+		return false
+	if not can_new_hand():
+		wiggle["new hand"] = 0.4
+		return false
+	light_hits = 0
+	used.append_array(in_hand)
+	in_hand = []
+	for i in int(Acts.CARD_RULES["fresh"]):
+		draw_card()
+	return true
+
+
+## A LIGHT of his has hit.
+func _light_hit() -> void:
+	light_hits = mini(light_hits + 1, int(Acts.CARD_RULES["new hand"]))
+	for i in int(Acts.CARD_RULES["draw"]):
+		draw_card()
 
 
 static func data(card: Dictionary) -> Dictionary:
@@ -132,6 +164,16 @@ func auto_aims(k: String) -> bool:
 
 func spec(k: String) -> Dictionary:
 	var c := card_of(k)
+	if k == "right:throw":
+		if weapon.is_empty():
+			return {}
+		var hurl: Dictionary = super("right:light").duplicate()
+		hurl["shot"] = data(weapon)["hurl"]
+		hurl["live"] = []
+		hurl["wind"] = int(data(weapon).get("spin", hurl["wind"]))
+		hurl.erase("lunge")
+		hurl.erase("keeps guard")
+		return hurl
 	if c.is_empty():
 		if not throws(k):
 			return super(k)
@@ -175,7 +217,10 @@ func steps_of(k: String) -> int:
 func shape(k: String, at: Vector2) -> Dictionary:
 	var c := card_of(k)
 	if c.is_empty():
-		return super(k, at)
+		var b := super(k, at)
+		if k == "right:throw" and not b.is_empty() and data(weapon).has("spin"):
+			_spin(b)
+		return b
 	var t := data(c)
 	if k.begins_with("ready:"):
 		return _shot(k, t, at)
@@ -195,6 +240,48 @@ func shape(k: String, at: Vector2) -> Dictionary:
 			a["label"] = t["name"]
 			return a
 	return {}
+
+
+## THROW's wind-up made a spin: the blade held straight out, once round to
+## where it's aimed, then let go.
+func _spin(a: Dictionary) -> void:
+	var n := int(data(weapon)["spin"])
+	var to := float(a["steps"][0]["face"])
+	a["aim"] = to
+	for i in a["steps"].size():
+		var st: Dictionary = a["steps"][i]
+		st["clip"] = "cm2_light"
+		st["frame"] = 5 if i < n else mini(6 + i - n, 9)
+		if i < n:
+			st["face"] = to + TAU * (n - 1 - i) / n
+
+
+## Whether tool k is a readied bow (which can be held drawn).
+func draws_bow(k: String) -> bool:
+	return k.begins_with("ready:") and not card_of(k).is_empty() and data(card_of(k))["item"] == "bow"
+
+
+## The bow held drawn turns to `at`.
+func aim_bow(at: Vector2) -> void:
+	if not drawing:
+		return
+	if target != null:
+		at = target.pos
+	if at.distance_to(hero.pos) > 0.5:
+		hero.cur["steps"][0]["face"] = (at - hero.pos).angle()
+
+
+## Let go: it's shot next step.
+func loose() -> void:
+	if drawing and hero.cur.get("drawn", false):
+		hero.cur["b"] = 1
+		hero.cur["steps"][1]["face"] = hero.cur["steps"][0]["face"]
+	drawing = false
+
+
+## How many times its damage a bow drawn this long does.
+func power() -> float:
+	return lerpf(1.0, float(Acts.DRAW["times"]), clampf((drawn - 1.0) / float(Acts.DRAW["steps"]), 0.0, 1.0))
 
 
 ## Throwing the flame at `at`: the dagger's stab, with the left hand.
@@ -367,6 +454,11 @@ func plan(k: String, at: Vector2) -> bool:
 	guard = false
 	hero.crouch = false
 	hero.cur = shape(k, at)
+	drawn = 0
+	if draws_bow(k):
+		hero.cur["drawn"] = true
+	else:
+		drawing = false
 	if t.get("item", "") == "crossbow":
 		loaded["left0"] = k.begins_with("ready:")  # (how it's drawn)
 	return true
@@ -426,6 +518,12 @@ func step() -> void:
 	var st := current(hero)
 	blasts = blasts.filter(func(b): return step_n - int(b["step"]) < Acts.BLAST_STEPS)
 	super()
+	if drawing:
+		if hero.cur.get("drawn", false):
+			hero.cur["b"] = 0  # (still drawing it)
+			drawn += 1
+		else:
+			drawing = false  # hit
 	if st.has("ready"):
 		in_hand.erase(st["ready"])
 		st["ready"]["t"] = float(Acts.CARD_RULES["keep"])
@@ -481,6 +579,8 @@ func tick(dt: float) -> void:
 func _shoot(k: String, unload: String, u: Unit = null) -> void:
 	super(k, unload, u)
 	var s: Dictionary = shots.pop_back()
+	if s["by"] == hero and hero.cur.get("drawn", false):
+		s["power"] = power()
 	if Acts.SHOTS[k].get("flame", false):
 		_spend_flame()
 	if Acts.SHOTS[k].get("thrown", false):
@@ -488,6 +588,7 @@ func _shoot(k: String, unload: String, u: Unit = null) -> void:
 		coat = ""
 		s["draws"] = hero.cur["k"] == "right:light"
 		hero.cur["threw"] = true
+		swings = 0
 		hero.pose = pose_for(hero, current(hero), hero.cur)
 	for off in fan(k):
 		var one := s.duplicate()
@@ -528,8 +629,8 @@ func _hurt(v: Unit, by: Unit, d: int) -> void:
 		# The weapon he threw: the same as a hit with it in his hand.
 		if flying["coat"] != "":
 			v.burns[flying["coat"]] = int(Acts.BURNS[flying["coat"]]["steps"])
-		for i in (int(Acts.CARD_RULES["draw"]) if flying["draws"] else 0):
-			draw_card()
+		if flying["draws"]:
+			_light_hit()
 		return
 	if by != hero or _not_blade:
 		return
@@ -538,8 +639,7 @@ func _hurt(v: Unit, by: Unit, d: int) -> void:
 		coat = ""
 	if String(hero.cur.get("k", "")) in ["right:light", "right:backstab"] and not hero.cur.has("drew"):
 		hero.cur["drew"] = true  # (once a swing)
-		for i in int(Acts.CARD_RULES["draw"]):
-			draw_card()
+		_light_hit()
 
 
 # ---------------------------------------------------------------- areas
