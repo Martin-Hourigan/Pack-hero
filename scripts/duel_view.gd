@@ -46,6 +46,7 @@ var _day_key := []  # what the shaders' sun was set from
 var _sight_tex: ImageTexture
 var _seen_tex: ImageTexture
 var _light_tex: ImageTexture
+var _solid_tex: ImageTexture
 var _fog_key := []  # what the fog, light and walls were drawn from
 var _ground_key := []  # what the room was drawn from
 var _ground := Node2D.new()  # the room, drawn under the shade (only when a door changes)
@@ -96,10 +97,23 @@ func _process(_dt: float) -> void:
 		_fog_textures(d)
 		_shade.queue_redraw()
 		_wall_lines.queue_redraw()
+	_sight(d)
 	_dark.queue_redraw()
 	_sun(d)
 	var fl := _flash(d)
 	_shade.material.set_shader_parameter("flash", fl)
+
+
+## Tells the shader where the hero's looking from (where he's drawn, so what
+## he sees slides along with him) and what he can't see past.
+func _sight(d: Duel) -> void:
+	var m: ShaderMaterial = _shade.material
+	var o := d.area.position
+	var mine := d.shrub_at(d.hero.pos)
+	m.set_shader_parameter("hero", Vector2(_placed(d.hero)[0]) - o)
+	m.set_shader_parameter("stops", Duel.CROUCH_SIGHT_STOPS if d.hero.crouch else Duel.SIGHT_STOPS)
+	m.set_shader_parameter("mine", Vector4(mine.position.x - o.x, mine.position.y - o.y, mine.end.x - o.x, mine.end.y - o.y))
+	m.set_shader_parameter("far", Acts.SHRUB_SIGHT if mine.has_area() else 100000.0)
 
 
 ## The newest blast's glow: where, how far, how strong.
@@ -388,20 +402,24 @@ func _fog(d: Duel) -> void:
 ## textures (one byte a square).
 func _fog_textures(d: Duel) -> void:
 	var n := d.fog_size
-	var imgs := [d.sight, d.memory[d.room_i], d.light].map(
+	var imgs := [d.sight, d.memory[d.room_i], d.light, d.solid].map(
 		func(b): return Image.create_from_data(n.x, n.y, false, Image.FORMAT_L8, b))
 	if _sight_tex == null or _sight_tex.get_size() != Vector2(n):
 		_sight_tex = ImageTexture.create_from_image(imgs[0])
 		_seen_tex = ImageTexture.create_from_image(imgs[1])
 		_light_tex = ImageTexture.create_from_image(imgs[2])
+		_solid_tex = ImageTexture.create_from_image(imgs[3])
 	else:
 		_sight_tex.update(imgs[0])
 		_seen_tex.update(imgs[1])
 		_light_tex.update(imgs[2])
+		_solid_tex.update(imgs[3])
 	var m: ShaderMaterial = _shade.material
 	m.set_shader_parameter("sight", _sight_tex)
 	m.set_shader_parameter("seen", _seen_tex)
 	m.set_shader_parameter("light", _light_tex)
+	m.set_shader_parameter("solid", _solid_tex)
+	m.set_shader_parameter("square_px", float(Acts.FOG))
 	m.set_shader_parameter("squares", Vector2(n))
 
 

@@ -78,6 +78,13 @@ PLACEHOLDER
 - The deck: 18 cards (FIRE and FIRE ARROW twice, ROOTS twice).
 - A mossy floor.
 
+WHAT HE SEES, DRAWN FINER (2026-12-14)
+DECIDED (Martin): the edges of what he can't see less blocky; pixelly is
+fine. The bow stays as it is for now.
+BUILT: shaders/shade.gdshader draws sight a pixel at a time (a straight line
+to him), not by the 4 px squares, and it slides along as he moves. Who sees
+whom still goes by the squares, as before.
+
 A NEW HAND, THROWING, THE BOW HELD DRAWN (2026-12-14)
 DECIDED (Martin): a way to draw a new hand, unlocked after 7 LIGHTs that
 hit. THROW, to discard a summoned weapon: as much damage as its LIGHT; the
