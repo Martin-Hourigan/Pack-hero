@@ -610,6 +610,40 @@ func _bow() -> void:
 	_go(d)
 	check(hp - d.knight.hp == 40 and d.shots.is_empty() and not d.hero.pose["bow_swung"]["vis"] and d.hero.pose["bow"]["vis"], "it hits, nothing's shot", str(hp - d.knight.hp))
 	check(d.item_key("right") == "druid bow" and d.swings == 1, "and its shot's still there")
+	# It knocks them away, and he steps back out of it, safe.
+	d = _with(["bow", "heavy"])
+	_play(d, "card:100")
+	d.stamina = 100
+	var gap := d.hero.pos.distance_to(d.knight.pos)
+	var kx := d.knight.pos.x
+	var x := d.hero.pos.x
+	d.plan("card:101", d.knight.pos)
+	var safe := 0
+	for i in 9:
+		if d.current(d.hero).get("safe", false):
+			safe += 1
+		_one(d)
+	check(absf(d.knight.pos.x - kx - 20.0) < 1.5 and absf(x - d.hero.pos.x - 24.0) < 1.5 and safe == 2 and d.hero.idle(),
+		"HEAVY with the bow: he's knocked 20 px off, the druid 24 back, safe for those 2 steps", "%.1f, %.1f, %d" % [d.knight.pos.x - kx, x - d.hero.pos.x, safe])
+	# An enemy's blade through him then does nothing.
+	var took := {true: 0, false: 0}
+	for dodging in [true, false]:
+		for at in 14:
+			d = _with(["bow", "heavy"], Vector2(-34, 0))
+			_play(d, "card:100")
+			d.stamina = 100
+			if dodging:
+				d.plan("card:101", d.knight.pos + Vector2(-100, 0))  # (away from him: back into his reach)
+				for i in 6:
+					_one(d)
+			d.knight.cur = {}
+			d.start_attack("sweep", d.knight)
+			d.knight.cur["b"] = at
+			var hp0: int = d.hero.hp
+			for i in 2:
+				d.step()
+			took[dodging] += hp0 - d.hero.hp
+	check(took[true] == 0 and took[false] > 0, "a sweep during those steps misses, standing there it hits", str(took))
 	# Fire on it goes with the arrow.
 	d = _with(["bow"], Vector2(-60, 0))
 	_play(d, "card:100")

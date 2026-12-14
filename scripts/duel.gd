@@ -460,6 +460,11 @@ static func attack_steps(a: Dictionary) -> Array:
 			if (i - wind) in a.get("live", []):
 				st["live"] = true
 				st["dmg"] = int(a["dmg"])
+				if a.has("push"):
+					st["push"] = a["push"]
+		if st["ph"] == "rec" and a.has("back"):
+			st["fwd"] = -float(a["back"])
+			st["safe"] = true
 		steps.append(st)
 	for i in int(a.get("after", 0)):
 		steps.append({"ph": "wait"})
@@ -832,6 +837,8 @@ func step() -> void:
 					_chip(v, through)
 			else:
 				_hurt(v, u, roundi(int(st["dmg"]) * (hit_times(v) if u == hero else 1.0)))
+				if st.has("push") and v.alive():
+					_walk(v, v.pos + (v.pos - u.pos).normalized() * float(st["push"]))
 	for u in units:
 		if u.idle():
 			continue
@@ -891,7 +898,7 @@ func _do(u: Unit) -> void:
 		u.ang = turned(u, u.ang, (hero.pos - u.pos).angle())
 	if st.has("to"):
 		_walk(u, st["to"])
-	if lunge(u, st) > 0.0:
+	if lunge(u, st) != 0.0:
 		_walk(u, u.pos + Vector2.from_angle(u.ang) * lunge(u, st))
 	if u == hero and target != null and not st.has("clip"):
 		u.ang = (target.pos - u.pos).angle()  # walking, waiting...: facing it

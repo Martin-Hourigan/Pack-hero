@@ -604,11 +604,10 @@ func _preview(d: Duel) -> void:
 			_dots(from, e["pos"], Pal.INK.darkened(0.4))
 			from = e["pos"]
 		_ring(end, Duel._radius(h), Pal.INK.darkened(0.3))
-	if main.tool == "roll":
-		# Where the roll is safe from hits.
-		for e in tr:
-			if d.shape("roll", main.aim())["steps"][int(e["n"]) - 1].get("safe", false):
-				_ring(e["pos"], Duel._radius(h), Pal.INK.darkened(0.6))
+	# Where he's safe from hits (a roll, a step back).
+	for e in tr:
+		if a["steps"][int(e["n"]) - 1].get("safe", false):
+			_ring(e["pos"], Duel._radius(h), Pal.INK.darkened(0.6))
 
 
 ## The bow he's holding drawn: where it'd go, and round him how far it's

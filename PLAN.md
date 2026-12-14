@@ -81,7 +81,8 @@ PLACEHOLDER
 THE BOW'S A WEAPON CARD (2026-12-14)
 DECIDED (Martin): the bow replaces his weapon like the others. Its LIGHT is
 one shot, what HEAVY SHOT was (and called that); its HEAVY swings the bow
-itself, like a quarterstaff.
+itself, like a quarterstaff; it knocks them back and ends in a step back
+with i-frames: distance, and a dodge.
 One card, one LIGHT, one shot: then it's gone.
 BUILT: CARDS "bow", ITEMS "druid bow", the puppet's bow_swung. HEAVY SHOT
 and FIRE ARROW aren't cards any more; only POISON DARTS is readied.
@@ -93,7 +94,8 @@ PLACEHOLDER
   damage, 8 more); let go early, it's shot when the wind-up's done.
 - FIRE or POISON put on the bow goes with the next arrow: that's the fire
   arrow now.
-- Swung: 40, the quarterstaff's HEAVY. Thrown: 20, 60 px.
+- Swung: 40, the quarterstaff's HEAVY; they're knocked 20 px off (the big
+  knight too, not whoever roots hold), he goes back 24 over 2 safe steps. Thrown: 20, 60 px.
 
 WHAT HE SEES, DRAWN FINER (2026-12-14)
 DECIDED (Martin): the edges of what he can't see less blocky; pixelly is

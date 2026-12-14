@@ -179,6 +179,7 @@ func spec(k: String) -> Dictionary:
 		hurl["wind"] = int(data(weapon).get("spin", hurl["wind"]))
 		hurl.erase("lunge")
 		hurl.erase("keeps guard")
+		hurl.erase("back")
 		return hurl
 	if c.is_empty():
 		if not throws(k):

@@ -344,10 +344,12 @@ const ITEMS := {
 		"heavy shot": {"clip": "bow_heavy", "wind": 9, "swing": 1, "rec": 3, "shot": "heavy arrow", "st": 30},
 	}},
 	# The druid's: LIGHT shoots it (held drawn, it hits harder: DRAW), HEAVY
-	# swings it like a quarterstaff (the puppet's bow_swung, in its place).
+	# swings it like a quarterstaff (the puppet's bow_swung, in its place):
+	# push: px whoever it hits is knocked away; back: px he steps back each
+	# step of its rec, safe from hits as in a ROLL.
 	"druid bow": {"name": "OAKEN BOW", "hands": 2, "noise": 5, "key": "bow", "nodes": ["bow", "bow_string", "arrow"], "blade": "bow_swung", "does": {
 		"light": {"clip": "bow_heavy", "wind": 9, "swing": 1, "rec": 3, "shot": "heavy arrow", "st": 30},
-		"heavy": {"clip": "qs_heavy", "wind": 2, "swing": 4, "rec": 2, "live": [1, 2, 3, 4], "dmg": 40, "st": 30},
+		"heavy": {"clip": "qs_heavy", "wind": 2, "swing": 4, "rec": 2, "live": [1, 2, 3, 4], "dmg": 40, "st": 30, "push": 20.0, "back": 12.0},
 	}},
 	# The farthest reach: slower to draw, harder hits.
 	"greatbow": {"name": "GREATBOW", "hands": 2, "noise": 20, "key": "gb", "nodes": ["gb", "gb_string", "gb_arrow"], "does": {
