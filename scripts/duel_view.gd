@@ -614,12 +614,12 @@ func _preview(d: Duel) -> void:
 ## The bow he's holding drawn: where it'd go, and round him how far it's
 ## drawn (lit up when that's all the way).
 func _drawn_bow(d: CardDuel) -> void:
-	if not d.drawing:
+	if not d.drawing or not d.hero.cur.get("drawn", false):
 		return
 	var at := _placed(d.hero)
 	var full := (d.power() - 1.0) / (float(Acts.DRAW["times"]) - 1.0)
 	var col := Pal.INK if full < 1.0 else (FireArt.YELLOW if fmod(main.world, 0.2) < 0.1 else FireArt.WHITE)
-	_shot_path(d, String(d.spec(d.hero.cur["k"])["shot"]), at[1], 1, Pal.INK.darkened(0.45 * (1.0 - full)))
+	_shot_path(d, String(d.spec(d.hero.cur["k"])["shot"]), at[1], d.steps_to_shot(), Pal.INK.darkened(0.45 * (1.0 - full)))
 	for i in 24:
 		var lit := i < roundi(full * 24.0)
 		draw_rect(Rect2(_px(Vector2(at[0]) + Vector2.from_angle(-PI / 2.0 + TAU * i / 24.0) * 12.0), Vector2.ONE * (2.0 if lit else 1.0)), col if lit else Pal.DARK.lightened(0.15))
@@ -709,12 +709,22 @@ func _enchanted(d: CardDuel) -> void:
 		var it := d.item("right")
 		var from := RigArt.point(d.art(d.hero), "hand_r", root, {"pose": at[2]})
 		var tip := from
-		for poly in d.blade(d.hero, at[2], _px(at[0]), at[1], Duel.node_of(String(it["blade"]), it, "right")):
+		var node := Duel.node_of(String(it["blade"]), it, "right")
+		if node == "bow_swung" and not at[2][node]["vis"]:
+			# The bow: on the arrow's head.
+			var head := RigArt.point(d.art(d.hero), "arrow", root, {"pose": at[2]})
+			for poly in d.blade(d.hero, at[2], _px(at[0]), at[1], "arrow"):
+				var far := _far(poly, _px(at[0]))
+				if far.distance_to(_px(at[0])) > head.distance_to(_px(at[0])):
+					head = far
+			FireArt.tongue(self, _px(head) + Vector2(0, 2), 0.5, main.world, 1, d.coat)
+			node = ""
+		for poly in (d.blade(d.hero, at[2], _px(at[0]), at[1], node) if node != "" else []):
 			var far := _far(poly, from)
 			if far.distance_to(from) > tip.distance_to(from):
 				tip = far
 		var n := clampi(int(from.distance_to(tip) / 5.0), 2, 6)
-		for i in n:
+		for i in (n if node != "" else 0):
 			FireArt.tongue(self, _px(from.lerp(tip, (i + 1.0) / n)) + Vector2(0, 2), 0.4, main.world, i, d.coat)
 	if not d.flame.is_empty():
 		var hand := RigArt.point(d.art(d.hero), "hand_l", root, {"pose": at[2]})
@@ -791,6 +801,8 @@ func _shots(d: Duel) -> void:
 		elif float(sp["r"]) >= 2.0:
 			draw_circle(_px(p), float(sp["r"]), col)
 		else:
+			if s.get("coat", "") != "":
+				FireArt.tongue(self, _px(p - f * 3.0) + Vector2(0, 3), 0.6, main.world, 3, s["coat"])
 			draw_line(_px(p - f * 5.0), _px(p), col)
 
 

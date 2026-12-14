@@ -16,8 +16,8 @@ extends Duel
 ## used).
 
 var light_hits := 0  # LIGHTs that have hit since his last new hand
-var drawing := false  # he's holding a readied bow drawn (aim_bow, loose)
-var drawn := 0  # steps he has
+var drawing := false  # he's holding the bow drawn (aim_bow, loose)
+var drawn := 0  # steps he has, once it's all the way back
 
 var deck: Array = []  # {n, k (Acts.CARDS)}: drawn from the back
 var in_hand: Array = []
@@ -130,6 +130,11 @@ func guard_spec() -> Dictionary:
 ## The shield's away while there's a flame in that hand.
 func hero_pose(k: String, f: float, mirror: bool, parts := {}) -> Dictionary:
 	var out := super(k, f, mirror, parts)
+	# The bow swung: gripped by its end.
+	out["bow_swung"]["vis"] = item_key("right") == "druid bow" and k.begins_with("qs_")
+	if out["bow_swung"]["vis"]:
+		for n in ["bow", "bow_string", "arrow"]:
+			out[n]["vis"] = false
 	var busy: bool = not flame.is_empty() or (hero != null and hero.cur.get("left hand", false))
 	if busy and Acts.ITEMS[held("left")].get("does", {}).has("block"):
 		for n in Acts.ITEMS[held("left")]["nodes"]:
@@ -167,7 +172,8 @@ func spec(k: String) -> Dictionary:
 	if k == "right:throw":
 		if weapon.is_empty():
 			return {}
-		var hurl: Dictionary = super("right:light").duplicate()
+		# (a bow's is its swing, let go of)
+		var hurl: Dictionary = super("right:heavy" if item("right")["hands"] == 2 else "right:light").duplicate()
 		hurl["shot"] = data(weapon)["hurl"]
 		hurl["live"] = []
 		hurl["wind"] = int(data(weapon).get("spin", hurl["wind"]))
@@ -256,26 +262,35 @@ func _spin(a: Dictionary) -> void:
 			st["face"] = to + TAU * (n - 1 - i) / n
 
 
-## Whether tool k is a readied bow (which can be held drawn).
+## Whether tool k shoots the bow he's holding (which can be held drawn).
 func draws_bow(k: String) -> bool:
-	return k.begins_with("ready:") and not card_of(k).is_empty() and data(card_of(k))["item"] == "bow"
+	return k == "right:light" and item_key("right") == "druid bow"
 
 
-## The bow held drawn turns to `at`.
+## The step he shoots on.
+func _shoots_on() -> int:
+	return int(spec("right:light")["wind"])
+
+
+## Steps until it's shot, if he let go now.
+func steps_to_shot() -> int:
+	return _shoots_on() - int(hero.cur["b"])
+
+
+## The bow being drawn turns to `at`.
 func aim_bow(at: Vector2) -> void:
-	if not drawing:
+	if not drawing or not hero.cur.get("drawn", false):
 		return
 	if target != null:
 		at = target.pos
 	if at.distance_to(hero.pos) > 0.5:
-		hero.cur["steps"][0]["face"] = (at - hero.pos).angle()
+		hero.cur["steps"][int(hero.cur["b"])]["face"] = (at - hero.pos).angle()
 
 
-## Let go: it's shot next step.
+## Let go: it's shot next step, or once it's all the way back.
 func loose() -> void:
-	if drawing and hero.cur.get("drawn", false):
-		hero.cur["b"] = 1
-		hero.cur["steps"][1]["face"] = hero.cur["steps"][0]["face"]
+	if drawing and hero.cur.get("drawn", false) and drawn > 0:
+		hero.cur["b"] = _shoots_on()
 	drawing = false
 
 
@@ -383,8 +398,8 @@ func _parts(a: Dictionary, t: Dictionary) -> void:
 func pose_for(u: Unit, st: Dictionary, a: Dictionary) -> Dictionary:
 	if u == hero and a.get("threw", false):
 		var empty := super(u, st, a)
-		for n in Acts.ITEMS[item_key("right")]["nodes"]:
-			for side in ["_r", "_l"]:
+		for n in Acts.ITEMS[item_key("right")]["nodes"] + ["bow_swung"]:
+			for side in ["", "_r", "_l"]:
 				if empty.has(n + side):
 					empty[n + side] = empty[n + side].duplicate()
 					empty[n + side]["vis"] = false
@@ -413,6 +428,12 @@ func plan(k: String, at: Vector2) -> bool:
 		if k.begins_with("card:") or k.begins_with("ready:"):
 			return false
 		var ok := super(k, at)
+		if ok:
+			drawn = 0
+			if draws_bow(k):
+				hero.cur["drawn"] = true
+			else:
+				drawing = false
 		if ok and k in ["right:light", "right:backstab"]:
 			_swung()
 		return ok
@@ -454,11 +475,7 @@ func plan(k: String, at: Vector2) -> bool:
 	guard = false
 	hero.crouch = false
 	hero.cur = shape(k, at)
-	drawn = 0
-	if draws_bow(k):
-		hero.cur["drawn"] = true
-	else:
-		drawing = false
+	drawing = false
 	if t.get("item", "") == "crossbow":
 		loaded["left0"] = k.begins_with("ready:")  # (how it's drawn)
 	return true
@@ -484,10 +501,10 @@ func _swung() -> void:
 		swings -= 1
 
 
-## He holds item th in his right hand (both, if it's the claymore).
+## He holds item th in his right hand (both, if it's the claymore or the bow).
 func _hold_item(th: String) -> void:
 	gear["right"] = [th, th]
-	grip = "right" if th == "claymore" else ""
+	grip = "right" if th == "claymore" or int(Acts.ITEMS[th]["hands"]) == 2 else ""
 
 
 func _change(h: String, what: String) -> void:
@@ -520,8 +537,9 @@ func step() -> void:
 	super()
 	if drawing:
 		if hero.cur.get("drawn", false):
-			hero.cur["b"] = 0  # (still drawing it)
-			drawn += 1
+			if int(hero.cur["b"]) == _shoots_on():
+				hero.cur["b"] = _shoots_on() - 1  # (all the way back, and held)
+				drawn += 1
 		else:
 			drawing = false  # hit
 	if st.has("ready"):
@@ -534,6 +552,8 @@ func step() -> void:
 	if st.has("empties"):
 		used.append(readied[int(st["empties"])])
 		readied[int(st["empties"])] = {}
+	if hero.idle() and hero.pose["bow_swung"]["vis"]:
+		hero.pose = rest(hero)  # (swung: back in his left hand)
 	# The shield's stopped its last hit: it breaks.
 	if not shield.is_empty() and blocks_left <= 0:
 		used.append(shield)
@@ -581,6 +601,9 @@ func _shoot(k: String, unload: String, u: Unit = null) -> void:
 	var s: Dictionary = shots.pop_back()
 	if s["by"] == hero and hero.cur.get("drawn", false):
 		s["power"] = power()
+		s["coat"] = coat  # (what's on it goes with the arrow)
+		coat = ""
+		s["draws"] = true
 	if Acts.SHOTS[k].get("flame", false):
 		_spend_flame()
 	if Acts.SHOTS[k].get("thrown", false):

@@ -343,6 +343,12 @@ const ITEMS := {
 		"fire arrow": {"clip": "bow_shot", "wind": 7, "swing": 1, "rec": 3, "shot": "fire arrow", "st": 15, "parts": {"arrow": "arrow_fire"}},
 		"heavy shot": {"clip": "bow_heavy", "wind": 9, "swing": 1, "rec": 3, "shot": "heavy arrow", "st": 30},
 	}},
+	# The druid's: LIGHT shoots it (held drawn, it hits harder: DRAW), HEAVY
+	# swings it like a quarterstaff (the puppet's bow_swung, in its place).
+	"druid bow": {"name": "OAKEN BOW", "hands": 2, "noise": 5, "key": "bow", "nodes": ["bow", "bow_string", "arrow"], "blade": "bow_swung", "does": {
+		"light": {"clip": "bow_heavy", "wind": 9, "swing": 1, "rec": 3, "shot": "heavy arrow", "st": 30},
+		"heavy": {"clip": "qs_heavy", "wind": 2, "swing": 4, "rec": 2, "live": [1, 2, 3, 4], "dmg": 40, "st": 30},
+	}},
 	# The farthest reach: slower to draw, harder hits.
 	"greatbow": {"name": "GREATBOW", "hands": 2, "noise": 20, "key": "gb", "nodes": ["gb", "gb_string", "gb_arrow"], "does": {
 		"arrow": {"clip": "gb_shot", "wind": 12, "swing": 1, "rec": 3, "shot": "great arrow", "st": 25},
@@ -424,6 +430,7 @@ const SHOTS := {
 	# end over end; grip: the colour of its other end.
 	"thrown greatsword": {"speed": 14.0, "range": 45.0, "r": 4.0, "dmg": 50, "col": "#e6dcbc", "grip": "#6b4a2f", "long": 20.0, "thrown": true},
 	"thrown pike": {"speed": 22.0, "range": 110.0, "r": 1.5, "dmg": 25, "col": "#e6dcbc", "grip": "#6b4a2f", "long": 22.0, "straight": true, "thrown": true},
+	"thrown bow": {"speed": 16.0, "range": 60.0, "r": 2.0, "dmg": 20, "col": "#8a6540", "grip": "#6b4a2f", "long": 14.0, "thrown": true},
 	# The flame from his hand.
 	"thrown fire": {"speed": 14.0, "range": 100.0, "r": 2.5, "dmg": 10, "burn": "fire", "col": "#f4c252", "flame": true},
 	"thrown poison": {"speed": 14.0, "range": 100.0, "r": 2.5, "dmg": 5, "burn": "poison", "col": "#b98cc0", "flame": true},
@@ -500,7 +507,7 @@ const FOES := {"knight": KNIGHT, "soldier": SOLDIER, "spearman": SPEARMAN, "arch
 ## first, in this many steps. PLACEHOLDER.
 ## st: the stamina playing it takes (an attack: what the weapon's takes).
 const SHIELD_BURN := 3
-## A readied bow held drawn (the aim held down): its damage goes up to
+## The bow held drawn (the aim held down): its damage goes up to
 ## `times` over `steps` steps.
 const DRAW := {"steps": 8, "times": 2.0}
 ## An enemy that's poisoned and alight at once goes up: dmg to everyone (the
@@ -520,8 +527,6 @@ const CARDS := {
 	"fire": {"name": "FIRE", "kind": "hand", "coat": "fire", "throw": "thrown fire", "st": 10},
 	"poison": {"name": "POISON", "kind": "hand", "coat": "poison", "throw": "thrown poison", "st": 10},
 	"heavy bolt": {"name": "HEAVY BOLT", "kind": "ready", "item": "staff", "does": "heavy bolt", "shot": "druid bolt", "clip": "st_heavy", "steps": 9, "st": 40},
-	"fire arrow": {"name": "FIRE ARROW", "kind": "ready", "item": "bow", "does": "fire arrow", "clip": "bow_shot", "steps": 7, "st": 15},
-	"heavy shot": {"name": "HEAVY SHOT", "kind": "ready", "item": "bow", "does": "heavy shot", "clip": "bow_heavy", "steps": 9, "st": 30},
 	"poison darts": {"name": "POISON DARTS", "kind": "ready", "item": "crossbow", "does": "poison bolt", "shot": "poison dart", "clip": "xb_reload", "steps": 4, "st": 10},
 	"roots": {"name": "ENTANGLING ROOTS", "kind": "area", "area": "roots", "steps": 4, "st": 25},
 	"thorns": {"name": "THORNS", "kind": "area", "area": "thorns", "steps": 4, "st": 25},
@@ -529,6 +534,7 @@ const CARDS := {
 	"shield": {"name": "OAKEN SHIELD", "kind": "shield", "item": "kite shield", "blocks": 5, "st": 0},
 	"greatsword": {"name": "BONE GREATSWORD", "kind": "weapon", "item": "claymore", "swings": 5, "st": 0, "hurl": "thrown greatsword", "spin": 6},
 	"pike": {"name": "THORN PIKE", "kind": "weapon", "item": "pike", "swings": 5, "st": 0, "hurl": "thrown pike"},
+	"bow": {"name": "OAKEN BOW", "kind": "weapon", "item": "druid bow", "swings": 5, "st": 0, "hurl": "thrown bow"},
 	"ice dagger": {"name": "ICE DAGGER", "kind": "weapon", "item": "ice dagger", "swings": 5, "st": 0, "hurl": "ice dagger",
 		"throw": {"light": "ice dagger", "heavy": "heavy ice dagger"}},
 }
@@ -550,7 +556,7 @@ const AREAS := {
 const AREA_FIRE := 14
 const AREA_RANGE := 100.0  # px: how far off he can grow one
 ## The deck he starts with.
-const DECK := ["heavy", "heavy", "heavy", "fire", "fire", "poison", "fire arrow", "fire arrow", "heavy shot",
+const DECK := ["heavy", "heavy", "heavy", "fire", "fire", "poison", "bow", "bow",
 	"poison darts", "roots", "roots", "thorns", "poison cloud", "greatsword", "pike", "ice dagger", "shield", "shield"]
 ## deal: the cards he starts holding; most: the most he can hold; readied:
 ## how many at once; keep: s (while time's moving) a readied one lasts;

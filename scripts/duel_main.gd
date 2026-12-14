@@ -12,9 +12,9 @@ extends Node2D
 ## Time moving (or held WAIT) runs down what's readied. Keys:
 ## W MOVE, R ROLL, E LIGHT, T FLASK, F GUARD, Q LOCK, C CROUCH, Space WAIT,
 ## V THROW (the weapon card he's holding), N NEW HAND (after enough LIGHTs
-## that hit), 1-5 the cards, Z and X what's readied. A readied bow is drawn
-## while the aim's held down, harder the longer. Dev flags: --cards (straight in),
-## --deal=heavy,fire_arrow (his hand), --ready=heavy_bolt (readied),
+## that hit), 1-5 the cards, Z and X what's readied. Holding the bow, LIGHT
+## is HEAVY SHOT: held down it stays drawn, and hits harder the longer. Dev flags: --cards (straight in),
+## --deal=heavy,bow (his hand), --ready=heavy_bolt (readied),
 ## --keep=N (s it has left), --grow=roots,thorns (by the first enemy; with
 ## --lit burning); --room, --foes and --sun as below.
 ## The rest of this is the weapons mode. The update button checks GitHub for a newer APK.
@@ -454,6 +454,8 @@ func buttons() -> Array:
 		for t in CARD_TOOLS:
 			var id := _light_tool() if t[1] == "right:light" else String(t[1])
 			var label := "BACKSTAB" if id == "right:backstab" else String(t[2])
+			if (duel as CardDuel).draws_bow(id):
+				label = "HEAVY SHOT"
 			out.append([CARD_PLACES[t[1]], id, label if touch else "%s %s" % [t[0], label]])
 		if not (duel as CardDuel).weapon.is_empty():
 			out.append([CARD_PLACES["right:throw"], "right:throw", "THROW" if touch else "V THROW"])
@@ -813,7 +815,7 @@ func _press(p: Vector2) -> void:
 		aimed = false
 
 
-## Pressed on the view at p with a readied bow picked: he draws it until
+## Pressed on the view at p with the bow's shot picked: he draws it until
 ## it's let go (on the phone, pressed where it's aimed, or locked on).
 func _draw_bow(p: Vector2) -> bool:
 	if not cards or picking or not (duel as CardDuel).draws_bow(tool):

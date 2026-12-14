@@ -245,7 +245,7 @@ func _run() -> void:
 	check(d.numbers.any(func(e): return e["col"] == Color(Acts.DAMAGE["ice"])) and d.damage_type(d.knight) == "", "its damage is ice")
 	check(d.hero.pos.x - x > 8.0 and d.knight.hp < hp, "the dagger's LIGHT steps in and hits from 30 px", "%.1f" % (d.hero.pos.x - x))
 
-	for k in ["heavy bolt", "fire arrow", "heavy shot", "poison darts"]:
+	for k in ["heavy bolt", "poison darts"]:
 		d = _with([k], Vector2(-60, 0))
 		n = d.step_n
 		check(_play(d, "card:100") and d.readied[0].get("k", "") == k and d.in_hand.is_empty() \
@@ -259,7 +259,7 @@ func _run() -> void:
 		for i in 10:
 			_one(d)
 		check(d.knight.hp < hp, k + ": it hits")
-	d = _with(["heavy bolt", "fire arrow", "heavy shot"])
+	d = _with(["heavy bolt", "poison darts", "poison darts"])
 	_play(d, "card:100")
 	d.stamina = 100
 	_play(d, "card:101")
@@ -423,14 +423,15 @@ func _areas() -> void:
 	_one(d)
 	check(d.hero.pos != p, "they don't hold the druid")
 
-	d = _grown("roots", ["fire arrow"])
+	d = _grown("roots", ["bow"])
 	d.stamina = 100
 	_play(d, "card:101")
 	d.areas[0]["left"] = 40
-	d.plan("ready:0", d.knight.pos)
-	for i in 6:
+	d.coat = "fire"
+	d.plan("right:light", d.knight.pos)
+	for i in 14:
 		_one(d)
-	check(d.areas.size() == 1 and d.areas[0]["fire"], "a FIRE ARROW sets roots on fire")
+	check(d.areas.size() == 1 and d.areas[0]["fire"], "a burning arrow sets roots on fire")
 	p = d.knight.pos
 	_chase(d, 4)
 	check(d.knight.pos == p and int(d.knight.burns.get("fire", 0)) > 0, "still held, and burning")
@@ -536,7 +537,7 @@ func _throw() -> void:
 func _hurl() -> void:
 	var d := _with([])
 	check(not d.plan("right:throw", d.knight.pos), "his own weapon isn't thrown")
-	for k in ["greatsword", "pike", "ice dagger"]:
+	for k in ["greatsword", "pike", "ice dagger", "bow"]:
 		var sp: Dictionary = Acts.SHOTS[Acts.CARDS[k]["hurl"]]
 		for far in [false, true]:
 			d = _with([k], Vector2(-float(sp["range"]) - (50.0 if far else -5.0), 0))
@@ -552,7 +553,7 @@ func _hurl() -> void:
 				_one(d)
 				turned += absf(angle_difference(ang, d.hero.ang))
 				ang = d.hero.ang
-			check(hp - d.knight.hp == (0 if far else int(s["dmg"])), k + (": too far" if far else ": thrown, a LIGHT's damage"), str(hp - d.knight.hp))
+			check(hp - d.knight.hp == (0 if far else (20 if k == "bow" else int(s["dmg"]))), k + (": too far" if far else ": thrown, a LIGHT's damage"), str(hp - d.knight.hp))
 			check(d.item_key("right") == "longsword" and d.used.size() == 1 and d.in_hand.size() == n, "it's used, no card drawn")
 			check((turned > 6.0) == (k == "greatsword") and absf(ang) < 0.01, "only the greatsword's spun round first", "%.1f" % turned)
 	d = _with(["greatsword"], Vector2(-40, 0))
@@ -565,33 +566,57 @@ func _hurl() -> void:
 	check(d.item_key("right") == "claymore" and d.swings == 5 and d.shots.is_empty(), "hit while spinning: still in his hands")
 
 
-## A readied bow held drawn.
+## The bow: a weapon card; LIGHT shoots it, held drawn it's harder; HEAVY
+## swings it.
 func _bow() -> void:
 	var did := []
-	for hold in [0, 5, 20]:
-		var d := _with(["heavy shot"], Vector2(-60, 0))
+	for hold in [0, 4, 14, 30]:
+		var d := _with(["bow"], Vector2(-60, 0))
 		_play(d, "card:100")
+		check(d.item_key("right") == "druid bow" and d.hands().size() == 1, "OAKEN BOW: in both hands")
 		d.drawing = hold > 0
-		d.plan("ready:0", d.knight.pos + Vector2(0, 60 if hold > 0 else 0))
+		d.plan("right:light", d.knight.pos + Vector2(0, 60 if hold > 0 else 0))
+		var n := d.step_n
 		for i in hold:
 			_one(d)
 			d.aim_bow(d.knight.pos)
 		check(d.shots.is_empty(), "held %d steps: not shot yet" % hold)
 		d.loose()
 		var hp := d.knight.hp
+		while d.shots.is_empty() and d.step_n - n < 60:
+			_one(d)
+		check(d.step_n - n == maxi(hold + 1, 10), "shot after its wind-up, or when he lets go", str(d.step_n - n))
 		for i in 12:
 			_one(d)
 		did.append(hp - d.knight.hp)
-		check(d.readied[0].is_empty() and d.used.size() == 1 and d.hero.idle(), "let go: shot, used")
-	check(did[0] == 50 and did[1] > 50 and did[1] < 100 and did[2] == 100, "harder the longer, up to twice, where it's aimed by then", str(did))
-	var d := _with(["fire arrow"], Vector2(-60, 0))
+		check(d.swings == 4 and d.in_hand.size() == 1 and d.light_hits == 1 and d.hero.idle(), "one shot of 5 gone; it hit, so a card's drawn")
+	check(did[0] == 50 and did[1] == 50 and did[2] > 50 and did[2] < 100 and did[3] == 100, "harder the longer, up to twice, where it's aimed by then", str(did))
+	var d := _with(["bow", "heavy"], Vector2(-60, 0))
 	_play(d, "card:100")
 	d.drawing = true
-	d.plan("ready:0", d.knight.pos)
+	d.plan("right:light", d.knight.pos)
 	_one(d)
 	d._hurt(d.hero, d.knight, 5)
 	_one(d)
-	check(not d.drawing and not d.readied[0].is_empty(), "hit while drawing: not shot, still readied")
+	check(not d.drawing and d.shots.is_empty(), "hit while drawing: not shot")
+	_go(d)
+	d.hero.pos = d.knight.pos + Vector2(-18, 0)
+	d.stamina = 100
+	var hp := d.knight.hp
+	d.plan("card:101", d.knight.pos)
+	_one(d)
+	check(d.hero.pose["bow_swung"]["vis"] and not d.hero.pose["bow"]["vis"], "HEAVY: the bow swung")
+	_go(d)
+	check(hp - d.knight.hp == 40 and d.shots.is_empty() and not d.hero.pose["bow_swung"]["vis"] and d.hero.pose["bow"]["vis"], "it hits, nothing's shot", str(hp - d.knight.hp))
+	# Fire on it goes with the arrow.
+	d = _with(["bow"], Vector2(-60, 0))
+	_play(d, "card:100")
+	d.coat = "fire"
+	d.plan("right:light", d.knight.pos)
+	for i in 14:
+		if not d.knight.burns.has("fire"):
+			_one(d)
+	check(d.coat == "" and d.knight.burns.has("fire"), "FIRE on the bow: a burning arrow")
 	# By mouse and by touch.
 	for touch in [false, true]:
 		var m = load("res://scenes/duel.tscn").instantiate()
@@ -599,17 +624,19 @@ func _bow() -> void:
 		m.touch = touch
 		m.begin()
 		d = m.duel
-		d.readied[0] = {"n": 100, "k": "fire arrow", "t": 10.0}
-		m.tool = "ready:0"
+		d.in_hand = [{"n": 100, "k": "bow"}]
+		_play(d, "card:100")
+		m.tool = "right:light"
+		check(m.buttons().any(func(b): return b[1] == "right:light" and "HEAVY SHOT" in b[2]), "LIGHT's button is HEAVY SHOT")
 		m._camera(0.0)
 		if touch:
 			m.hover = Vector2(250, 60)
 			m.aimed = true
 		m._press(Vector2(250, 60))
 		check(m.held == "draw" and d.drawing, "pressed: he draws it")
-		for i in 6:
+		for i in 14:
 			m._step()
-		check(d.drawn == 7 and d.shots.is_empty(), "held: still drawing", str(d.drawn))
+		check(d.drawn == 7 and d.shots.is_empty(), "held: still drawn", str(d.drawn))
 		var up := InputEventMouseButton.new()
 		up.button_index = MOUSE_BUTTON_LEFT
 		m._unhandled_input(up)
