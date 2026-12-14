@@ -111,6 +111,47 @@ func _run() -> void:
 	_play(d, "wait")
 	check(d.item_key("left") == "empty" and not shown.call() and not d.guard and d.shield.is_empty() and d.used.size() == 2, "after 5 it breaks")
 
+	# Arrows at it, and fire.
+	for side in [0.0, PI]:
+		d = CardDuel.new(1, Acts.DECK, {"area": Rect2(0, 0, 300, 160), "start": Vector2(60, 80), "foes": [{"k": "archer", "at": Vector2(160, 80)}]})
+		d.in_hand = [{"n": 100, "k": "shield"}]
+		d.plan("card:100", d.hero.pos)
+		d.step()
+		d.hero.ang = side
+		d.toggle_guard()
+		hp = d.hero.hp
+		d.foes[0].ang = PI
+		d._shoot("arrow", "", d.foes[0])
+		for i in 8:
+			d._fly()
+		check((d.hero.hp == hp and d.blocks_left == 4) if side == 0.0 else (d.hero.hp < hp and d.blocks_left == 5), "an arrow: " + ("stopped by the shield, one hit of it gone" if side == 0.0 else "in the back, not"))
+	for k in ["thorns", "roots"]:
+		d = _with(["shield"], Vector2(-120, 0))
+		_play(d, "card:100")
+		d.areas.append({"k": k, "at": d.hero.pos, "left": 80, "fire": false})
+		hp = d.hero.hp
+		var from: Vector2 = d.hero.pos
+		d.plan("move", from + Vector2(0, 16))
+		_go(d)
+		check(d.hero.hp == hp and d.hero.pos.distance_to(from) > 12.0 and d.blocks_left == 5, "his own %s don't hurt or hold him" % k)
+		d.ignite(d.areas[0])
+		for i in 7:
+			_play(d, "wait")
+		check(d.hero.hp < hp and d.blocks_left == 3, "alight, they burn him and the shield", "%d, %d" % [d.hero.hp - hp, d.blocks_left])
+		for i in 20:
+			_play(d, "wait")
+		check(d.shield.is_empty() and d.item_key("left") == "empty", "stood in it, the shield's burnt up", str(d.blocks_left))
+	# The flame's light.
+	d = CardDuel.new(1, Acts.DECK, Acts.MAP)
+	d.time = 0.0
+	d.in_hand = [{"n": 100, "k": "fire"}]
+	d.foes[0].pos = d.hero.pos + Vector2(100, 0)
+	check(d.light_at(d.hero.pos) == 0 and not d.spots(d.foes[0]), "at night: dark, not seen from 100 px")
+	d.plan("card:100", d.hero.pos)
+	check(d.light_at(d.hero.pos) == 2 and d.light_at(d.hero.pos + Vector2(28, 0)) == 1 and d.spots(d.foes[0]), "a flame in his hand lights him up: seen")
+	d.plan("flame:blade", d.hero.pos)
+	check(d.light_at(d.hero.pos) == 0, "gone with the flame")
+
 	d = _with(["fire", "shield"])
 	_play(d, "card:101")
 	var n := d.step_n

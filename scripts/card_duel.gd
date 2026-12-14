@@ -22,6 +22,7 @@ var weapon := {}  # the weapon card he's holding ({} = his own weapon)
 var swings := 0  # swings it has left
 var shield := {}  # the shield card in his left hand ({} = none)
 var blocks_left := 0  # hits it'll still stop
+var shield_burnt := 0  # steps it's been alight since it last lost one
 var flame := {}  # the "hand" card burning in his left hand ({} = none), with "t" like a readied one
 var coat := ""  # the Acts.BURNS entry his next melee hit puts on
 
@@ -106,6 +107,7 @@ func hero_pose(k: String, f: float, mirror: bool, parts := {}) -> Dictionary:
 func _spend_flame() -> void:
 	used.append(flame)
 	flame = {}
+	_light()
 	hero.pose = rest(hero) if hero.idle() else pose_for(hero, current(hero), hero.cur)
 
 
@@ -350,6 +352,7 @@ func plan(k: String, at: Vector2) -> bool:
 				flame = c
 				flame["t"] = float(Acts.CARD_RULES["keep"])
 				guard = false
+				_light()
 				hero.pose = rest(hero)
 				return true
 			"ready":
@@ -402,6 +405,7 @@ func _change(h: String, what: String) -> void:
 		in_hand.erase(c)
 		shield = c  # (it's used once it breaks)
 		blocks_left = int(data(c)["blocks"])
+		shield_burnt = 0
 		gear["left"] = [data(c)["item"], data(c)["item"]]
 		return
 	if not weapon.is_empty():
@@ -603,12 +607,20 @@ func _burn() -> void:
 					_alarm(u)
 		a["left"] = int(a["left"]) - 1
 	areas = areas.filter(func(a): return int(a["left"]) > 0)
+	if hero.burns.has("fire") and not shield.is_empty() and flame.is_empty():
+		shield_burnt += 1
+		if shield_burnt >= Acts.SHIELD_BURN:
+			shield_burnt = 0
+			blocks_left -= 1
+			wiggle["guard"] = 0.4
 	super()
 
 
-## What's burning lights up round it.
+## What's burning lights up round it, the flame in his hand too.
 func _light() -> void:
 	super()
+	if not flame.is_empty():
+		_shine(light, hero.pos, Acts.LIGHTS["flame"])
 	for a in areas:
 		if a["fire"]:
 			_shine(light, a["at"], Acts.LIGHTS["campfire"])

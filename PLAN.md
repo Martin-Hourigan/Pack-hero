@@ -86,7 +86,14 @@ hand and there's GUARD; GUARD's button shows the hits it'll still stop.
 PLACEHOLDER: 1 step to play; stops 5 hits, then breaks; 2 in the deck (20
 cards now); a second one replaces the first; a flame in that hand puts it
 away until the flame's gone. Empty-handed he's quieter (15, was 30).
-OPEN: no block stops arrows (it never has, in either mode).
+DECIDED (Martin), after: shields stop arrows; a flame in his hand lights
+him up like a small torch; his own thorns and roots don't hurt him, but
+once they're alight the fire hurts him and a wooden shield he's holding.
+BUILT: ITEMS block "arrows" (the shield's, in both modes; a weapon's block
+doesn't); LIGHTS "flame"; Acts.SHIELD_BURN.
+PLACEHOLDER: an arrow takes one of the 5 hits; the flame lights 16 px, dim
+to 40 (a torch: 24, 56), poison's too, and not once it's on the blade; the
+shield loses a hit every 3 steps he's alight (not while it's put away).
 
 A FLAME IN HIS HAND, THE DAGGER STEPS IN (2026-12-14)
 DECIDED (Martin): FIRE and POISON are a held flame, in his off hand once
@@ -104,7 +111,6 @@ PLACEHOLDER
 - It goes out after 10 s of time moving, like what's readied.
 - Thrown: 10 damage and the burn, or 5 and the poison; 100 px. Thrown fire
   lights roots, thorns and the cloud.
-- It doesn't light him up: enemies don't see him any sooner.
 - The step is the DAGGER's in the weapons mode too.
 
 THE DAGGER THROWN, EFFECTS THAT WAIT, FIRE (2026-12-14)

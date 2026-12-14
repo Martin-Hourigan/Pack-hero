@@ -1711,6 +1711,10 @@ func _fly() -> void:
 				s["p"] = q
 				s["left"] = 0.0
 				break
+		if hit != null and guarding(hit).get("arrows", false) and blocks(hit, s["p"]):
+			_blocked(s["p"])
+			gone.append(s)
+			continue
 		if hit != null:
 			flying = s
 			_hurt(hit, s["by"], int(sp["dmg"]))

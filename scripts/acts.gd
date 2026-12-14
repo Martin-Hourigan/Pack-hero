@@ -179,6 +179,7 @@ const LIGHTS := {
 	"torch": {"lit": 24.0, "dim": 56.0},
 	"campfire": {"lit": 40.0, "dim": 88.0},
 	"lantern": {"lit": 12.0, "dim": 32.0},
+	"flame": {"lit": 16.0, "dim": 40.0},  # the one in the druid's hand
 }
 ## Outside, the sun: all lit, but walls, pillars and closed doors throw a
 ## shadow (dim) `len` px long away from where it is (`from`, degrees: 0 =
@@ -326,7 +327,7 @@ const ITEMS := {
 	# Nothing in that hand (the card mode's left one, until there's a card).
 	"empty": {"name": "EMPTY", "hands": 1, "noise": 0, "key": "sh", "nodes": [], "does": {}},
 	"kite shield": {"name": "KITE SHIELD", "hands": 1, "noise": 15, "key": "sh", "nodes": ["sh"], "does": {
-		"block": {"clip": "sh_block", "block": 180.0, "st": 0},
+		"block": {"clip": "sh_block", "block": 180.0, "st": 0, "arrows": true},  # (a weapon's block doesn't stop shots)
 	}},
 	# One-handed: about 1.5x the stamina and 0.7x the damage of two-handed.
 	"claymore": {"name": "CLAYMORE", "hands": 1, "noise": 30, "key": "cm", "nodes": ["cm_hilt", "cm_blade"], "blade": "cm_blade", "does": {
@@ -479,10 +480,12 @@ const FOES := {"knight": KNIGHT, "soldier": SOLDIER, "spearman": SPEARMAN, "arch
 ## "area": aimed at a spot; after `steps` of wind-up `area` (AREAS) grows
 ## there.
 ## "shield": he holds `item` in his left hand (so there's GUARD) until it's
-## stopped `blocks` hits.
+## stopped `blocks` hits. It's wood: alight, he loses one of them every
+## SHIELD_BURN steps.
 ## "weapon": he holds `item` instead of his own weapon for `swings` swings.
 ## throw: its last one, LIGHT or HEAVY, throws it (Acts.SHOTS). PLACEHOLDER.
 ## st: the stamina playing it takes (an attack: what the weapon's takes).
+const SHIELD_BURN := 3
 const HAND_THROW := {"clip": "dg_light", "wind": 2, "swing": 1, "rec": 1, "st": 0}
 const CARDS := {
 	"heavy": {"name": "HEAVY", "kind": "attack"},

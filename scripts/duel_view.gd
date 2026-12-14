@@ -90,7 +90,7 @@ func _process(_dt: float) -> void:
 	if gk != _ground_key:
 		_ground_key = gk
 		_ground.queue_redraw()
-	var fk := [d, d.room_i, d.step_n]
+	var fk := [d, d.room_i, d.step_n, d is CardDuel and not (d as CardDuel).flame.is_empty()]
 	if fk != _fog_key:
 		_fog_key = fk
 		_fog_textures(d)
