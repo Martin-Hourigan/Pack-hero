@@ -400,6 +400,7 @@ const ITEMS := {
 ## (px across the middle), dmg, burn (BURNS entry put on what it hits), col.
 ## Ranges: staff spells 100, crossbow 120, bow 160, greatbow 240 (the
 ## farthest).
+const DAMAGE := {"ice": "#9fd8f0"}  # a type of damage -> the colour of its numbers
 const SHOTS := {
 	"arrow": {"speed": 24.0, "range": 160.0, "r": 1.0, "dmg": 25, "col": "#e8e2d0"},
 	"fire arrow": {"speed": 24.0, "range": 160.0, "r": 1.0, "dmg": 20, "burn": "fire", "col": "#d9784a"},
@@ -412,6 +413,8 @@ const SHOTS := {
 	# thrown: the weapon itself, end over end (what's on the blade goes too).
 	"thorn dagger": {"speed": 18.0, "range": 110.0, "r": 1.5, "dmg": 12, "col": "#e6dcbc", "thrown": true},
 	"heavy thorn dagger": {"speed": 22.0, "range": 130.0, "r": 1.5, "dmg": 24, "col": "#e6dcbc", "thrown": true},
+	# type: what kind of damage it does (DAMAGE): only looks so far.
+	"ice dagger": {"speed": 20.0, "range": 120.0, "r": 1.5, "dmg": 35, "type": "ice", "col": "#9fd8f0"},
 	# The flame from his hand.
 	"thrown fire": {"speed": 14.0, "range": 100.0, "r": 2.5, "dmg": 10, "burn": "fire", "col": "#f4c252", "flame": true},
 	"thrown poison": {"speed": 14.0, "range": 100.0, "r": 2.5, "dmg": 5, "burn": "poison", "col": "#b98cc0", "flame": true},
@@ -479,6 +482,8 @@ const FOES := {"knight": KNIGHT, "soldier": SOLDIER, "spearman": SPEARMAN, "arch
 ## shoots; shot: this SHOTS entry instead of its own.
 ## "area": aimed at a spot; after `steps` of wind-up `area` (AREAS) grows
 ## there.
+## "throw": aimed; after `wind` steps, in which it's made in his left hand,
+## he throws it: `shot` (SHOTS).
 ## "shield": he holds `item` in his left hand (so there's GUARD) until it's
 ## stopped `blocks` hits. It's wood: alight, he loses one of them every
 ## SHIELD_BURN steps.
@@ -486,6 +491,14 @@ const FOES := {"knight": KNIGHT, "soldier": SOLDIER, "spearman": SPEARMAN, "arch
 ## throw: its last one, LIGHT or HEAVY, throws it (Acts.SHOTS). PLACEHOLDER.
 ## st: the stamina playing it takes (an attack: what the weapon's takes).
 const SHIELD_BURN := 3
+## An enemy that's poisoned and alight at once goes up: dmg to everyone (the
+## druid too) within r px of it, its poison used up; one poisoned that's
+## caught in it goes up too.
+const COMBUST := {"dmg": 60, "r": 20.0}
+## How far a blast (a poison cloud's, or that) is heard, px, like the hero's
+## noise but from where it went off; and the steps it's seen for.
+const BLAST_NOISE := 240.0
+const BLAST_STEPS := 9
 const HAND_THROW := {"clip": "dg_light", "wind": 2, "swing": 1, "rec": 1, "st": 0}
 const CARDS := {
 	"heavy": {"name": "HEAVY", "kind": "attack"},
@@ -498,6 +511,7 @@ const CARDS := {
 	"roots": {"name": "ENTANGLING ROOTS", "kind": "area", "area": "roots", "steps": 4, "st": 25},
 	"thorns": {"name": "THORNS", "kind": "area", "area": "thorns", "steps": 4, "st": 25},
 	"poison cloud": {"name": "POISON CLOUD", "kind": "area", "area": "poison cloud", "steps": 4, "st": 25},
+	"ice dagger": {"name": "ICE DAGGER", "kind": "throw", "shot": "ice dagger", "wind": 3, "st": 15},
 	"shield": {"name": "OAKEN SHIELD", "kind": "shield", "item": "kite shield", "blocks": 5, "st": 0},
 	"greatsword": {"name": "BONE GREATSWORD", "kind": "weapon", "item": "claymore", "swings": 5, "st": 0},
 	"pike": {"name": "THORN PIKE", "kind": "weapon", "item": "pike", "swings": 5, "st": 0},
@@ -517,13 +531,13 @@ const DRUID_NAMES := {"longsword": "BONE SABER", "claymore": "BONE GREATSWORD", 
 const AREAS := {
 	"roots": {"r": 22.0, "steps": 40, "holds": true, "col": "#7a5836"},
 	"thorns": {"r": 26.0, "steps": 80, "dmg": 4, "col": "#b98f58"},
-	"poison cloud": {"r": 26.0, "steps": 50, "burn": "poison", "blast": 60, "col": "#8e5c8e"},
+	"poison cloud": {"r": 26.0, "steps": 50, "burn": "poison", "blast": 90, "col": "#8e5c8e"},
 }
 const AREA_FIRE := 14
 const AREA_RANGE := 100.0  # px: how far off he can grow one
 ## The deck he starts with.
 const DECK := ["heavy", "heavy", "heavy", "fire", "fire", "poison", "heavy bolt", "fire arrow", "fire arrow", "heavy shot",
-	"poison darts", "roots", "roots", "thorns", "poison cloud", "greatsword", "pike", "dagger", "shield", "shield"]
+	"poison darts", "roots", "roots", "thorns", "poison cloud", "greatsword", "pike", "ice dagger", "shield", "shield"]
 ## deal: the cards he starts holding; most: the most he can hold; readied:
 ## how many at once; keep: s (while time's moving) a readied one lasts;
 ## draw: cards a LIGHT that hits draws; wind: steps of wind-up left on a

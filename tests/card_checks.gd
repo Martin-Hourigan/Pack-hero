@@ -141,6 +141,40 @@ func _run() -> void:
 		for i in 20:
 			_play(d, "wait")
 		check(d.shield.is_empty() and d.item_key("left") == "empty", "stood in it, the shield's burnt up", str(d.blocks_left))
+	# The ice dagger.
+	d = _with(["ice dagger"], Vector2(-70, 0))
+	hp = d.knight.hp
+	d.plan("card:100", d.knight.pos)
+	_one(d)
+	check(d.shots.is_empty() and d.in_hand.size() == 1, "ICE DAGGER: made first")
+	for i in 9:
+		_one(d)
+	check(hp - d.knight.hp == 35 and d.used.size() == 1 and d.item_key("right") == "longsword", "then thrown, and it hits; his weapon's still in his hand", str(hp - d.knight.hp))
+	d = _with(["ice dagger"], Vector2(-70, 0))
+	d.plan("card:100", d.knight.pos)
+	_one(d)
+	d._hurt(d.hero, d.knight, 10)
+	_go(d)
+	check(d.in_hand.size() == 1 and d.shots.is_empty(), "hit while making it: the card's still in hand")
+	# Fire and poison.
+	for k in ["poison", "fire"]:
+		d = CardDuel.new(1, [], {"area": Rect2(0, 0, 600, 160), "start": Vector2(20, 80), "foes": [{"k": "knight", "at": Vector2(200, 80)},
+			{"k": "knight", "at": Vector2(212, 80)}, {"k": "soldier", "at": Vector2(400, 80), "a": 0.0}, {"k": "soldier", "at": Vector2(560, 80), "a": 0.0}]})
+		var a: Unit = d.foes[0]
+		a.burns[k] = 5
+		d._burn()
+		check(d.blasts.is_empty(), "%s alone: no blast" % k)
+		a.burns = {"fire": 5, "poison": 5}
+		hp = a.hp
+		var hp2: int = d.foes[1].hp
+		d._burn()
+		check(d.blasts.size() == 1 and hp - a.hp >= 60 and hp2 - d.foes[1].hp == 60 and not a.burns.has("poison"), "poisoned and alight: goes up, and hurts who's by it")
+		check(d.foes[2].heard == a.pos and d.foes[2].inspect and not d.foes[2].aware and d.foes[3].heard == Vector2.INF, "heard from 200 px, not 360; they go and look there")
+		d.foes[1].burns = {"poison": 5}
+		a.burns = {"fire": 5, "poison": 5}
+		d.blasts = []
+		d._burn()
+		check(d.blasts.size() == 2, "one poisoned beside it goes up too")
 	# The flame's light.
 	d = CardDuel.new(1, Acts.DECK, Acts.MAP)
 	d.time = 0.0
@@ -151,6 +185,9 @@ func _run() -> void:
 	check(d.light_at(d.hero.pos) == 2 and d.light_at(d.hero.pos + Vector2(28, 0)) == 1 and d.spots(d.foes[0]), "a flame in his hand lights him up: seen")
 	d.plan("flame:blade", d.hero.pos)
 	check(d.light_at(d.hero.pos) == 0, "gone with the flame")
+	d.in_hand = [{"n": 101, "k": "poison"}]
+	d.plan("card:101", d.hero.pos)
+	check(not d.flame.is_empty() and d.light_at(d.hero.pos) == 0, "poison gives no light")
 
 	d = _with(["fire", "shield"])
 	_play(d, "card:101")
@@ -273,7 +310,10 @@ func _run() -> void:
 		if _all(d) != Acts.DECK.size():
 			check(false, "cards lost or doubled", "step %d: %d" % [i, _all(d)])
 			return
-	check(played.size() == Acts.CARDS.size(), "3000 steps of anything: every card played, none lost", str(played.keys()))
+	var kinds := {}
+	for k in Acts.DECK:
+		kinds[k] = true
+	check(played.size() == kinds.size(), "3000 steps of anything: every card played, none lost", str(played.keys()))
 
 
 ## Taps on the real screen, from the title.

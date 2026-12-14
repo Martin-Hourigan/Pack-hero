@@ -90,7 +90,7 @@ func _process(_dt: float) -> void:
 	if gk != _ground_key:
 		_ground_key = gk
 		_ground.queue_redraw()
-	var fk := [d, d.room_i, d.step_n, d is CardDuel and not (d as CardDuel).flame.is_empty()]
+	var fk := [d, d.room_i, d.step_n, d is CardDuel and (d as CardDuel).flame.get("k", "") == "fire"]
 	if fk != _fog_key:
 		_fog_key = fk
 		_fog_textures(d)
@@ -208,6 +208,8 @@ func _draw() -> void:
 	if d is CardDuel:
 		_held(d)
 	_trees(d)
+	if d is CardDuel:
+		_blasts(d)
 	_foe_bars(d)
 	_hidden(d)
 	_cones(d)
@@ -629,9 +631,40 @@ func _unit(d: Duel, u: Unit) -> void:
 		draw_rect(Rect2(l, Vector2.ONE), FLAME_HOT)
 
 
-## The flame in his left hand, and what's on his blade.
+## Blasts, where he can see, and how far each is heard (a ring going out).
+func _blasts(d: CardDuel) -> void:
+	for b in d.blasts:
+		if not d.can_see(b["at"]):
+			continue
+		var t: float = (d.step_n - int(b["step"]) + main.u) / float(Acts.BLAST_STEPS)
+		var at := _px(b["at"])
+		if t < 0.5:
+			var r := Acts.BLAST_NOISE * t * 2.0
+			var dots := maxi(int(TAU * r / 6.0), 8)
+			for j in dots:
+				draw_rect(Rect2(_px(at + Vector2.from_angle(TAU * j / dots) * r), Vector2.ONE), Pal.DIM.darkened(t))
+		FireArt.blast(self, at, b["r"], t, int(at.x) * 31 + int(at.y))
+
+
+## A dagger of ice, its middle at p, pointing along f, `long` px.
+static func ice_dagger(ci: CanvasItem, p: Vector2, f: Vector2, long: float) -> void:
+	var side := f.orthogonal()
+	var wide := maxf(long * 0.13, 1.0)
+	var guard := p - f * long * 0.2
+	ci.draw_line((p - f * long * 0.55).round(), guard.round(), Color("#4a86ad"), 2.0)
+	ci.draw_colored_polygon(PackedVector2Array([guard + side * wide, guard + f * long * 0.45 + side * wide, p + f * long * 0.7,
+		guard + f * long * 0.45 - side * wide, guard - side * wide]), Color("#9fd8f0"))
+	ci.draw_line(guard.round(), (p + f * long * 0.5).round(), Color("#e9f8ff"), 1.0)
+	if long >= 6.0:
+		ci.draw_line((guard - side * (wide + 1.5)).round(), (guard + side * (wide + 1.5)).round(), Color("#6aa9cf"), 1.0)
+
+
+## The flame in his left hand or the ice dagger he's making in it, and
+## what's on his blade.
 func _enchanted(d: CardDuel) -> void:
-	if d.flame.is_empty() and d.coat == "":
+	var makes := int(d.hero.cur.get("makes", 0))
+	var made := int(d.hero.cur.get("b", 0))  # steps of it done
+	if d.flame.is_empty() and d.coat == "" and (makes == 0 or made > makes):
 		return
 	var at := _placed(d.hero)
 	var s := float(d.hero.data()["scale"])
@@ -647,7 +680,11 @@ func _enchanted(d: CardDuel) -> void:
 		var n := clampi(int(from.distance_to(tip) / 5.0), 2, 6)
 		for i in n:
 			FireArt.tongue(self, _px(from.lerp(tip, (i + 1.0) / n)) + Vector2(0, 2), 0.4, main.world, i, d.coat)
-	if not d.flame.is_empty():
+	if makes > 0 and made <= makes:
+		var f := Vector2.from_angle(at[1])
+		var long: float = 8.0 * clampf((made - 1.0 + main.u) / makes, 0.1, 1.0)
+		ice_dagger(self, RigArt.point(d.art(d.hero), "hand_l", root, {"pose": at[2]}) + f * 3.0, f, long)
+	elif not d.flame.is_empty():
 		var hand := RigArt.point(d.art(d.hero), "hand_l", root, {"pose": at[2]})
 		FireArt.tongue(self, _px(hand) + Vector2(0, 2), 0.5, main.world, 2, CardDuel.data(d.flame)["coat"])
 
@@ -710,6 +747,10 @@ func _shots(d: Duel) -> void:
 				FireArt.tongue(self, _px(p - f * 4.0) + Vector2(0, 3), 0.5, main.world, 3, s["coat"])
 			draw_line(_px(p - e * 4.0), _px(p), Color("#7a5836"), 2.0)
 			draw_line(_px(p), _px(p + e * 5.0), col, 2.0)
+		elif sp.get("type", "") == "ice":
+			for i in 4:
+				draw_rect(Rect2(_px(p - f * (6.0 + 4.0 * i) + f.orthogonal() * sin(i * 2.0 + main.world * 20.0) * 1.5), Vector2.ONE), Color(col, 0.9 - 0.2 * i))
+			ice_dagger(self, p, f, 8.0)
 		elif sp.get("flame", false):
 			# A ball of it, flames streaming back off it.
 			for i in [3, 2, 1]:

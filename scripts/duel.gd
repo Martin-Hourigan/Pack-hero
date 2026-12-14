@@ -1162,11 +1162,14 @@ static func heard(n: float, d: float) -> String:
 ## Enemy u hearing the hero make noise n: low, it turns to him; medium, it
 ## walks over to look; loud, it goes over at its full walk. Not through
 ## walls or closed doors.
-func _hear(u: Unit, n: float) -> void:
-	var how := heard(n, u.pos.distance_to(hero.pos))
-	if how == "" or not los(u.pos, hero.pos, SOUND_STOPS):
+## at: where it's from, if not the hero.
+func _hear(u: Unit, n: float, at := Vector2.INF) -> void:
+	if at == Vector2.INF:
+		at = hero.pos
+	var how := heard(n, u.pos.distance_to(at))
+	if how == "" or not los(u.pos, at, SOUND_STOPS):
 		return
-	u.heard = hero.pos
+	u.heard = at
 	u.looking = 0
 	if how != "low":
 		u.inspect = true
@@ -1498,8 +1501,12 @@ func _hold(v: Unit, n: int) -> void:
 func _hurt(v: Unit, by: Unit, d: int) -> void:
 	v.hp -= d
 	v.flash = 1.0
-	_number(v.pos + Vector2(0, -12), str(d), Pal.DANGER if v == hero else Pal.INK)
-	_sparks(v.pos, 6, Pal.DANGER if v == hero else Pal.INK)
+	var col := Pal.DANGER if v == hero else Pal.INK
+	if not flying.is_empty() and Acts.SHOTS[flying["k"]].has("type"):
+		col = Color(Acts.DAMAGE[Acts.SHOTS[flying["k"]]["type"]])
+		_sparks(v.pos, 8, col)
+	_number(v.pos + Vector2(0, -12), str(d), col)
+	_sparks(v.pos, 6, col)
 	shake_amt = maxf(shake_amt, 2.0 if v == hero else 1.0)
 	if v != hero and v.alive():
 		_alarm(v)

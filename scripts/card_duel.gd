@@ -28,6 +28,8 @@ var coat := ""  # the Acts.BURNS entry his next melee hit puts on
 
 var areas: Array = []  # {k (Acts.AREAS), at, left (steps), fire (it's burning)}
 
+var blasts: Array = []  # {at, r, step (when)}: gone off lately (to draw, and lighting things up)
+
 var _not_blade := false  # what's hitting now is a shot or a blast, not his blade
 
 
@@ -96,7 +98,8 @@ func guard_spec() -> Dictionary:
 ## The shield's away while there's a flame in that hand.
 func hero_pose(k: String, f: float, mirror: bool, parts := {}) -> Dictionary:
 	var out := super(k, f, mirror, parts)
-	if not flame.is_empty() and Acts.ITEMS[held("left")].get("does", {}).has("block"):
+	var busy: bool = not flame.is_empty() or (hero != null and hero.cur.get("left hand", false))
+	if busy and Acts.ITEMS[held("left")].get("does", {}).has("block"):
 		for n in Acts.ITEMS[held("left")]["nodes"]:
 			if out.has(n + "_l"):
 				out[n + "_l"]["vis"] = false
@@ -114,7 +117,7 @@ func _spend_flame() -> void:
 ## Whether tool k is a card you aim (the others just happen).
 func aimed_card(k: String) -> bool:
 	var c := card_of(k)
-	return not c.is_empty() and k != "flame:blade" and (k.begins_with("ready:") or k == "flame:throw" or data(c)["kind"] in ["attack", "area"])
+	return not c.is_empty() and k != "flame:blade" and (k.begins_with("ready:") or k == "flame:throw" or data(c)["kind"] in ["attack", "area", "throw"])
 
 
 ## Whether tool k would throw the weapon card he's holding: its last swing.
@@ -164,6 +167,8 @@ func steps_of(k: String) -> int:
 			return int(s["wind"]) + int(s["swing"]) + int(s["rec"])
 		"ready", "area":
 			return int(t["steps"])
+		"throw":
+			return int(t["wind"]) + 2
 		"weapon", "shield":
 			return 1
 	return 0
@@ -176,8 +181,10 @@ func shape(k: String, at: Vector2) -> Dictionary:
 	var t := data(c)
 	if k.begins_with("ready:"):
 		return _shot(k, t, at)
-	if k.begins_with("flame:"):
-		return _throwing(k, at)
+	if k == "flame:blade":
+		return {}
+	if k == "flame:throw":
+		return _throwing(k, at, t["throw"], int(Acts.HAND_THROW["wind"]))
 	match t["kind"]:
 		"attack":
 			return super("right:heavy", at)
@@ -185,6 +192,12 @@ func shape(k: String, at: Vector2) -> Dictionary:
 			return _readying(k, c, t)
 		"area":
 			return _growing(k, c, t, at)
+		"throw":
+			var th := _throwing(k, at, t["shot"], int(t["wind"]))
+			th["steps"][int(t["wind"])]["uses"] = c
+			th["makes"] = int(t["wind"])
+			th["label"] = t["name"]
+			return th
 		"weapon", "shield":
 			var a := _act(k, [{"ph": "change", "change": ["right" if t["kind"] == "weapon" else "left", k]}])
 			a["label"] = t["name"]
@@ -192,20 +205,20 @@ func shape(k: String, at: Vector2) -> Dictionary:
 	return {}
 
 
-## Throwing the flame at `at`: the dagger's stab, with the left hand.
-func _throwing(k: String, at: Vector2) -> Dictionary:
-	if k != "flame:throw":
-		return {}
+## Throwing `shot` (the flame, or what he's made) at `at`, `wind` steps of
+## wind-up: the dagger's stab, with the left hand.
+func _throwing(k: String, at: Vector2, shot: String, wind: int) -> Dictionary:
 	if target != null:
 		at = target.pos
 	var steps := []
-	for i in int(Acts.HAND_THROW["wind"]):
+	for i in wind:
 		steps.append({"ph": "wind", "clip": Acts.HAND_THROW["clip"], "frame": 1, "mirror": true})
-	steps.append({"ph": "act", "clip": Acts.HAND_THROW["clip"], "frame": 2, "mirror": true, "shoot": data(flame)["throw"]})
+	steps.append({"ph": "act", "clip": Acts.HAND_THROW["clip"], "frame": 2, "mirror": true, "shoot": shot})
 	steps.append({"ph": "rec", "clip": Acts.HAND_THROW["clip"], "frame": 3, "mirror": true})
 	steps[0]["face"] = (at - hero.pos).angle() if at.distance_to(hero.pos) > 0.5 else hero.ang
 	var a := _act(k, steps)
 	a["label"] = "THROW"
+	a["left hand"] = true  # (no shield in it meanwhile)
 	return a
 
 
@@ -420,7 +433,10 @@ func step() -> void:
 	if result != "":
 		return
 	var st := current(hero)
+	blasts = blasts.filter(func(b): return step_n - int(b["step"]) < Acts.BLAST_STEPS)
 	super()
+	if st.has("uses"):
+		_use(st["uses"])
 	if st.has("ready"):
 		in_hand.erase(st["ready"])
 		st["ready"]["t"] = float(Acts.CARD_RULES["keep"])
@@ -566,15 +582,49 @@ func ignite(a: Dictionary) -> void:
 	if blast <= 0:
 		return
 	a["left"] = 1
-	var was := _not_blade
-	_not_blade = true
 	for u in units:
-		if inside(a, u):
-			_hurt(u, hero, blast)
+		if u != hero and inside(a, u):
+			u.burns.erase("poison")  # (it goes up with the rest of the cloud)
+	_explode(a["at"], radius(a), blast)
+
+
+## A blast r px round `at`: hurts everyone in it, lights what's growing
+## there, sets off anyone poisoned, and is heard a long way off.
+func _explode(at: Vector2, r: float, dmg: int) -> void:
+	blasts.append({"at": at, "r": r, "step": step_n})
+	var was := _not_blade
+	var fl := flying
+	_not_blade = true
+	flying = {}
+	for u in units:
+		if u.alive() and u.pos.distance_to(at) <= r:
+			_hurt(u, hero, dmg)
+			if u != hero and u.alive() and u.burns.has("poison"):
+				u.burns["fire"] = int(Acts.BURNS["fire"]["steps"])
 	_not_blade = was
-	for i in 24:
-		_sparks(a["at"] + Vector2.from_angle(rng.randf() * TAU) * radius(a) * sqrt(rng.randf()), 2, Pal.DANGER)
-	shake_amt = maxf(shake_amt, 3.0)
+	flying = fl
+	for b in areas:
+		if at.distance_to(b["at"]) < r + radius(b):
+			ignite(b)
+	for f in foes:
+		if f.alive() and not f.aware:
+			_hear(f, Acts.BLAST_NOISE, at)
+	for i in 16:
+		_sparks(at + Vector2.from_angle(rng.randf() * TAU) * r * 0.5 * sqrt(rng.randf()), 2, FireArt.YELLOW if i % 2 == 0 else FireArt.ORANGE)
+	shake_amt = maxf(shake_amt, 5.0)
+
+
+## Enemies that are poisoned and alight go up, and so on through whoever
+## that catches.
+func _combust() -> void:
+	var more := true
+	while more:
+		more = false
+		for f in foes:
+			if f.alive() and f.burns.has("poison") and f.burns.has("fire"):
+				f.burns.erase("poison")
+				_explode(f.pos, float(Acts.COMBUST["r"]), int(Acts.COMBUST["dmg"]))
+				more = true
 
 
 ## A step of every area, before the burns do their damage.
@@ -606,6 +656,7 @@ func _burn() -> void:
 					_number(u.pos + Vector2(0, -12), str(int(t["dmg"])), Color(t["col"]))
 					_alarm(u)
 		a["left"] = int(a["left"]) - 1
+	_combust()
 	areas = areas.filter(func(a): return int(a["left"]) > 0)
 	if hero.burns.has("fire") and not shield.is_empty() and flame.is_empty():
 		shield_burnt += 1
@@ -616,11 +667,15 @@ func _burn() -> void:
 	super()
 
 
-## What's burning lights up round it, the flame in his hand too.
+## What's burning lights up round it: ground, blasts, fire in his hand (not
+## poison).
 func _light() -> void:
 	super()
-	if not flame.is_empty():
+	if not flame.is_empty() and data(flame)["coat"] == "fire":
 		_shine(light, hero.pos, Acts.LIGHTS["flame"])
+	for b in blasts:
+		if step_n - int(b["step"]) < 4:
+			_shine(light, b["at"], Acts.LIGHTS["campfire"])
 	for a in areas:
 		if a["fire"]:
 			_shine(light, a["at"], Acts.LIGHTS["campfire"])

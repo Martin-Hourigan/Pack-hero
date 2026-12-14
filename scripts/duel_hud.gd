@@ -13,7 +13,7 @@ const LEAF_LIGHT := Color("#d3ecA4")
 const MOSS := Color("#46562f")
 const MOSS_DARK := Color("#222a18")
 ## Each kind of card's colour.
-const KIND_COL := {"attack": Color("#e6dcbc"), "weapon": Color("#b98f58"), "shield": Color("#b98f58"), "ready": Color("#9fc862"), "area": Color("#6fb7a8"), "hand": Color("#d9784a")}
+const KIND_COL := {"attack": Color("#e6dcbc"), "weapon": Color("#b98f58"), "shield": Color("#b98f58"), "throw": Color("#9fd8f0"), "ready": Color("#9fc862"), "area": Color("#6fb7a8"), "hand": Color("#d9784a")}
 ## An enemy spotting the hero: a ! in a circle flips up (s to flip up, s
 ## it stays), a small one over it if it's on the view and seen, else on
 ## the view's edge where it is, then a dot there while it's off the view
@@ -235,7 +235,7 @@ func _light(d: CardDuel, r: Rect2, label: String, col: Color) -> void:
 ## His hand of cards and the READY slots. A card: its picture, its name,
 ## what kind it is and the steps it takes, the stamina it takes. A readied
 ## one shows the time it has left only over its last second.
-const KINDS := {"attack": "SWING", "ready": "READY", "weapon": "WEAPON", "shield": "GUARD", "hand": "HELD", "area": "GROW"}
+const KINDS := {"attack": "SWING", "ready": "READY", "weapon": "WEAPON", "shield": "GUARD", "throw": "THROW", "hand": "HELD", "area": "GROW"}
 const LAST := 1.0
 func _cards(d: CardDuel) -> void:
 	var n := 0
@@ -282,7 +282,7 @@ func _cards(d: CardDuel) -> void:
 		for i in lines.size():
 			Pal.text(self, Vector2(x, r.position.y + (5 if lines.size() == 1 else 3 + 6 * i)), lines[i], Pal.DIM.darkened(0.45) if no else Pal.INK)
 		var under: String = KINDS[t["kind"]]
-		if t["kind"] in ["attack", "ready", "area"]:
+		if t["kind"] in ["attack", "ready", "area", "throw"]:
 			under += " %d" % d.steps_of(id)
 		Pal.text(self, Vector2(x, r.position.y + 16), under, KIND_COL[t["kind"]].darkened(0.6 if no else 0.25))
 		if d.cost(id) > 0:
@@ -305,6 +305,9 @@ func _card_icon(d: CardDuel, c: Dictionary, r: Rect2) -> void:
 			for x in 7:
 				if DROP[y][x] == "#":
 					draw_rect(Rect2(at + Vector2(x, y), Vector2(1, 1)), Color(Acts.BURNS[t["coat"]]["col"]))
+		return
+	if t["kind"] == "throw":
+		DuelView.ice_dagger(self, r.get_center().round(), Vector2(1, -1).normalized(), 13.0)
 		return
 	if t.has("area"):
 		var mid := r.get_center().round()

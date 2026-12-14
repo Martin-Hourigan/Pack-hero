@@ -78,6 +78,24 @@ PLACEHOLDER
 - The deck: 18 cards (FIRE and FIRE ARROW twice, ROOTS twice).
 - A mossy floor.
 
+BLASTS, THE ICE DAGGER (2026-12-14)
+DECIDED (Martin): poison gives no light in his hand. Fire on a poison cloud
+makes it explode, a lot of damage and noise; an enemy with the poison
+status goes up in a similar way. The thorn dagger is an ice dagger,
+created and thrown; some ice damage, no freezing yet.
+BUILT: CardDuel._explode and _combust, Acts.COMBUST, BLAST_NOISE; FireArt
+.blast. The "throw" kind of card: ICE DAGGER, made in his left hand, then
+thrown; the weapon he holds stays. Acts.DAMAGE: the first type of damage,
+ice: so far only the colour of its numbers.
+PLACEHOLDER
+- The cloud: 90 (was 60) to everyone in it, the druid too. A poisoned enemy
+  that's alight: 60 to everyone within 20 px, itself too; one poisoned
+  that it catches goes up as well. Its poison's used up.
+- Heard 240 px off (not through walls): enemies go and look where it was.
+- ICE DAGGER: 3 steps to make, 35 damage, 120 px, 15 stamina, 1 in the deck.
+- THORN DAGGER (stabs, then thrown) is out of the deck; its card still works.
+OPEN: damage types: who's weak to or resists what; freezing.
+
 THE SHIELD'S A CARD (2026-12-14)
 DECIDED (Martin): his off hand is empty by default; the shield is a card,
 OAKEN SHIELD.

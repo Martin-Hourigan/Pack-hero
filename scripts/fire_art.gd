@@ -120,6 +120,40 @@ static func ground(ci: CanvasItem, c: Vector2, rad: float, spread: float, left: 
 			ci.draw_rect(Rect2(p.round(), Vector2.ONE * (2.0 if up < 0.6 else 1.0)), Color(SMOKE, 0.6 * (1.0 - up) * (1.0 - left)))
 
 
+## A blast rad px round c, `t` (0 to 1) of the way through: a flash, a ball
+## of fire rolling outward, then smoke going up.
+static func blast(ci: CanvasItem, c: Vector2, rad: float, t: float, key: int) -> void:
+	if t >= 1.0:
+		return
+	var rnd := RandomNumberGenerator.new()
+	rnd.seed = key + 13
+	var out := 1.0 - pow(1.0 - minf(t * 2.2, 1.0), 3.0)
+	if t < 0.14:
+		ci.draw_circle(c.round(), rad * (0.45 + out * 0.6), WHITE)
+	var n := int(rad * 2.2)
+	for i in n:
+		var far := sqrt(rnd.randf())
+		var a := rnd.randf() * TAU
+		var late := rnd.randf_range(-0.12, 0.12) + far * 0.14  # the edge cools first
+		var p := c + Vector2.from_angle(a) * rad * far * out + Vector2(0, -t * t * rnd.randf_range(6.0, 22.0))
+		var heat := t + late
+		var r := rnd.randf_range(2.0, 4.5) * (0.5 + out * 0.6) * clampf(1.5 - t * 1.4, 0.0, 1.0)
+		if r < 0.6:
+			continue
+		var col := WHITE if heat < 0.12 else (YELLOW if heat < 0.26 else (ORANGE if heat < 0.42 else (RED if heat < 0.56 else Color(SMOKE, 0.75 * (1.0 - t)))))
+		ci.draw_circle(p.round(), r, col)
+	# The shock going out along the ground.
+	if t < 0.45:
+		var ring := rad * (0.6 + t * 2.4)
+		for i in 44:
+			ci.draw_rect(Rect2((c + Vector2.from_angle(TAU * i / 44) * ring).round(), Vector2.ONE), Color(YELLOW, 1.0 - t * 2.0))
+	for i in 26:
+		var a := rnd.randf() * TAU
+		var v := rnd.randf_range(0.7, 1.7)
+		if t < rnd.randf_range(0.4, 0.95):
+			ci.draw_rect(Rect2((c + Vector2.from_angle(a) * rad * v * out + Vector2(0, t * t * 10.0)).round(), Vector2.ONE), YELLOW if t < 0.3 else ORANGE)
+
+
 ## Someone r px round alight at p: `left` (1 to 0) how much longer.
 static func body(ci: CanvasItem, p: Vector2, r: float, left: float, clock: float, key: int) -> void:
 	var n := clampi(int(r * 0.8), 3, 8)
