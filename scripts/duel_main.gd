@@ -83,7 +83,10 @@ const CARD_PLACES := {"move": Rect2(4, 24, 76, 18), "roll": Rect2(4, 44, 76, 16)
 	"lock": Rect2(4, 142, 76, 16), "crouch": Rect2(4, 160, 76, 16), "back": Rect2(4, 194, 22, 18)}
 ## While there's a flame in his left hand, these are where GUARD was.
 const FLAME_PLACES := [["F", "flame:throw", "THROW", Rect2(4, 82, 37, 16)], ["G", "flame:blade", "BLADE", Rect2(43, 82, 37, 16)]]
-const CARD_AT := Rect2(304, 20, 76, 24)  # the first card in his hand
+## His cards lie in a stack, each `CARD_STEP` px further down over the one
+## before, so its name shows; the front one's at the bottom, all of it seen.
+const CARD_AT := Rect2(304, 20, 76, 68)
+const CARD_STEP := 16.0
 const READY_AT := Rect2(304, 154, 37, 24)  # the first READY slot
 
 var duel: Duel
@@ -96,6 +99,7 @@ var flags := {}
 var clock := 0.0
 var world := 0.0  # the characters' time, s: what's drawn in the world moves by it
 var tool := "move"
+var front := -1  # the card (its n) you've brought to the front of the stack
 var hover := Vector2.ZERO
 var u := 1.0  # how far the step being shown has played out (1 = still)
 var view: DuelView
@@ -466,8 +470,11 @@ func card_buttons() -> Array:
 	if not cards:
 		return out
 	var d: CardDuel = duel
-	for i in d.in_hand.size():
-		out.append([Rect2(CARD_AT.position + Vector2(0, (CARD_AT.size.y + 2) * i), CARD_AT.size), "card:%d" % int(d.in_hand[i]["n"])])
+	var stack := card_stack()
+	var gap := minf(CARD_STEP, 4.0 * CARD_STEP / maxi(stack.size() - 1, 1))
+	for i in stack.size():
+		var h := CARD_AT.size.y if i == stack.size() - 1 else gap
+		out.append([Rect2(CARD_AT.position + Vector2(0, gap * i), Vector2(CARD_AT.size.x, h)), "card:%d" % stack[i]])
 	for i in d.readied.size():
 		out.append([Rect2(READY_AT.position + Vector2((READY_AT.size.x + 2) * i, 0), READY_AT.size), "ready:%d" % i])
 	if not d.flame.is_empty():
@@ -476,11 +483,34 @@ func card_buttons() -> Array:
 	return out
 
 
-## Card (or READY slot) id tapped: picked to aim, or it just happens.
+## His cards (their n), back to front: the one you brought to the front, or
+## else the newest, last.
+func card_stack() -> Array:
+	var out := []
+	for c in (duel as CardDuel).in_hand:
+		out.append(int(c["n"]))
+	if front in out:
+		out.erase(front)
+		out.append(front)
+	return out
+
+
+## Card (or READY slot) id tapped. A card comes to the front of the stack;
+## one that's aimed is picked to aim, one that isn't is played by tapping it
+## again.
 func _card(id: String) -> void:
 	var d: CardDuel = duel
 	menu = ""
 	if d.card_of(id).is_empty():
+		return
+	var new := false
+	if id.begins_with("card:"):
+		var n := int(id.trim_prefix("card:"))
+		new = n != front
+		front = n
+	if new and not d.aimed_card(id):
+		if tool.begins_with("card:"):
+			tool = "move"  # (not the one that was in front)
 		return
 	if d.aimed_card(id):
 		tool = id

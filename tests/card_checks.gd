@@ -160,6 +160,24 @@ func _run() -> void:
 		d.blasts = []
 		d._burn()
 		check(d.blasts.size() == 2, "one poisoned beside it goes up too")
+	# A blast's light.
+	d = CardDuel.new(1, Acts.DECK, Acts.MAP)
+	d.foes = []
+	d.units = [d.hero]
+	d.time = 0.0
+	d.hero.pos = Vector2(-100, 100)
+	d.areas.append({"k": "poison cloud", "at": Vector2(60, 100), "left": 40, "fire": false})
+	d.ignite(d.areas[0])
+	d.areas = []
+	d._light()
+	var lit := [d.light_at(Vector2(60, 170)), d.light_at(Vector2(-60, 110))]
+	d.step_n += 7
+	d._light()
+	lit += [d.light_at(Vector2(60, 110)), d.light_at(Vector2(-60, 110))]
+	d.step_n += 3
+	d._light()
+	lit += [d.light_at(Vector2(60, 110))]
+	check(lit == [2, 1, 2, 0, 0], "a cloud going off at night lights up a long way, then it shrinks away", str(lit))
 	# The flame's light.
 	d = CardDuel.new(1, Acts.DECK, Acts.MAP)
 	d.time = 0.0
@@ -316,16 +334,22 @@ func _taps() -> void:
 		for b in m.card_buttons():
 			if b[1] == id:
 				m._press(Rect2(b[0]).get_center())
+	check(m.card_stack()[-1] == 103, "the newest card's in front")
 	tap.call("card:101")
-	check(d.flame.get("k", "") == "fire" and d.step_n == 0 and not m.toggle_buttons().any(func(b): return b[1] == "guard"), "tap FIRE: in his hand, THROW and BLADE where GUARD was")
+	check(m.card_stack() == [100, 102, 103, 101] and d.flame.is_empty(), "tap FIRE: to the front, not played yet")
+	tap.call("card:101")
+	check(d.flame.get("k", "") == "fire" and d.step_n == 0 and not m.toggle_buttons().any(func(b): return b[1] == "guard"), "tapped again: in his hand, THROW and BLADE where GUARD was")
 	tap.call("flame:throw")
 	check(m.tool == "flame:throw" and d.step_n == 0, "tap THROW: picked to aim")
 	tap.call("flame:blade")
 	check(d.coat == "fire" and d.step_n == 0 and m.toggle_buttons().any(func(b): return b[1] == "guard"), "tap BLADE: on the weapon, no step, GUARD's back")
 	tap.call("card:100")
+	tap.call("card:100")
 	check(d.item_key("right") == "claymore" and d.step_n == 1, "tap BONE GREATSWORD: held")
 	tap.call("card:102")
 	check(m.tool == "card:102" and d.in_hand.size() == 2, "tap HEAVY: picked, waiting to be aimed")
+	tap.call("card:103")
+	check(m.tool == "move" and d.in_hand.size() == 2, "tap another: HEAVY isn't picked any more")
 	tap.call("card:103")
 	while not d.hero.idle():
 		d.step()

@@ -28,7 +28,7 @@ var coat := ""  # the Acts.BURNS entry his next melee hit puts on
 
 var areas: Array = []  # {k (Acts.AREAS), at, left (steps), fire (it's burning)}
 
-var blasts: Array = []  # {at, r, step (when)}: gone off lately (to draw, and lighting things up)
+var blasts: Array = []  # {at, r, step (when), cells, far}: gone off lately (to draw, and lighting things up)
 
 var _not_blade := false  # what's hitting now is a shot or a blast, not his blade
 
@@ -586,7 +586,9 @@ func ignite(a: Dictionary) -> void:
 ## A blast r px round `at`: hurts everyone in it, lights what's growing
 ## there, sets off anyone poisoned, and is heard a long way off.
 func _explode(at: Vector2, r: float, dmg: int) -> void:
-	blasts.append({"at": at, "r": r, "step": step_n})
+	var b := {"at": at, "r": r, "step": step_n}
+	_flash(b)
+	blasts.append(b)
 	var was := _not_blade
 	var fl := flying
 	_not_blade = true
@@ -598,15 +600,37 @@ func _explode(at: Vector2, r: float, dmg: int) -> void:
 				u.burns["fire"] = int(Acts.BURNS["fire"]["steps"])
 	_not_blade = was
 	flying = fl
-	for b in areas:
-		if at.distance_to(b["at"]) < r + radius(b):
-			ignite(b)
+	for a in areas:
+		if at.distance_to(a["at"]) < r + radius(a):
+			ignite(a)
 	for f in foes:
 		if f.alive() and not f.aware:
 			_hear(f, Acts.BLAST_NOISE, at)
 	for i in 16:
 		_sparks(at + Vector2.from_angle(rng.randf() * TAU) * r * 0.5 * sqrt(rng.randf()), 2, FireArt.YELLOW if i % 2 == 0 else FireArt.ORANGE)
 	shake_amt = maxf(shake_amt, 5.0)
+
+
+## Every square blast b can light (`cells`) and how far off each is (`far`):
+## worked out once, as it's big.
+func _flash(b: Dictionary) -> void:
+	var dim: float = b["r"] * Acts.BLAST_LIGHT["dim"]
+	var at: Vector2 = b["at"]
+	var got := PackedByteArray()
+	got.resize(fog_size.x * fog_size.y)
+	_shine(got, at, {"lit": dim, "dim": dim})
+	var cells := PackedInt32Array()
+	var far := PackedFloat32Array()
+	var p0 := square(at - Vector2(dim, dim))
+	var p1 := square(at + Vector2(dim, dim))
+	for y in range(p0.y, p1.y + 1):
+		for x in range(p0.x, p1.x + 1):
+			var i := y * fog_size.x + x
+			if got[i] > 0:
+				cells.append(i)
+				far.append((area.position + (Vector2(x, y) + Vector2(0.5, 0.5)) * Acts.FOG).distance_to(at))
+	b["cells"] = cells
+	b["far"] = far
 
 
 ## Enemies that are poisoned and alight go up, and so on through whoever
@@ -669,8 +693,17 @@ func _light() -> void:
 	if not flame.is_empty() and data(flame)["coat"] == "fire":
 		_shine(light, hero.pos, Acts.LIGHTS["flame"])
 	for b in blasts:
-		if step_n - int(b["step"]) < 4:
-			_shine(light, b["at"], Acts.LIGHTS["campfire"])
+		var full := int(Acts.BLAST_LIGHT["full"])
+		var s := clampf(float(Acts.BLAST_STEPS - step_n + int(b["step"])) / (Acts.BLAST_STEPS - full), 0.0, 1.0)
+		var lit: float = b["r"] * Acts.BLAST_LIGHT["lit"] * s
+		var dim: float = b["r"] * Acts.BLAST_LIGHT["dim"] * s
+		var cells: PackedInt32Array = b["cells"]
+		var far: PackedFloat32Array = b["far"]
+		for j in cells.size():
+			if far[j] <= lit:
+				light[cells[j]] = 2
+			elif far[j] <= dim:
+				light[cells[j]] = maxi(light[cells[j]], 1)
 	for a in areas:
 		if a["fire"]:
 			_shine(light, a["at"], Acts.LIGHTS["campfire"])

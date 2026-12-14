@@ -15,6 +15,9 @@ uniform float dim_shade = 0.4;
 uniform float dark_shade = 0.7;
 uniform vec4 sunlight : source_color = vec4(1.0, 0.95, 0.78, 0.1);  // laid over the ground in the sun
 uniform vec4 skylight : source_color = vec4(0.5, 0.62, 0.75, 0.05);
+// A blast's glow on what it lights: where, how far, how strong (0 none).
+uniform vec4 flash = vec4(0.0);
+uniform vec4 flash_col : source_color = vec4(1.0, 0.66, 0.3, 0.42);
 
 varying vec2 world;
 
@@ -34,6 +37,12 @@ void fragment() {
 		} else if (l >= 0.5 && s > 0.0) {
 			// A shadow by day: the sky's still on it, not as black as a dim night.
 			COLOR = vec4(skylight.rgb, skylight.a * min(s, 1.0));
+		}
+		if (flash.w > 0.0 && l >= 0.5) {
+			float f = flash.w * clamp(1.0 - distance(world, flash.xy) / flash.z, 0.0, 1.0) * clamp(1.0 - s * 0.5, 0.0, 1.0);  // (nothing to add in the sun)
+			ivec2 p = ivec2(mod(floor(world), 4.0));
+			f = floor(f * 6.0 + (BAYER[p.y * 4 + p.x] + 0.5) / 16.0) / 6.0;
+			COLOR = mix(COLOR, vec4(flash_col.rgb, flash_col.a * f), min(f * 2.0, 1.0));
 		}
 	}
 }

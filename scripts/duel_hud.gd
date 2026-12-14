@@ -22,6 +22,10 @@ const ALERT_FLIP := 0.12
 const ALERT_HOLD := 1.2
 const ALERT_IN := 6.0  # px in from the view's edge
 
+var card_y := {}  # card n -> where it's drawn: they slide to their place
+var card_t := 0.0  # main.clock then
+var now_y := {}  # card_y, for this frame
+
 var known := {}  # the enemies that have spotted the hero
 var alerts := {}  # enemy -> msec its ! flipped up
 var known_in: Duel = null  # the fight they're from
@@ -238,7 +242,6 @@ func _light(d: CardDuel, r: Rect2, label: String, col: Color) -> void:
 const KINDS := {"attack": "SWING", "ready": "READY", "weapon": "WEAPON", "shield": "GUARD", "hand": "HELD", "area": "GROW"}
 const LAST := 1.0
 func _cards(d: CardDuel) -> void:
-	var n := 0
 	for b in main.card_buttons():
 		var id: String = b[1]
 		var r: Rect2 = b[0]
@@ -267,32 +270,59 @@ func _cards(d: CardDuel) -> void:
 			if not main.touch:
 				Pal.text(self, r.position + Vector2(3, 3), "Z" if id == "ready:0" else "X", Pal.DIM)
 			continue
-		n += 1
-		var t := CardDuel.data(c)
-		var no := d.cost(id) > d.stamina
-		draw_rect(r, Pal.BG)
-		draw_rect(Rect2(r.position, Vector2(24, 24)), MOSS_DARK.darkened(0.45))
-		draw_rect(r.grow(-0.5), LEAF_LIGHT if on else (MOSS_DARK if no else MOSS), false)
-		_card_icon(d, c, Rect2(r.position, Vector2(24, 24)))
-		var x := r.position.x + 26
-		# A long name takes two lines.
-		var lines := [String(t["name"])]
-		if Pal.width(lines[0]) > r.end.x - x - 3:
-			lines = Array(lines[0].split(" "))
-		for i in lines.size():
-			Pal.text(self, Vector2(x, r.position.y + (5 if lines.size() == 1 else 3 + 6 * i)), lines[i], Pal.DIM.darkened(0.45) if no else Pal.INK)
-		var under: String = KINDS[t["kind"]]
-		if t["kind"] in ["attack", "ready", "area"]:
-			under += " %d" % d.steps_of(id)
-		Pal.text(self, Vector2(x, r.position.y + 16), under, KIND_COL[t["kind"]].darkened(0.6 if no else 0.25))
-		if d.cost(id) > 0:
-			var st := str(d.cost(id))
-			Pal.text(self, Vector2(r.end.x - 3 - Pal.width(st), r.position.y + 16), st, LEAF.darkened(0.5) if no else LEAF)
-		if not main.touch:
-			Pal.text(self, r.position + Vector2(3, 3), str(n), Pal.DIM)
+		_hand_card(d, id, c, r.position, on or int(c["n"]) == main.front)
+	card_y = now_y
+	now_y = {}
+	card_t = main.clock
 	Pal.text(self, Vector2(304, 184), "DECK %d" % d.deck.size(), Pal.DIM)
 	var s := "USED %d" % d.used.size()
 	Pal.text(self, Vector2(380 - Pal.width(s), 184), s, Pal.DIM)
+
+
+## One of his cards, at p: its name along the top (all that shows with
+## another over it), its picture, what it does and costs.
+func _hand_card(d: CardDuel, id: String, c: Dictionary, p: Vector2, on: bool) -> void:
+	var n := int(c["n"])
+	var y: float = card_y.get(n, p.y + 30.0)  # (a new one slides up)
+	y = lerpf(p.y, y, exp(-18.0 * minf(main.clock - card_t, 0.1)))
+	now_y[n] = y
+	var r := Rect2(Vector2(p.x, roundf(y)), main.CARD_AT.size)
+	var t := CardDuel.data(c)
+	var no := d.cost(id) > d.stamina
+	var col: Color = KIND_COL[t["kind"]]
+	var edge := LEAF_LIGHT if on else (MOSS_DARK if no else MOSS)
+	# Its corners cut; a dark line round it, off the card behind.
+	_card_shape(r.grow(1), Pal.BG)
+	_card_shape(r, edge)
+	_card_shape(r.grow(-1), Color("#1a2114"))
+	draw_rect(Rect2(r.position + Vector2(2, 2), Vector2(2, 12)), col.darkened(0.65 if no else 0.2))
+	var x := r.position.x + 6
+	if not main.touch:
+		var num := d.in_hand.find(c) + 1
+		Pal.text(self, Vector2(x, r.position.y + 5), str(num), Pal.DIM)
+		x += 6
+	var lines := [String(t["name"])]
+	if Pal.width(lines[0]) > r.end.x - x - 2:
+		lines = Array(lines[0].split(" "))
+	for i in lines.size():
+		Pal.text(self, Vector2(x, r.position.y + (5 if lines.size() == 1 else 2 + 6 * i)), lines[i], Pal.DIM.darkened(0.45) if no else Pal.INK)
+	var pic := Rect2(r.position + Vector2(3, 16), Vector2(r.size.x - 6, 39))
+	draw_rect(pic, MOSS_DARK.darkened(0.45))
+	draw_rect(Rect2(pic.position, Vector2(pic.size.x, 1)), col.darkened(0.6))
+	draw_rect(Rect2(pic.position + Vector2(0, pic.size.y - 1), Vector2(pic.size.x, 1)), col.darkened(0.6))
+	_card_icon(d, c, pic)
+	var under: String = KINDS[t["kind"]]
+	if t["kind"] in ["attack", "ready", "area"]:
+		under += " %d" % d.steps_of(id)
+	Pal.text(self, r.position + Vector2(5, 59), under, col.darkened(0.6 if no else 0.1))
+	if d.cost(id) > 0:
+		var st := str(d.cost(id))
+		Pal.text(self, Vector2(r.end.x - 4 - Pal.width(st), r.position.y + 59), st, LEAF.darkened(0.5) if no else LEAF)
+
+
+func _card_shape(r: Rect2, col: Color) -> void:
+	draw_rect(Rect2(r.position + Vector2(1, 0), r.size - Vector2(2, 0)), col)
+	draw_rect(Rect2(r.position + Vector2(0, 1), r.size - Vector2(0, 2)), col)
 
 
 ## A drop: a "hand" card's picture, coloured as its flame.
@@ -300,15 +330,16 @@ const DROP := ["...#...", "...#...", "..###..", "..###..", ".#####.", "#######",
 func _card_icon(d: CardDuel, c: Dictionary, r: Rect2) -> void:
 	var t := CardDuel.data(c)
 	if t.has("coat"):
-		var at := (r.get_center() - Vector2(3, 4)).round()
+		var sc := 3.0 if r.size.x > 30.0 else 1.0
+		var at := (r.get_center() - Vector2(3.5, 4.5) * sc).round()
 		for y in DROP.size():
 			for x in 7:
 				if DROP[y][x] == "#":
-					draw_rect(Rect2(at + Vector2(x, y), Vector2(1, 1)), Color(Acts.BURNS[t["coat"]]["col"]))
+					draw_rect(Rect2(at + Vector2(x, y) * sc, Vector2(sc, sc)), Color(Acts.BURNS[t["coat"]]["col"]))
 		return
 	if t.has("area"):
 		var mid := r.get_center().round()
-		DuelView.draw_area(self, mid, 8.0, t["area"], 0.0, 7)
+		DuelView.draw_area(self, mid, 16.0 if r.size.x > 30.0 else 8.0, t["area"], 0.0, 7)
 		return
 	_icon(String(t["item"]) if t.has("item") else d.item_key("right"), r)
 

@@ -78,6 +78,19 @@ PLACEHOLDER
 - The deck: 18 cards (FIRE and FIRE ARROW twice, ROOTS twice).
 - A mossy floor.
 
+A STACK OF CARDS, THE BLAST'S LIGHT (2026-12-14)
+DECIDED (Martin): clicking a card brings it to the front of the stack (the
+bottommost) and it's shown bigger, so they look like cards, not a list of
+options. A cloud going off casts a big light for a moment.
+BUILT: main.card_stack, front; hud._hand_card. CardDuel._flash.
+PLACEHOLDER
+- A card that's aimed (attacks, grown ones) is picked by the same click, as
+  before. One that isn't (weapon, shield, flame, readied) now takes a second
+  click to play. The number keys do the same; a card keeps its number.
+- Nothing brought forward: the newest is in front.
+- The light: 83 px bright, 156 dim for a cloud (a campfire's 40, 88), less
+  for an enemy; full for 4 steps, gone by 9. It shows him to enemies too.
+
 BLASTS, THE ICE DAGGER (2026-12-14)
 DECIDED (Martin): poison gives no light in his hand. Fire on a poison cloud
 makes it explode, a lot of damage and noise; an enemy with the poison

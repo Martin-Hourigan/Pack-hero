@@ -98,6 +98,18 @@ func _process(_dt: float) -> void:
 		_wall_lines.queue_redraw()
 	_dark.queue_redraw()
 	_sun(d)
+	var fl := _flash(d)
+	_shade.material.set_shader_parameter("flash", fl)
+
+
+## The newest blast's glow: where, how far, how strong.
+func _flash(d: Duel) -> Vector4:
+	if not d is CardDuel or (d as CardDuel).blasts.is_empty():
+		return Vector4.ZERO
+	var b: Dictionary = (d as CardDuel).blasts[-1]
+	var t: float = (d.step_n - int(b["step"]) + main.u) / float(Acts.BLAST_STEPS)
+	var at: Vector2 = b["at"]
+	return Vector4(at.x, at.y, float(b["r"]) * float(Acts.BLAST_LIGHT["dim"]), clampf((1.0 - t) * 1.5, 0.0, 1.0))
 
 
 ## Tells the shaders where the sun is (and, when a door changes, what's in
@@ -139,6 +151,7 @@ func _person_shadows(d: Duel) -> void:
 
 ## The trees' canopies, over everyone: thin, thinner still over the hero.
 func _trees(d: Duel) -> void:
+	var fl := _flash(d)
 	for t in d.trees:
 		var at: Vector2 = t["at"]
 		var r := float(t["r"])
@@ -152,7 +165,12 @@ func _trees(d: Duel) -> void:
 		if fog == 1:
 			b *= 0.4
 		var under := d.hero.pos.distance_to(at) < r + 4.0
-		draw_texture(_tree(t, "canopy"), _px(at) - Vector2.ONE * (TreeArt.CELL / 2), Color(b, b, b, 0.3 if under else 0.85))
+		var col := Color(b, b, b)
+		if fl.w > 0.0 and fog == 2:
+			var f := fl.w * clampf(1.0 - at.distance_to(Vector2(fl.x, fl.y)) / fl.z, 0.0, 1.0) * (1.0 - 0.8 * (Daylight.strength(d.time) if d.day != null else 0.0))
+			col = Color(b + f * 0.9, b + f * 0.6, b + f * 0.25)
+		col.a = 0.3 if under else 0.85
+		draw_texture(_tree(t, "canopy"), _px(at) - Vector2.ONE * (TreeArt.CELL / 2), col)
 
 
 ## Tree t's picture k (TreeArt.of).

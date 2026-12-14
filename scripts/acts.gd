@@ -502,6 +502,9 @@ const COMBUST := {"dmg": 60, "r": 20.0}
 ## noise but from where it went off; and the steps it's seen for.
 const BLAST_NOISE := 240.0
 const BLAST_STEPS := 9
+## The light it throws, in times its own size; full for `full` steps, then
+## it shrinks away by BLAST_STEPS.
+const BLAST_LIGHT := {"lit": 3.2, "dim": 6.0, "full": 4}
 const HAND_THROW := {"clip": "dg_light", "wind": 2, "swing": 1, "rec": 1, "st": 0}
 const CARDS := {
 	"heavy": {"name": "HEAVY", "kind": "attack"},
