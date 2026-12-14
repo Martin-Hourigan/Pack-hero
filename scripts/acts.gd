@@ -501,7 +501,8 @@ const FOES := {"knight": KNIGHT, "soldier": SOLDIER, "spearman": SPEARMAN, "arch
 ## "shield": he holds `item` in his left hand (so there's GUARD) until it's
 ## stopped `blocks` hits. It's wood: alight, he loses one of them every
 ## SHIELD_BURN steps.
-## "weapon": he holds `item` instead of his own weapon for `swings` swings.
+## "weapon": he holds `item` instead of his own weapon for `swings` swings
+## (the bow: shots; swinging it takes none).
 ## throw: its last one, LIGHT or HEAVY, throws it (Acts.SHOTS). hurl: what
 ## THROW, any time, throws it as, and it's used; spin: he turns right round
 ## first, in this many steps. PLACEHOLDER.
@@ -534,7 +535,7 @@ const CARDS := {
 	"shield": {"name": "OAKEN SHIELD", "kind": "shield", "item": "kite shield", "blocks": 5, "st": 0},
 	"greatsword": {"name": "BONE GREATSWORD", "kind": "weapon", "item": "claymore", "swings": 5, "st": 0, "hurl": "thrown greatsword", "spin": 6},
 	"pike": {"name": "THORN PIKE", "kind": "weapon", "item": "pike", "swings": 5, "st": 0, "hurl": "thrown pike"},
-	"bow": {"name": "OAKEN BOW", "kind": "weapon", "item": "druid bow", "swings": 5, "st": 0, "hurl": "thrown bow"},
+	"bow": {"name": "OAKEN BOW", "kind": "weapon", "item": "druid bow", "swings": 1, "st": 0, "hurl": "thrown bow"},
 	"ice dagger": {"name": "ICE DAGGER", "kind": "weapon", "item": "ice dagger", "swings": 5, "st": 0, "hurl": "ice dagger",
 		"throw": {"light": "ice dagger", "heavy": "heavy ice dagger"}},
 }

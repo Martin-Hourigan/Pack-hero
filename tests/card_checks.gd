@@ -589,7 +589,7 @@ func _bow() -> void:
 		for i in 12:
 			_one(d)
 		did.append(hp - d.knight.hp)
-		check(d.swings == 4 and d.in_hand.size() == 1 and d.light_hits == 1 and d.hero.idle(), "one shot of 5 gone; it hit, so a card's drawn")
+		check(d.item_key("right") == "longsword" and d.used.size() == 1 and d.in_hand.size() == 1 and d.light_hits == 1 and d.hero.idle(), "one shot and it's gone, his own weapon back; it hit, so a card's drawn")
 	check(did[0] == 50 and did[1] == 50 and did[2] > 50 and did[2] < 100 and did[3] == 100, "harder the longer, up to twice, where it's aimed by then", str(did))
 	var d := _with(["bow", "heavy"], Vector2(-60, 0))
 	_play(d, "card:100")
@@ -600,6 +600,7 @@ func _bow() -> void:
 	_one(d)
 	check(not d.drawing and d.shots.is_empty(), "hit while drawing: not shot")
 	_go(d)
+	check(d.item_key("right") == "druid bow" and d.swings == 1, "and he still has the bow")
 	d.hero.pos = d.knight.pos + Vector2(-18, 0)
 	d.stamina = 100
 	var hp := d.knight.hp
@@ -608,6 +609,7 @@ func _bow() -> void:
 	check(d.hero.pose["bow_swung"]["vis"] and not d.hero.pose["bow"]["vis"], "HEAVY: the bow swung")
 	_go(d)
 	check(hp - d.knight.hp == 40 and d.shots.is_empty() and not d.hero.pose["bow_swung"]["vis"] and d.hero.pose["bow"]["vis"], "it hits, nothing's shot", str(hp - d.knight.hp))
+	check(d.item_key("right") == "druid bow" and d.swings == 1, "and its shot's still there")
 	# Fire on it goes with the arrow.
 	d = _with(["bow"], Vector2(-60, 0))
 	_play(d, "card:100")

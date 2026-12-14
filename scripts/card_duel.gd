@@ -495,9 +495,9 @@ func _use(c: Dictionary) -> void:
 	used.append(c)
 
 
-## A swing of the weapon card's.
+## A swing of the weapon card's (the bow's only go when it's shot).
 func _swung() -> void:
-	if not weapon.is_empty():
+	if not weapon.is_empty() and item_key("right") != "druid bow":
 		swings -= 1
 
 
@@ -601,6 +601,7 @@ func _shoot(k: String, unload: String, u: Unit = null) -> void:
 	var s: Dictionary = shots.pop_back()
 	if s["by"] == hero and hero.cur.get("drawn", false):
 		s["power"] = power()
+		swings -= 1
 		s["coat"] = coat  # (what's on it goes with the arrow)
 		coat = ""
 		s["draws"] = true

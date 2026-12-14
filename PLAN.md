@@ -82,10 +82,12 @@ THE BOW'S A WEAPON CARD (2026-12-14)
 DECIDED (Martin): the bow replaces his weapon like the others. Its LIGHT is
 one shot, what HEAVY SHOT was (and called that); its HEAVY swings the bow
 itself, like a quarterstaff.
+One card, one LIGHT, one shot: then it's gone.
 BUILT: CARDS "bow", ITEMS "druid bow", the puppet's bow_swung. HEAVY SHOT
 and FIRE ARROW aren't cards any more; only POISON DARTS is readied.
 PLACEHOLDER
-- OAKEN BOW, 5 uses like the rest, 2 in the deck (18 cards). A shot that hits
+- OAKEN BOW, 2 in the deck (18 cards). Swinging it doesn't use its shot, nor
+  does being hit while drawing it. A shot that hits
   draws a card and counts for NEW HAND, like any LIGHT.
 - Held down, the wind-up (9 steps) runs on into the charge (up to twice the
   damage, 8 more); let go early, it's shot when the wind-up's done.
