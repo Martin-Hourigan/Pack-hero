@@ -117,7 +117,7 @@ func _spend_flame() -> void:
 ## Whether tool k is a card you aim (the others just happen).
 func aimed_card(k: String) -> bool:
 	var c := card_of(k)
-	return not c.is_empty() and k != "flame:blade" and (k.begins_with("ready:") or k == "flame:throw" or data(c)["kind"] in ["attack", "area", "throw"])
+	return not c.is_empty() and k != "flame:blade" and (k.begins_with("ready:") or k == "flame:throw" or data(c)["kind"] in ["attack", "area"])
 
 
 ## Whether tool k would throw the weapon card he's holding: its last swing.
@@ -167,8 +167,6 @@ func steps_of(k: String) -> int:
 			return int(s["wind"]) + int(s["swing"]) + int(s["rec"])
 		"ready", "area":
 			return int(t["steps"])
-		"throw":
-			return int(t["wind"]) + 2
 		"weapon", "shield":
 			return 1
 	return 0
@@ -184,7 +182,7 @@ func shape(k: String, at: Vector2) -> Dictionary:
 	if k == "flame:blade":
 		return {}
 	if k == "flame:throw":
-		return _throwing(k, at, t["throw"], int(Acts.HAND_THROW["wind"]))
+		return _throwing(k, at)
 	match t["kind"]:
 		"attack":
 			return super("right:heavy", at)
@@ -192,12 +190,6 @@ func shape(k: String, at: Vector2) -> Dictionary:
 			return _readying(k, c, t)
 		"area":
 			return _growing(k, c, t, at)
-		"throw":
-			var th := _throwing(k, at, t["shot"], int(t["wind"]))
-			th["steps"][int(t["wind"])]["uses"] = c
-			th["makes"] = int(t["wind"])
-			th["label"] = t["name"]
-			return th
 		"weapon", "shield":
 			var a := _act(k, [{"ph": "change", "change": ["right" if t["kind"] == "weapon" else "left", k]}])
 			a["label"] = t["name"]
@@ -205,15 +197,14 @@ func shape(k: String, at: Vector2) -> Dictionary:
 	return {}
 
 
-## Throwing `shot` (the flame, or what he's made) at `at`, `wind` steps of
-## wind-up: the dagger's stab, with the left hand.
-func _throwing(k: String, at: Vector2, shot: String, wind: int) -> Dictionary:
+## Throwing the flame at `at`: the dagger's stab, with the left hand.
+func _throwing(k: String, at: Vector2) -> Dictionary:
 	if target != null:
 		at = target.pos
 	var steps := []
-	for i in wind:
+	for i in int(Acts.HAND_THROW["wind"]):
 		steps.append({"ph": "wind", "clip": Acts.HAND_THROW["clip"], "frame": 1, "mirror": true})
-	steps.append({"ph": "act", "clip": Acts.HAND_THROW["clip"], "frame": 2, "mirror": true, "shoot": shot})
+	steps.append({"ph": "act", "clip": Acts.HAND_THROW["clip"], "frame": 2, "mirror": true, "shoot": data(flame)["throw"]})
 	steps.append({"ph": "rec", "clip": Acts.HAND_THROW["clip"], "frame": 3, "mirror": true})
 	steps[0]["face"] = (at - hero.pos).angle() if at.distance_to(hero.pos) > 0.5 else hero.ang
 	var a := _act(k, steps)
@@ -435,8 +426,6 @@ func step() -> void:
 	var st := current(hero)
 	blasts = blasts.filter(func(b): return step_n - int(b["step"]) < Acts.BLAST_STEPS)
 	super()
-	if st.has("uses"):
-		_use(st["uses"])
 	if st.has("ready"):
 		in_hand.erase(st["ready"])
 		st["ready"]["t"] = float(Acts.CARD_RULES["keep"])
@@ -525,6 +514,12 @@ func _fly() -> void:
 				var near := Geometry2D.get_closest_point_to_segment(a["at"], s["from"], s["p"])
 				if near.distance_to(a["at"]) <= radius(a):
 					ignite(a)
+
+
+func damage_type(by: Unit) -> String:
+	if by == hero and not _not_blade:
+		return String(item("right").get("type", ""))
+	return super(by)
 
 
 func _hurt(v: Unit, by: Unit, d: int) -> void:

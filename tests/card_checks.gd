@@ -141,21 +141,6 @@ func _run() -> void:
 		for i in 20:
 			_play(d, "wait")
 		check(d.shield.is_empty() and d.item_key("left") == "empty", "stood in it, the shield's burnt up", str(d.blocks_left))
-	# The ice dagger.
-	d = _with(["ice dagger"], Vector2(-70, 0))
-	hp = d.knight.hp
-	d.plan("card:100", d.knight.pos)
-	_one(d)
-	check(d.shots.is_empty() and d.in_hand.size() == 1, "ICE DAGGER: made first")
-	for i in 9:
-		_one(d)
-	check(hp - d.knight.hp == 35 and d.used.size() == 1 and d.item_key("right") == "longsword", "then thrown, and it hits; his weapon's still in his hand", str(hp - d.knight.hp))
-	d = _with(["ice dagger"], Vector2(-70, 0))
-	d.plan("card:100", d.knight.pos)
-	_one(d)
-	d._hurt(d.hero, d.knight, 10)
-	_go(d)
-	check(d.in_hand.size() == 1 and d.shots.is_empty(), "hit while making it: the card's still in hand")
 	# Fire and poison.
 	for k in ["poison", "fire"]:
 		d = CardDuel.new(1, [], {"area": Rect2(0, 0, 600, 160), "start": Vector2(20, 80), "foes": [{"k": "knight", "at": Vector2(200, 80)},
@@ -231,11 +216,12 @@ func _run() -> void:
 	_go(d)
 	check(not d.flame.is_empty() and d.shots.is_empty(), "hit while throwing it: it's still in his hand")
 	# The dagger's LIGHT steps in.
-	d = _with(["dagger"], Vector2(-30, 0))
+	d = _with(["ice dagger"], Vector2(-30, 0))
 	_play(d, "card:100")
 	hp = d.knight.hp
 	var x := d.hero.pos.x
 	_play(d, "right:light")
+	check(d.numbers.any(func(e): return e["col"] == Color(Acts.DAMAGE["ice"])) and d.damage_type(d.knight) == "", "its damage is ice")
 	check(d.hero.pos.x - x > 8.0 and d.knight.hp < hp, "the dagger's LIGHT steps in and hits from 30 px", "%.1f" % (d.hero.pos.x - x))
 
 	for k in ["heavy bolt", "fire arrow", "heavy shot", "poison darts"]:
@@ -267,7 +253,7 @@ func _run() -> void:
 	_go(d)
 	check(d.in_hand.size() == 1 and d.readied[0].is_empty(), "hit while readying: not readied, the card's still in hand")
 
-	for k in ["greatsword", "pike", "dagger"]:
+	for k in ["greatsword", "pike", "ice dagger"]:
 		d = _with([k, "heavy"])
 		n = d.step_n
 		var it: String = Acts.CARDS[k]["item"]
@@ -285,10 +271,10 @@ func _run() -> void:
 			check(d.item_key("right") == it and _play(d, "right:light"), k + ": swing %d" % (i + 2))
 		check(d.item_key("right") == "longsword" and d.hands().size() == 2 and d.weapon.is_empty() \
 			and d.used.any(func(c): return c["k"] == k), k + ": after 5 swings the longsword's back")
-	d = _with(["pike", "dagger"])
+	d = _with(["pike", "ice dagger"])
 	_play(d, "card:100")
 	_play(d, "card:101")
-	check(d.item_key("right") == "dagger" and d.used.size() == 1, "another weapon card replaces it")
+	check(d.item_key("right") == "ice dagger" and d.used.size() == 1, "another weapon card replaces it")
 
 	# A long fight of anything: no card lost or doubled.
 	d = CardDuel.new(7)
@@ -486,7 +472,7 @@ func _map() -> void:
 ## The dagger's last swing throws it.
 func _throw() -> void:
 	for how in ["right:light", "card:101"]:
-		var d := _with(["dagger", "heavy"], Vector2(-70, 0))
+		var d := _with(["ice dagger", "heavy"], Vector2(-70, 0))
 		_play(d, "card:100")
 		check(not d.throws("right:light"), "the dagger: not thrown while it has swings left")
 		d.swings = 1
@@ -501,13 +487,13 @@ func _throw() -> void:
 			if d.hero.cur.get("threw", false):
 				empty = d.hero.pose.keys().filter(func(k): return String(k).begins_with("dg_")).all(func(k): return not d.hero.pose[k]["vis"])
 		check(d.knight.hp < hp and empty, how + ", its last: thrown, and it hits from 70 px, his hand empty", str(hp - d.knight.hp))
-		check(d.item_key("right") == "longsword" and d.used.any(func(c): return c["k"] == "dagger") and d.coat == "", "his own weapon back, the card's used")
+		check(d.item_key("right") == "longsword" and d.used.any(func(c): return c["k"] == "ice dagger") and d.coat == "", "his own weapon back, the card's used")
 		check(d.in_hand.size() == (n + 1 if how == "right:light" else n - 1), "a LIGHT thrown draws a card, a HEAVY doesn't", str(d.in_hand.size()))
 	var d := _with(["pike"])
 	_play(d, "card:100")
 	d.swings = 1
 	check(not d.throws("right:light"), "only the dagger")
-	d = _with(["dagger"], Vector2(-70, 0))
+	d = _with(["ice dagger"], Vector2(-70, 0))
 	_play(d, "card:100")
 	d.swings = 1
 	d.coat = "fire"

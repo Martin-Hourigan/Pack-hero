@@ -1498,12 +1498,17 @@ func _hold(v: Unit, n: int) -> void:
 	v.cur = _act("stagger", steps)
 
 
+## The type of damage by's hit does now (Acts.DAMAGE; "" = none).
+func damage_type(_by: Unit) -> String:
+	return "" if flying.is_empty() else String(Acts.SHOTS[flying["k"]].get("type", ""))
+
+
 func _hurt(v: Unit, by: Unit, d: int) -> void:
 	v.hp -= d
 	v.flash = 1.0
 	var col := Pal.DANGER if v == hero else Pal.INK
-	if not flying.is_empty() and Acts.SHOTS[flying["k"]].has("type"):
-		col = Color(Acts.DAMAGE[Acts.SHOTS[flying["k"]]["type"]])
+	if damage_type(by) != "":
+		col = Color(Acts.DAMAGE[damage_type(by)])
 		_sparks(v.pos, 8, col)
 	_number(v.pos + Vector2(0, -12), str(d), col)
 	_sparks(v.pos, 6, col)

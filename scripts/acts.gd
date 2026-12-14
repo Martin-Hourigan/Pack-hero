@@ -390,6 +390,12 @@ const ITEMS := {
 		"heavy": {"clip": "ss_heavy", "wind": 2, "swing": 3, "rec": 2, "live": [1, 2, 3], "dmg": 35, "st": 25},
 	}},
 	# Quiet and quick, its LIGHT a long step in; its BACKSTAB does the most.
+	# The dagger again, made of ice (the card mode's).
+	"ice dagger": {"name": "ICE DAGGER", "hands": 1, "noise": 5, "key": "dg", "nodes": ["dg_hilt", "dg_blade"], "blade": "dg_blade", "backstab": 1.0,
+		"look": {"dg_hilt_r": "ice_hilt", "dg_blade_r": "ice_blade"}, "type": "ice", "does": {
+		"light": {"clip": "dg_light", "wind": 1, "swing": 1, "rec": 1, "live": [1], "lunge": 12.0, "dmg": 12, "st": 10},
+		"heavy": {"clip": "dg_heavy", "wind": 2, "swing": 2, "rec": 2, "live": [1, 2], "lunge": 2.0, "dmg": 24, "st": 20},
+	}},
 	"dagger": {"name": "DAGGER", "hands": 1, "noise": 5, "key": "dg", "nodes": ["dg_hilt", "dg_blade"], "blade": "dg_blade", "backstab": 1.0, "does": {
 		"light": {"clip": "dg_light", "wind": 1, "swing": 1, "rec": 1, "live": [1], "lunge": 12.0, "dmg": 12, "st": 10},
 		"heavy": {"clip": "dg_heavy", "wind": 2, "swing": 2, "rec": 2, "live": [1, 2], "lunge": 2.0, "dmg": 24, "st": 20},
@@ -411,10 +417,9 @@ const SHOTS := {
 	"poison bolt": {"speed": 28.0, "range": 120.0, "r": 1.0, "dmg": 25, "burn": "poison", "col": "#8e5c8e"},
 	"magic bolt": {"speed": 14.0, "range": 100.0, "r": 2.0, "dmg": 30, "col": "#a89bd0"},
 	# thrown: the weapon itself, end over end (what's on the blade goes too).
-	"thorn dagger": {"speed": 18.0, "range": 110.0, "r": 1.5, "dmg": 12, "col": "#e6dcbc", "thrown": true},
-	"heavy thorn dagger": {"speed": 22.0, "range": 130.0, "r": 1.5, "dmg": 24, "col": "#e6dcbc", "thrown": true},
 	# type: what kind of damage it does (DAMAGE): only looks so far.
-	"ice dagger": {"speed": 20.0, "range": 120.0, "r": 1.5, "dmg": 35, "type": "ice", "col": "#9fd8f0"},
+	"ice dagger": {"speed": 18.0, "range": 110.0, "r": 1.5, "dmg": 12, "type": "ice", "col": "#9fd8f0", "thrown": true},
+	"heavy ice dagger": {"speed": 22.0, "range": 130.0, "r": 1.5, "dmg": 24, "type": "ice", "col": "#9fd8f0", "thrown": true},
 	# The flame from his hand.
 	"thrown fire": {"speed": 14.0, "range": 100.0, "r": 2.5, "dmg": 10, "burn": "fire", "col": "#f4c252", "flame": true},
 	"thrown poison": {"speed": 14.0, "range": 100.0, "r": 2.5, "dmg": 5, "burn": "poison", "col": "#b98cc0", "flame": true},
@@ -482,8 +487,6 @@ const FOES := {"knight": KNIGHT, "soldier": SOLDIER, "spearman": SPEARMAN, "arch
 ## shoots; shot: this SHOTS entry instead of its own.
 ## "area": aimed at a spot; after `steps` of wind-up `area` (AREAS) grows
 ## there.
-## "throw": aimed; after `wind` steps, in which it's made in his left hand,
-## he throws it: `shot` (SHOTS).
 ## "shield": he holds `item` in his left hand (so there's GUARD) until it's
 ## stopped `blocks` hits. It's wood: alight, he loses one of them every
 ## SHIELD_BURN steps.
@@ -511,15 +514,14 @@ const CARDS := {
 	"roots": {"name": "ENTANGLING ROOTS", "kind": "area", "area": "roots", "steps": 4, "st": 25},
 	"thorns": {"name": "THORNS", "kind": "area", "area": "thorns", "steps": 4, "st": 25},
 	"poison cloud": {"name": "POISON CLOUD", "kind": "area", "area": "poison cloud", "steps": 4, "st": 25},
-	"ice dagger": {"name": "ICE DAGGER", "kind": "throw", "shot": "ice dagger", "wind": 3, "st": 15},
 	"shield": {"name": "OAKEN SHIELD", "kind": "shield", "item": "kite shield", "blocks": 5, "st": 0},
 	"greatsword": {"name": "BONE GREATSWORD", "kind": "weapon", "item": "claymore", "swings": 5, "st": 0},
 	"pike": {"name": "THORN PIKE", "kind": "weapon", "item": "pike", "swings": 5, "st": 0},
-	"dagger": {"name": "THORN DAGGER", "kind": "weapon", "item": "dagger", "swings": 5, "st": 0,
-		"throw": {"light": "thorn dagger", "heavy": "heavy thorn dagger"}},
+	"ice dagger": {"name": "ICE DAGGER", "kind": "weapon", "item": "ice dagger", "swings": 5, "st": 0,
+		"throw": {"light": "ice dagger", "heavy": "heavy ice dagger"}},
 }
 ## What the druid calls what he's holding.
-const DRUID_NAMES := {"longsword": "BONE SABER", "claymore": "BONE GREATSWORD", "pike": "THORN PIKE", "dagger": "THORN DAGGER"}
+const DRUID_NAMES := {"longsword": "BONE SABER", "claymore": "BONE GREATSWORD", "pike": "THORN PIKE"}
 ## What grows on the ground: r px round, for `steps` steps. holds: enemies
 ## whose middle is in it can't move from where they are (they can still
 ## turn and attack). dmg: to an enemy for each step it moves in it. burn:

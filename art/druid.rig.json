@@ -3394,6 +3394,52 @@
    ],
    "group": "Weapon"
   },
+  "ice_hilt": {
+   "rect": [
+    0,
+    0,
+    8,
+    8
+   ],
+   "pivot": [
+    0,
+    0
+   ],
+   "flip": false,
+   "shapes": [
+    {
+     "type": "line",
+     "pts": [
+      [
+       -2,
+       0
+      ],
+      [
+       0.5,
+       0
+      ]
+     ],
+     "w": 1,
+     "color": "#4a86ad"
+    },
+    {
+     "type": "line",
+     "pts": [
+      [
+       1,
+       -1
+      ],
+      [
+       1,
+       1
+      ]
+     ],
+     "w": 1,
+     "color": "#6aa9cf"
+    }
+   ],
+   "group": "Weapon"
+  },
   "dg_blade": {
    "rect": [
     0,
@@ -3432,6 +3478,63 @@
       ]
      ],
      "color": "#b98f58"
+    }
+   ],
+   "group": "Weapon"
+  },
+  "ice_blade": {
+   "rect": [
+    0,
+    0,
+    8,
+    8
+   ],
+   "pivot": [
+    0,
+    0
+   ],
+   "flip": false,
+   "shapes": [
+    {
+     "type": "poly",
+     "pts": [
+      [
+       0,
+       -1
+      ],
+      [
+       4.0,
+       -0.8
+      ],
+      [
+       5.5,
+       0
+      ],
+      [
+       4.0,
+       0.8
+      ],
+      [
+       0,
+       1
+      ]
+     ],
+     "color": "#9fd8f0"
+    },
+    {
+     "type": "line",
+     "pts": [
+      [
+       0,
+       0
+      ],
+      [
+       4.5,
+       0
+      ]
+     ],
+     "w": 1,
+     "color": "#e9f8ff"
     }
    ],
    "group": "Weapon"
