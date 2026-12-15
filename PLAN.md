@@ -1202,8 +1202,9 @@ ASSUMED (Claude; to be changed by Martin): all of Acts.RUN and Acts.RELICS.
 - Relics: MOSS SOLES (running half as loud), OAK HEART (+40 health), WIND
   SEED (+25 stamina), SPARE GOURD (+1 flask); uncommon: BRIAR GRIP (LIGHT and
   HEAVY 20% harder), DEEP SOIL (areas 25% wider), FAR BRANCH (areas reach 50%
-  further), IRONBARK (shields stop 2 more hits); rare: SPLIT SEED (every shot
-  goes three ways), BLOOM (each room cleared heals 50), QUICKSAP (a new hand
+  further), IRONBARK (shields stop 2 more hits); rare: SPLIT SEED (everything shot
+  or thrown goes as two: arrows, darts, thrown weapons, flames from his hand;
+  Martin's change, it was three shots, not thrown), BLOOM (each room cleared heals 50), QUICKSAP (a new hand
   draws 2 more), WILD GRAFT (once: every common card becomes uncommon; with
   none yet, a random other common).
 - The relics he has: gems by the flasks, in their rarity's colour. A card's

@@ -817,7 +817,16 @@ func _floors() -> void:
 	for i in 8:
 		_one(d)
 		most = maxi(most, d.shots.size() + d.gone.size())
-	check(most == 3 * CardDuel.fan("poison dart").size(), "SPLIT SEED: three of each shot", str(most))
+	check(most == 2 * CardDuel.fan("poison dart").size(), "SPLIT SEED: two of each shot", str(most))
+	d = _with(["fire"], Vector2(-90, 0))
+	d._gain("split seed")
+	_play(d, "card:100")
+	d.plan("flame:throw", d.knight.pos)
+	most = 0
+	for i in 8:
+		_one(d)
+		most = maxi(most, d.shots.size() + d.gone.size())
+	check(most == 2 and d.flame.is_empty(), "and two flames thrown (one card)", str(most))
 	d = CardDuel.new(1, Acts.DECK, Acts.MAP, 0, {}, {"relics": ["bloom"]})
 	d.hero.hp = 100
 	_clear(d, 0)

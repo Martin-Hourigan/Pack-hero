@@ -850,11 +850,11 @@ func _shoot(k: String, unload: String, u: Unit = null) -> void:
 		hero.pose = pose_for(hero, current(hero), hero.cur)
 	var offs := fan(k)
 	var sp := boon("split", 0.0)
-	if s["by"] == hero and sp > 0.0 and not Acts.SHOTS[k].get("thrown", false) and not Acts.SHOTS[k].get("flame", false):
-		var three := []
+	if s["by"] == hero and sp > 0.0:
+		var two := []  # (SPLIT SEED)
 		for off in offs:
-			three.append_array([off - deg_to_rad(sp), off, off + deg_to_rad(sp)])
-		offs = three
+			two.append_array([off - deg_to_rad(sp) / 2.0, off + deg_to_rad(sp) / 2.0])
+		offs = two
 	for off in offs:
 		var one := s.duplicate()
 		one["ang"] = float(s["ang"]) + off

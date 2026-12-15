@@ -599,8 +599,9 @@ const RUN := {"pick": 3, "harder": 0.15,
 ## hp, stamina, flasks: that many more. quiet: running's noise times this.
 ## hits: his LIGHT and HEAVY's damage times this. wider: areas' size times
 ## this. reach: how far off he can grow one, times this. blocks: a shield
-## stops that many more hits. split: every shot of his (not thrown) goes
-## off three ways, this many degrees apart. heal: health back for each room
+## stops that many more hits. split: everything he shoots or throws (arrows,
+## darts, a thrown weapon, a flame thrown from his hand) goes as two, this
+## many degrees apart. heal: health back for each room
 ## cleared. draws: a new hand has this many more. graft: once, when taken,
 ## every common card in the deck becomes a random uncommon one (none yet:
 ## a random other common one). All PLACEHOLDER.
@@ -613,7 +614,7 @@ const RELICS := {
 	"deep soil": {"name": "DEEP SOIL", "rarity": "uncommon", "does": "AREAS GROW 25% WIDER", "wider": 1.25},
 	"far branch": {"name": "FAR BRANCH", "rarity": "uncommon", "does": "AREAS REACH 50% FURTHER", "reach": 1.5},
 	"ironbark": {"name": "IRONBARK", "rarity": "uncommon", "does": "SHIELDS STOP 2 MORE HITS", "blocks": 2},
-	"split seed": {"name": "SPLIT SEED", "rarity": "rare", "does": "EVERY SHOT SPLITS IN THREE", "split": 12.0},
+	"split seed": {"name": "SPLIT SEED", "rarity": "rare", "does": "EVERY SHOT AND THROW GOES AS TWO", "split": 12.0},
 	"bloom": {"name": "BLOOM", "rarity": "rare", "does": "EVERY ROOM CLEARED HEALS 50", "heal": 50},
 	"quick sap": {"name": "QUICKSAP", "rarity": "rare", "does": "A NEW HAND DRAWS 2 MORE", "draws": 2},
 	"wild graft": {"name": "WILD GRAFT", "rarity": "rare", "does": "EVERY COMMON CARD IN YOUR DECK TURNS UNCOMMON", "graft": true},
