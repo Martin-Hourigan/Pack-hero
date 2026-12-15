@@ -52,8 +52,10 @@ func _draw() -> void:
 	if d.day != null:
 		_day(d)
 	_tools(d)
+	_stick(d)
 	if d is CardDuel:
 		_cards(d)
+		_offer(d)
 	if d.result != "":
 		_result(d)
 
@@ -66,10 +68,16 @@ func _bars(d: Duel) -> void:
 	draw_rect(Rect2(4, 4, 76, 4), Pal.DARK)
 	draw_rect(Rect2(4, 4, round(76.0 * maxf(h.hp, 0) / h.max_hp), 4), Pal.INK)
 	draw_rect(Rect2(4 + wx, 10, 76, 2), Pal.DARK)
-	draw_rect(Rect2(4 + wx, 10, round(76.0 * d.stamina / float(Acts.HERO["stamina"])), 2), LEAF if main.cards else STEAL)
+	draw_rect(Rect2(4 + wx, 10, round(76.0 * d.stamina / float(d.stamina_max)), 2), LEAF if main.cards else STEAL)
 	var fx := _wig(d, "flasks")
-	for i in int(Acts.HERO["flasks"]):
+	for i in d.flasks_max:
 		draw_rect(Rect2(4 + i * 5 + fx, 15, 3, 4), Pal.DANGER if i < d.flasks else Pal.DARK)
+	# The relics he has: a gem each, in its rarity's colour.
+	var rx := _wig(d, "relics")
+	for i in d.relics.size():
+		_gem(Vector2(80 - 6 * (d.relics.size() - i) + rx, 14), Color(Acts.RARITY[Acts.RELICS[d.relics[i]]["rarity"]]), 1.0)
+	if d is CardDuel and d.map.has("boss"):
+		Pal.text(self, Vector2(304, 13), "FLOOR %d" % (d as CardDuel).floor_n, Pal.DIM)
 	var k := d.knight
 	if k == null or not k.alive():
 		return
@@ -177,6 +185,20 @@ func _alert(at: Vector2, up: float, rad := 5) -> void:
 		draw_rect(Rect2(at.x, at.y + 1 + big, 1, 1), Pal.BG)
 
 
+## The thumbstick while it's held: its ring, and where it's pushed.
+func _stick(d: Duel) -> void:
+	if main.held != "walk" or not main.walk in main.STICKS or main.pressed_at == Vector2.INF:
+		return
+	var c: Vector2 = main.pressed_at.round()
+	var r: float = main.STICK_RUN
+	var col: Color = (LEAF if main.cards else Pal.INK) if d.run else Pal.DIM
+	for i in 32:
+		draw_rect(Rect2((c + Vector2.from_angle(TAU * i / 32.0) * r).round(), Vector2.ONE), col)
+	var k: Vector2 = (c + (main.hover - c).limit_length(r)).round()
+	draw_rect(Rect2(k - Vector2(2, 2), Vector2(5, 5)), col)
+	draw_rect(Rect2(k - Vector2(1, 1), Vector2(3, 3)), Pal.INK)
+
+
 func _wig(d: Duel, k: String) -> float:
 	return round(sin(main.clock * 60.0) * 2.0) if d.wiggle.has(k) else 0.0
 
@@ -200,7 +222,7 @@ func _tools(d: Duel) -> void:
 		r.position.x += _wig(d, id)
 		var under: String = main.tool.split(":")[1].to_upper() if hand != "" and picked else ""
 		if id == "move":
-			under = main.walk_name()
+			under = "RUN" if d.run else "WALK"
 		if id == "new hand":
 			_new_hand(d, r, b[2])
 			continue
@@ -209,6 +231,10 @@ func _tools(d: Duel) -> void:
 			_light(d, r, "THROW" if d.throws(id) else String(b[2]), col)
 	for b in main.menu_buttons():
 		var id: String = b[1]
+		if id == "head":
+			draw_rect(b[0], Pal.BG)
+			Pal.text(self, Rect2(b[0]).position + Vector2(2, 3), b[2], Pal.DIM)
+			continue
 		var sp := d.spec(id)
 		var no: bool = d.cost(id) > d.stamina or d.casts_left(id) == 0 \
 			or (sp.get("loaded", false) and not d.is_loaded(main.hand_of(id)))
@@ -301,7 +327,78 @@ func _hand_card(d: CardDuel, id: String, c: Dictionary, p: Vector2, on: bool) ->
 	var y: float = card_y.get(n, p.y + 30.0)  # (a new one slides up)
 	y = lerpf(p.y, y, exp(-18.0 * minf(main.clock - card_t, 0.1)))
 	now_y[n] = y
-	var r := Rect2(Vector2(p.x, roundf(y)), main.CARD_AT.size)
+	_card_face(d, id, c, Vector2(p.x, roundf(y)), main.CARD_AT.size, on, d.in_hand.find(c) + 1)
+
+
+## A relic's gem: 5 px across (times sc), its top left at p.
+const GEM := [".###.", "##.##", "#####", ".###.", "..#.."]
+func _gem(p: Vector2, col: Color, sc: float) -> void:
+	for y in GEM.size():
+		for x in 5:
+			if GEM[y][x] == "#":
+				draw_rect(Rect2(p + Vector2(x, y) * sc, Vector2(sc, sc)), col if y > 0 or x != 2 else col.lightened(0.5))
+
+
+## What's offered (a chest, a room cleared, the elite room, the boss): the
+## cards or relics, and SKIP.
+func _offer(d: CardDuel) -> void:
+	if d.offer.is_empty():
+		return
+	var v: Rect2 = main.VIEW
+	draw_rect(v, Color(0, 0, 0, 0.7))
+	for b in main.offer_buttons():
+		var id: String = b[1]
+		var r: Rect2 = b[0]
+		if id == "skip":
+			_button(r, b[2], Pal.INK)
+			continue
+		var i := int(id.trim_prefix("offer:"))
+		var on: bool = main.chosen == i
+		var p := r.position - Vector2(0, 4 if on else 0)
+		if d.offer[i].get("relic", false):
+			_relic_face(String(d.offer[i]["k"]), p, r.size, on, i + 1)
+		else:
+			_card_face(d, id, d.offer[i], p, r.size, on, i + 1)
+
+
+## Relic k offered, at p: its name, its gem, what it does.
+func _relic_face(k: String, p: Vector2, size: Vector2, on: bool, num: int) -> void:
+	var r := Rect2(p, size)
+	var t: Dictionary = Acts.RELICS[k]
+	var col := Color(Acts.RARITY[t["rarity"]])
+	_card_shape(r.grow(1), Pal.BG)
+	_card_shape(r, LEAF_LIGHT if on else col.darkened(0.3))
+	_card_shape(r.grow(-1), Color("#1a2114"))
+	var x := r.position.x + 5
+	if not main.touch:
+		Pal.text(self, Vector2(x, r.position.y + 5), str(num), Pal.DIM)
+		x += 6
+	Pal.text(self, Vector2(x, r.position.y + 5), String(t["name"]), Pal.INK)
+	_gem(Vector2(r.get_center().x - 7.5, r.position.y + 15), col, 3.0)
+	var lines := _wrap(String(t["does"]), r.size.x - 8)
+	for i in lines.size():
+		Pal.text(self, Vector2(r.position.x + 4, r.position.y + 34 + 7 * i), lines[i], Pal.DIM)
+
+
+## Text s in lines no wider than w px.
+static func _wrap(s: String, w: float) -> Array:
+	var out := []
+	var line := ""
+	for word in s.split(" "):
+		var more := word if line == "" else line + " " + word
+		if line != "" and Pal.width(more) > w:
+			out.append(line)
+			line = word
+		else:
+			line = more
+	if line != "":
+		out.append(line)
+	return out
+
+
+## Card c (tool id) at p.
+func _card_face(d: CardDuel, id: String, c: Dictionary, p: Vector2, size: Vector2, on: bool, num: int) -> void:
+	var r := Rect2(p, size)
 	var t := CardDuel.data(c)
 	var no := d.cost(id) > d.stamina
 	var col: Color = KIND_COL[t["kind"]]
@@ -311,9 +408,11 @@ func _hand_card(d: CardDuel, id: String, c: Dictionary, p: Vector2, on: bool) ->
 	_card_shape(r, edge)
 	_card_shape(r.grow(-1), Color("#1a2114"))
 	draw_rect(Rect2(r.position + Vector2(2, 2), Vector2(2, 12)), col.darkened(0.65 if no else 0.2))
+	# Its rarity: a line along the bottom.
+	if t.has("rarity"):
+		draw_rect(Rect2(r.position + Vector2(3, r.size.y - 2), Vector2(r.size.x - 6, 1)), Color(Acts.RARITY[t["rarity"]]).darkened(0.5 if no else 0.0))
 	var x := r.position.x + 6
 	if not main.touch:
-		var num := d.in_hand.find(c) + 1
 		Pal.text(self, Vector2(x, r.position.y + 5), str(num), Pal.DIM)
 		x += 6
 	var lines := [String(t["name"])]

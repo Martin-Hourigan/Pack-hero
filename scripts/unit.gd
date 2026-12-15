@@ -33,6 +33,7 @@ var heard := Vector2.INF  # where an enemy last heard the hero (INF: never)
 var inspect := false  # going to look where it heard him
 var rush := false  # (going there at its full walk: it was loud)
 var looking := 0  # steps it's looked where it heard him
+var pausing := 0  # steps it'll still turn and look before going over
 var post := Vector2.ZERO  # an enemy: where it stands...
 var post_ang := 0.0  # ...and faces when it's nothing else to do
 var patrol: Array = []  # points it walks round instead (none: it stands)

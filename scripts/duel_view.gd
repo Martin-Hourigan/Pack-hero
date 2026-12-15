@@ -87,7 +87,8 @@ func _process(_dt: float) -> void:
 		_fog_key = []
 		return
 	var d: Duel = main.duel
-	var gk := [d, d.doors.map(func(dr): return dr["open"])]
+	var gk := [d, d.doors.map(func(dr): return dr["open"]),
+		(d as CardDuel).chests.map(func(c): return c["open"]) if d is CardDuel else []]
 	if gk != _ground_key:
 		_ground_key = gk
 		_ground.queue_redraw()
@@ -290,12 +291,31 @@ func _room(c: CanvasItem, d: Duel) -> void:
 		for x in range(int(r.position.x) + 2, int(r.end.x) - 1, 4):
 			for y in range(int(r.position.y) + 2, int(r.end.y) - 1, 4):
 				c.draw_rect(Rect2(x + ((y / 4) % 2) * 2, y, 1, 1), SHRUB_LEAF)
+	if d is CardDuel:
+		for ch in (d as CardDuel).chests:
+			_chest(c, ch["at"], ch["open"])
 	for dr in d.doors:
 		if dr["open"]:
 			continue
 		var r: Rect2 = dr["rect"]
 		c.draw_rect(r, Pal.DANGER_DIM if dr["boss"] else Pal.DARK)
 		c.draw_rect(r.grow(-0.5), Pal.DANGER if dr["boss"] else Pal.DIM, false)
+
+
+## A chest: its wood, bands and lock; open, it's empty and its lid's back.
+const CHEST := ["..##########..", ".#wwbwwwwbww#.", "#wwwbwwwwbwww#", "#wwwbwwwwbwww#", "#####bbbb#####",
+	"#dddbdyydbddd#", "#dddbdyydbddd#", "#dddbddddbddd#", "##############"]
+const CHEST_OPEN := ["##############", "#dddbddddbddd#", "##############", "#............#", "#............#",
+	"#####bbbb#####", "#dddbddddbddd#", "#dddbddddbddd#", "##############"]
+const CHEST_COL := {"#": Color("#2b1d10"), "w": Color("#a8733c"), "d": Color("#7d5229"), "b": Color("#d0a548"), "y": Color("#fff0b0"), ".": Color("#0a0705")}
+func _chest(c: CanvasItem, at: Vector2, open: bool) -> void:
+	var rows: Array = CHEST_OPEN if open else CHEST
+	var o := (at - Vector2(7, 4)).round()
+	for y in rows.size():
+		for x in rows[y].length():
+			if rows[y][x] == "." and not open:
+				continue
+			c.draw_rect(Rect2(o + Vector2(x, y), Vector2.ONE), CHEST_COL[rows[y][x]])
 
 
 ## What's grown on the ground, seen: flickering as it goes.
@@ -494,16 +514,16 @@ func _cones(d: Duel) -> void:
 				_dots(f.pos + w * (r + 2.0), f.pos + w * (r + 18.0), Pal.DIM)
 
 
-## SOUND (crouching): how far the hero's noise goes, dotted rings where
-## it's low, medium and loud from.
+## SOUND (crouching or running): how far the hero's noise goes, dotted
+## rings where it's low, medium and loud from.
 func _noise(d: Duel) -> void:
-	if not d.hero.crouch:
+	if not d.hero.crouch and not d.run:
 		return
 	var h := d.hero
 	var p := h.pos
 	if not h.was.is_empty() and main.u < 1.0:
 		p = Vector2(h.was["pos"]).lerp(h.pos, main.u)
-	var n := d.noise()
+	var n := d.noise(d.run)
 	for i in 3:
 		var r := n - i * Acts.NOISE_BAND
 		if r <= Duel._radius(h):
@@ -563,7 +583,7 @@ func _preview(d: Duel) -> void:
 	var h := d.hero
 	if not h.idle() or main.u < 1.0 or d.result != "":
 		return
-	if main.picking or (main.touch and not main.aimed and not (d.target != null and d.auto_aims(main.tool))):
+	if main.picking or (main.touch and not main.aimed):
 		return
 	var a: Dictionary = d.shape(main.tool_k(), main.aim())
 	if a.is_empty():
@@ -578,7 +598,7 @@ func _preview(d: Duel) -> void:
 		for st in a["steps"]:
 			if st.has("grow"):
 				var at: Vector2 = st["grow"]["at"]
-				var rad := float(Acts.AREAS[sp["area"]]["r"])
+				var rad := (d as CardDuel).area_r(sp["area"])
 				_dots(h.pos, at, Pal.INK.darkened(0.6))
 				for i in 48:
 					draw_rect(Rect2(_px(at + Vector2.from_angle(TAU * i / 48) * rad), Vector2.ONE), Pal.INK.darkened(0.2))

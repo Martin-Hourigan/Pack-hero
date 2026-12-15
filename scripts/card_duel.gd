@@ -13,7 +13,14 @@ extends Duel
 ## "ready:0" / "ready:1" (shoot what's readied in that slot), "flame:throw"
 ## and "flame:blade" (the flame in his left hand: throw it, or put it on
 ## his weapon), "right:throw" (the weapon card he's holding, thrown and
-## used).
+## used). "offer:N" is the Nth thing offered (a chest he's opened, a room
+## cleared: cards; the elite room, the boss: relics): take() it, or skip();
+## he does nothing else until then.
+##
+## The run (Acts.RUN): on a map with a boss its areas are rooms, and
+## clearing one offers cards; the elite room a relic too; the boss relics
+## and cards, and then the floor's done (floor_done()): the next one is a
+## new CardDuel with all_cards() and carry().
 
 var light_hits := 0  # LIGHTs that have hit since his last new hand
 var drawing := false  # he's holding the bow drawn (aim_bow, loose)
@@ -31,6 +38,15 @@ var shield_burnt := 0  # steps it's been alight since it last lost one
 var flame := {}  # the "hand" card burning in his left hand ({} = none), with "t" like a readied one
 var coat := ""  # the Acts.BURNS entry his next melee hit puts on
 
+var chests: Array = []  # {at, open}
+var offer: Array = []  # what's offered now: {n (-1), k (Acts.CARDS key, or Acts.RELICS with relic), relic, must (no SKIP)}
+var rewards: Array = []  # offers still to come after it
+var made := 0  # cards there have been: the next one's n
+var floor_n := 1  # the run's floor
+var homes: Array = []  # each enemy (as foes): the area it started in (-1: none)
+var cleared := {}  # area -> true: its reward's been given
+var boss_down := false  # the boss is dead: his rewards, then the next floor
+
 var areas: Array = []  # {k (Acts.AREAS), at, left (steps), fire (it's burning)}
 
 var blasts: Array = []  # {at, r, step (when), cells, far}: gone off lately (to draw, and lighting things up)
@@ -38,10 +54,27 @@ var blasts: Array = []  # {at, r, step (when), cells, far}: gone off lately (to 
 var _not_blade := false  # what's hitting now is a shot or a blast, not his blade
 
 
-func _init(seed_ := 0, cards: Array = Acts.DECK, map_: Dictionary = KNIGHT_ROOM, first := 0, memory_ := {}) -> void:
+## carry: from the last floor ({floor, relics, hp}; none: the run's start).
+func _init(seed_ := 0, cards: Array = Acts.DECK, map_: Dictionary = KNIGHT_ROOM, first := 0, memory_ := {}, carry_ := {}) -> void:
 	super(seed_, Acts.CARD_RULES["hands"], map_, first, memory_)
+	floor_n = int(carry_.get("floor", 1))
+	hard = pow(1.0 + float(Acts.RUN["harder"]), floor_n - 1)
+	for f in foes:
+		f.max_hp = roundi(f.max_hp * hard)
+		f.hp = f.max_hp
+		var home := -1
+		for i in Array(map_.get("areas", [])).size():
+			if Rect2(map_["areas"][i]).has_point(f.post):
+				home = i
+		homes.append(home)
+	for r in carry_.get("relics", []):
+		_gain(r)
+	hero.hp = mini(int(carry_.get("hp", hero.max_hp)), hero.max_hp)
 	for i in cards.size():
 		deck.append({"n": i, "k": cards[i]})
+	made = cards.size()
+	for at in map_.get("chests", []):
+		chests.append({"at": at, "open": false})
 	_shuffle(deck)
 	for i in int(Acts.CARD_RULES["readied"]):
 		readied.append({})
@@ -78,6 +111,158 @@ func draw_card() -> void:
 		in_hand.append(deck.pop_back())
 
 
+## He's reached a chest: it opens.
+func _open(c: Dictionary) -> void:
+	c["open"] = true
+	if String(hero.cur.get("k", "")) == "move":
+		hero.cur = {}
+	_offer_now(_card_offer(Acts.RUN["room"]))
+
+
+## Offer o: now, or after what's offered already. He stops walking.
+func _offer_now(o: Array) -> void:
+	if o.is_empty():
+		return
+	if String(hero.cur.get("k", "")) == "move":
+		hero.cur = {}
+	if offer.is_empty():
+		offer = o
+	else:
+		rewards.append(o)
+
+
+## A rarity rolled from weights w (Acts.RUN).
+func _roll(w: Dictionary) -> String:
+	var total := 0
+	for k in w:
+		total += int(w[k])
+	var at := rng.randi_range(1, maxi(total, 1))
+	for k in w:
+		at -= int(w[k])
+		if at <= 0:
+			return k
+	return w.keys()[0]
+
+
+## The rarities to look in for rarity r: it, then down, then up.
+static func _from(r: String) -> Array:
+	var i := Acts.RARITIES.find(r)
+	var out := [r]
+	for j in range(i - 1, -1, -1):
+		out.append(Acts.RARITIES[j])
+	for j in range(i + 1, Acts.RARITIES.size()):
+		out.append(Acts.RARITIES[j])
+	return out
+
+
+## Every card he has, wherever it is.
+func every_card() -> Array:
+	var out := deck + in_hand + used
+	for c in readied + [weapon, shield, flame]:
+		if not c.is_empty():
+			out.append(c)
+	return out
+
+
+## The card keys there are of rarity r that could be offered (a unique one
+## he has can't), not counting `but`.
+func _cards_of(r: String, but: Array) -> Array:
+	var have := every_card().map(func(c): return c["k"])
+	var out := []
+	for k in Acts.CARDS:
+		if Acts.CARDS[k].get("rarity", "") == r and not k in but and not (r == "unique" and k in have):
+			out.append(k)
+	return out
+
+
+## Acts.RUN pick different cards, each's rarity rolled from weights w.
+func _card_offer(w: Dictionary) -> Array:
+	var ks := []
+	for i in int(Acts.RUN["pick"]):
+		for r in _from(_roll(w)):
+			var can := _cards_of(r, ks)
+			if not can.is_empty():
+				ks.append(can[rng.randi_range(0, can.size() - 1)])
+				break
+	return ks.map(func(k): return {"n": -1, "k": k})
+
+
+## n relics he hasn't got, each's rarity rolled from weights w.
+func _relic_offer(w: Dictionary, n: int) -> Array:
+	var ks := []
+	for i in n:
+		for r in _from(_roll(w)):
+			var can := Acts.RELICS.keys().filter(func(k): return Acts.RELICS[k]["rarity"] == r and not k in relics and not k in ks)
+			if not can.is_empty():
+				ks.append(can[rng.randi_range(0, can.size() - 1)])
+				break
+	return ks.map(func(k): return {"n": -1, "k": k, "relic": true})
+
+
+## Takes what's offered i: a card into his hand, or if that's full on top
+## of the deck (returns its n); a relic (-1).
+func take(i: int) -> int:
+	var o: Dictionary = offer[i]
+	_next_offer()
+	if o.get("relic", false):
+		_gain(o["k"])
+		wiggle["relics"] = 0.4
+		return -1
+	var c := {"n": made, "k": o["k"]}
+	made += 1
+	if in_hand.size() < int(Acts.CARD_RULES["most"]):
+		in_hand.append(c)
+	else:
+		deck.append(c)
+	return int(c["n"])
+
+
+func skip() -> void:
+	if not offer.is_empty() and offer[0].get("must", false):
+		return
+	_next_offer()
+
+
+func _next_offer() -> void:
+	offer = [] if rewards.is_empty() else rewards.pop_front()
+
+
+## Relic r is his: what it adds, and (once) what it does to the deck.
+func _gain(r: String) -> void:
+	relics.append(r)
+	var t: Dictionary = Acts.RELICS[r]
+	hero.max_hp += int(t.get("hp", 0))
+	hero.hp += int(t.get("hp", 0))
+	stamina_max += int(t.get("stamina", 0))
+	stamina += int(t.get("stamina", 0))
+	flasks_max += int(t.get("flasks", 0))
+	flasks += int(t.get("flasks", 0))
+	if t.get("graft", false):
+		for c in every_card():
+			if Acts.CARDS[c["k"]].get("rarity", "") != "common":
+				continue
+			var can := _cards_of("uncommon", [])
+			if can.is_empty():
+				can = _cards_of("common", [c["k"]])
+			if not can.is_empty():
+				c["k"] = can[rng.randi_range(0, can.size() - 1)]
+
+
+## Whether the boss is dead and all he gave has been taken: the floor's done.
+func floor_done() -> bool:
+	return boss_down and offer.is_empty()
+
+
+## What goes on to the next floor (CardDuel's carry_).
+func carry() -> Dictionary:
+	return {"floor": floor_n + 1, "relics": relics.duplicate(), "hp": hero.hp}
+
+
+## The keys of every card he has (the next floor's deck).
+func all_cards() -> Array:
+	return every_card().map(func(c): return c["k"])
+
+
 ## Whether he's hit enough for a new hand.
 func can_new_hand() -> bool:
 	return light_hits >= int(Acts.CARD_RULES["new hand"])
@@ -85,7 +270,7 @@ func can_new_hand() -> bool:
 
 ## His whole hand used, and a new one drawn. Takes no step.
 func new_hand() -> bool:
-	if not hero.idle() or result != "":
+	if not hero.idle() or result != "" or not offer.is_empty():
 		return false
 	if not can_new_hand():
 		wiggle["new hand"] = 0.4
@@ -93,7 +278,7 @@ func new_hand() -> bool:
 	light_hits = 0
 	used.append_array(in_hand)
 	in_hand = []
-	for i in int(Acts.CARD_RULES["fresh"]):
+	for i in int(Acts.CARD_RULES["fresh"]) + int(boon("draws", 0)):
 		draw_card()
 	return true
 
@@ -117,6 +302,8 @@ func card_of(k: String) -> Dictionary:
 				return c
 	elif k.begins_with("ready:"):
 		return readied[int(k.trim_prefix("ready:"))]
+	elif k.begins_with("offer:"):
+		return offer[int(k.trim_prefix("offer:"))]
 	elif k.begins_with("flame:"):
 		return flame
 	return {}
@@ -355,7 +542,7 @@ func _growing(k: String, c: Dictionary, t: Dictionary, at: Vector2) -> Dictionar
 
 ## Where an area aimed at `at` would grow: in range, this side of a wall.
 func spot(at: Vector2) -> Vector2:
-	var to := hero.pos + (at - hero.pos).limit_length(Acts.AREA_RANGE)
+	var to := hero.pos + (at - hero.pos).limit_length(Acts.AREA_RANGE * boon("reach", 1.0))
 	var out := hero.pos
 	for i in range(1, ceili(hero.pos.distance_to(to) / 2.0) + 1):
 		var q := hero.pos.move_toward(to, 2.0 * i)
@@ -424,6 +611,8 @@ func cost(k: String) -> int:
 
 
 func plan(k: String, at: Vector2) -> bool:
+	if not offer.is_empty():
+		return false
 	var c := card_of(k)
 	if c.is_empty():
 		if k.begins_with("card:") or k.begins_with("ready:"):
@@ -518,7 +707,7 @@ func _change(h: String, what: String) -> void:
 			used.append(shield)
 		in_hand.erase(c)
 		shield = c  # (it's used once it breaks)
-		blocks_left = int(data(c)["blocks"])
+		blocks_left = int(data(c)["blocks"]) + int(boon("blocks", 0))
 		shield_burnt = 0
 		gear["left"] = [data(c)["item"], data(c)["item"]]
 		return
@@ -548,7 +737,8 @@ func step() -> void:
 		st["ready"]["t"] = float(Acts.CARD_RULES["keep"])
 		readied[_free_slot()] = st["ready"]
 	if st.has("grow"):
-		areas.append({"k": st["grow"]["k"], "at": st["grow"]["at"], "left": int(Acts.AREAS[st["grow"]["k"]]["steps"]), "fire": false})
+		areas.append({"k": st["grow"]["k"], "at": st["grow"]["at"], "left": int(Acts.AREAS[st["grow"]["k"]]["steps"]), "fire": false,
+			"r": area_r(st["grow"]["k"])})
 		_use(st["card"])
 	if st.has("empties"):
 		used.append(readied[int(st["empties"])])
@@ -573,6 +763,49 @@ func step() -> void:
 			guard = false
 		if hero.idle():
 			hero.pose = rest(hero)
+	# A chest he's walked up to (not in the middle of something).
+	if result == "" and offer.is_empty() and (hero.idle() or String(hero.cur.get("k", "")) == "move"):
+		for c in chests:
+			if not c["open"] and hero.pos.distance_to(c["at"]) <= _radius(hero) + float(Acts.CHEST["r"]):
+				_open(c)
+				break
+	if map.has("boss"):
+		_rooms()
+
+
+## The run's rooms: one whose enemies are all dead gives its reward; the
+## boss dead, his (the fight isn't won: the floor goes on to the next).
+func _rooms() -> void:
+	if result == "lose":
+		return
+	for i in Array(map["areas"]).size():
+		if cleared.has(i) or i == int(map["boss"]):
+			continue
+		var mine := range(foes.size()).filter(func(j): return homes[j] == i)
+		if mine.is_empty() or mine.any(func(j): return foes[j].alive()):
+			continue
+		cleared[i] = true
+		_heal_room()
+		if i == int(map.get("elite", -1)):
+			var r := _relic_offer(Acts.RUN["elite relic"], 1)
+			if not r.is_empty():
+				r[0]["must"] = true
+				_offer_now(r)
+		_offer_now(_card_offer(Acts.RUN["room"]))
+	if result == "win" and not boss_down:
+		result = ""
+		boss_down = true
+		_heal_room()
+		_offer_now(_relic_offer(Acts.RUN["boss relic"], int(Acts.RUN["pick"])))
+		_offer_now(_card_offer(Acts.RUN["boss cards"]))
+
+
+## BLOOM: health back for a room cleared.
+func _heal_room() -> void:
+	var h := int(boon("heal", 0))
+	if h > 0 and hero.alive():
+		hero.hp = mini(hero.hp + h, hero.max_hp)
+		_number(hero.pos + Vector2(0, -10), "+%d" % h, Pal.INK)
 
 
 func _blocked(at: Vector2) -> void:
@@ -615,7 +848,14 @@ func _shoot(k: String, unload: String, u: Unit = null) -> void:
 		hero.cur["threw"] = true
 		swings = 0
 		hero.pose = pose_for(hero, current(hero), hero.cur)
-	for off in fan(k):
+	var offs := fan(k)
+	var sp := boon("split", 0.0)
+	if s["by"] == hero and sp > 0.0 and not Acts.SHOTS[k].get("thrown", false) and not Acts.SHOTS[k].get("flame", false):
+		var three := []
+		for off in offs:
+			three.append_array([off - deg_to_rad(sp), off, off + deg_to_rad(sp)])
+		offs = three
+	for off in offs:
 		var one := s.duplicate()
 		one["ang"] = float(s["ang"]) + off
 		one["p"] = shot_from(s["by"], one["ang"])
@@ -670,7 +910,17 @@ func _hurt(v: Unit, by: Unit, d: int) -> void:
 # ---------------------------------------------------------------- areas
 
 static func radius(a: Dictionary) -> float:
-	return float(Acts.AREAS[a["k"]]["r"])
+	return float(a.get("r", Acts.AREAS[a["k"]]["r"]))
+
+
+## How big an area k he grows now is (px round).
+func area_r(k: String) -> float:
+	return float(Acts.AREAS[k]["r"]) * boon("wider", 1.0)
+
+
+## BRIAR GRIP: his melee hits harder.
+func hit_times(v: Unit) -> float:
+	return super(v) * boon("hits", 1.0)
 
 
 ## Whether u's middle is in area a.

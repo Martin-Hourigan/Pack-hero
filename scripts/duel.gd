@@ -44,6 +44,10 @@ var step_n := 0
 var result := ""  # "", "win", "lose"
 var stamina := 0
 var flasks := 0
+var stamina_max := 0  # Acts.HERO's, and the relics'
+var flasks_max := 0
+var relics: Array = []  # Acts.RELICS keys he has
+var hard := 1.0  # the enemies' health and damage, times this (the floor)
 var rng := RandomNumberGenerator.new()
 var gear := {}  # hand -> [Acts.ITEMS key, Acts.ITEMS key]: its two slots
 var up := {"left": 0, "right": 0}  # the slot each hand holds
@@ -54,6 +58,7 @@ var shots: Array = []  # {k, p, from, ang, left (px it can still go), by}
 var gone: Array = []  # shots that ended this step (drawn for one more step)
 var target: Unit = null  # LOCK: the enemy locked on to (null = none)
 var guard := false  # GUARD: the hero's block is up
+var run := false  # RUN: he runs where he'd walk (not crouching, GUARD down), until he's out of stamina
 
 # Effects (the view draws them; they don't change play).
 var numbers: Array = []  # {p, s, life, col}
@@ -116,8 +121,10 @@ func _init(seed_ := 0, gear_ := Acts.HANDS, map_: Dictionary = KNIGHT_ROOM, firs
 	_settle("right")
 	hero = _add(hero_kind(), Vector2.ZERO, 0.0)
 	hero.side = "hero"
-	stamina = int(Acts.HERO["stamina"])
-	flasks = int(Acts.HERO["flasks"])
+	stamina_max = int(Acts.HERO["stamina"])
+	flasks_max = int(Acts.HERO["flasks"])
+	stamina = stamina_max
+	flasks = flasks_max
 	map = map_
 	memory = memory_
 	floors = Array(map.get("areas", [map.get("area", Rect2())])) + Array(map.get("halls", []))
@@ -173,6 +180,15 @@ func add_foe(k: String, at: Vector2, a: float) -> Unit:
 
 static func foe_data(u: Unit) -> Dictionary:
 	return Acts.FOES[u.kind]
+
+
+## What his relics make `field` (Acts.RELICS): the one that has it says
+## (none does: `none`).
+func boon(field: String, none: float) -> float:
+	for r in relics:
+		if Acts.RELICS[r].has(field):
+			return float(Acts.RELICS[r][field])
+	return none
 
 
 ## The hero's Acts.DUEL_UNITS entry.
@@ -300,10 +316,10 @@ func guard_spec() -> Dictionary:
 	return {}
 
 
-## Whether tool k, locked on, aims itself at the target: shots do; a
-## melee swing you still aim (its reach shows).
+## Whether tool k, locked on, aims itself at the target: every attack
+## (shots and swings), not ROLL or MOVE.
 func auto_aims(k: String) -> bool:
-	return spec(k).has("shot")
+	return spec(k).has("shot") or spec(k).has("live")
 
 
 ## The enemy whose body is at p, give or take `slack` px (null = none).
@@ -331,8 +347,37 @@ func two_tool() -> String:
 ## Crouches or stands up.
 func toggle_crouch() -> void:
 	hero.crouch = not hero.crouch
+	run = false
 	_look()
 	_sketches()
+
+
+## Whether running costs him nothing now: no enemy alive that's after him
+## or that he can see.
+func free_run() -> bool:
+	return not foes.any(func(f): return f.alive() and (f.aware or sees(f)))
+
+
+## Running, the stamina a step takes.
+func run_cost() -> int:
+	return 0 if free_run() else int(Acts.HERO["run_st"])
+
+
+## Walking or running; false (the bar wiggles) if he's too tired to run.
+func toggle_run() -> bool:
+	if not run and stamina < run_cost():
+		wiggle["stamina"] = 0.4
+		return false
+	run = not run
+	if run:
+		guard = false
+		if hero.crouch:
+			hero.crouch = false
+			_look()
+			_sketches()
+		if hero.idle():
+			hero.pose = rest(hero)
+	return true
 
 
 ## Turns GUARD on or off; false (it wiggles) if there's nothing to block with.
@@ -341,6 +386,7 @@ func toggle_guard() -> bool:
 		wiggle["guard"] = 0.4
 		return false
 	guard = not guard
+	run = false
 	hero.pose = rest(hero)
 	return true
 
@@ -489,29 +535,32 @@ func shape(k: String, at: Vector2) -> Dictionary:
 			if way.is_empty():
 				return {}
 			# A step's walk at a time along the way, round its corners.
+			# Running, only as many steps as he has the stamina for.
 			var speed := float(Acts.HERO["crouch_walk" if u.crouch else "walk"])
+			var runs := (stamina / run_cost() if run_cost() > 0 else 100000) if run else 0
 			var steps := []
 			var p := u.pos
 			var last := u.pos  # where the step before ended
-			var left := speed  # px this step can still go
+			var left := float(Acts.HERO["run"]) if runs > 0 else speed  # px this step can still go
 			for q in way:
 				while p.distance_to(q) > 0.01:
 					var nxt := p.move_toward(q, left)
 					left -= p.distance_to(nxt)
 					p = nxt
 					if left <= 0.01:
-						steps.append({"ph": "move", "to": p, "face": (p - last).angle()})
+						steps.append({"ph": "move", "to": p, "face": (p - last).angle(), "run": steps.size() < runs})
 						last = p
-						left = speed
+						left = float(Acts.HERO["run"]) if steps.size() < runs else speed
 			if last.distance_to(p) > 0.01:
-				steps.append({"ph": "move", "to": p, "face": (p - last).angle()})
+				steps.append({"ph": "move", "to": p, "face": (p - last).angle(), "run": steps.size() < runs})
 			return _act(k, steps)
 		"steer":
 			# One step's walk straight toward `at` (held down: steering).
 			if at.distance_to(u.pos) < 1.0:
 				return {}
-			var go := minf(float(Acts.HERO["crouch_walk" if u.crouch else "walk"]), at.distance_to(u.pos))
-			return _act("move", [{"ph": "move", "to": u.pos + Vector2.from_angle(aim) * go, "face": aim}])
+			var runs := run and stamina >= run_cost()
+			var go := minf(float(Acts.HERO["run" if runs else ("crouch_walk" if u.crouch else "walk")]), at.distance_to(u.pos))
+			return _act("move", [{"ph": "move", "to": u.pos + Vector2.from_angle(aim) * go, "face": aim, "run": runs}])
 		"roll":
 			var r: Dictionary = Acts.HERO["roll"]
 			var steps := []
@@ -684,6 +733,10 @@ func _idle(u: Unit) -> void:
 	var calm := float(foe_data(u)["walk"]) * Acts.CALM_WALK
 	if u.heard != Vector2.INF:
 		var there := u.pos.distance_to(u.heard) <= 2.0
+		if u.inspect and not there and u.pausing > 0:
+			u.pausing -= 1  # first it turns and looks
+			u.cur = _act("wait", [{"ph": "wait", "face": (u.heard - u.pos).angle()}])
+			return
 		if u.inspect and not there and _stroll(u, u.heard, float(foe_data(u)["walk"]) if u.rush else calm):
 			return
 		u.inspect = false
@@ -788,7 +841,9 @@ func step() -> void:
 		if int(u.cur.get("b", 1)) == 0 and _threat(u.cur):
 			foe_starts = true
 	var walking := String(hero.cur.get("k", "")) == "move"
-	var resting := not String(current(hero).get("ph", "")) in ["wind", "act", "rec", "roll", "drink", "reload"]
+	var running: bool = current(hero).get("run", false)
+	var paid := running and not free_run()
+	var resting := not paid and not String(current(hero).get("ph", "")) in ["wind", "act", "rec", "roll", "drink", "reload"]
 	for u in units:
 		if u.alive():
 			_do(u)
@@ -856,7 +911,12 @@ func step() -> void:
 	_burn()
 	if resting:
 		var back := int(Acts.HERO["guard_back" if guard else "stamina_back"])
-		stamina = mini(stamina + back, int(Acts.HERO["stamina"]))
+		stamina = mini(stamina + back, stamina_max)
+	if paid:
+		stamina = maxi(stamina - int(Acts.HERO["run_st"]), 0)
+		if stamina < run_cost():
+			run = false  # out of breath
+			wiggle["stamina"] = 0.4
 	# A walk stops when an enemy starts an attack: you choose again.
 	foe_started = foe_starts
 	if walking and foe_starts and String(hero.cur.get("k", "")) == "move":
@@ -1143,8 +1203,9 @@ func los(a: Vector2, b: Vector2, stops := SIGHT_STOPS, skip := []) -> bool:
 	return true
 
 
-## SOUND: how loud the hero is (what he holds added up; halved crouching).
-func noise() -> float:
+## SOUND: how loud the hero is (what he holds added up; halved crouching;
+## more running, or if `running`).
+func noise(running := false) -> float:
 	var n := 0.0
 	var counted := []
 	for h in ["left", "right"]:
@@ -1152,6 +1213,8 @@ func noise() -> float:
 		if not k in counted:
 			counted.append(k)
 			n += float(Acts.ITEMS[k].get("noise", 0))
+	if running or current(hero).get("run", false):
+		n += float(Acts.HERO["run_noise"]) * boon("quiet", 1.0)
 	return n / 2.0 if hero.crouch else n
 
 
@@ -1167,7 +1230,8 @@ static func heard(n: float, d: float) -> String:
 
 
 ## Enemy u hearing the hero make noise n: low, it turns to him; medium, it
-## walks over to look; loud, it goes over at its full walk. Not through
+## walks over to look; loud, it goes over at its full walk (but first it
+## turns and looks). Not through
 ## walls or closed doors.
 ## at: where it's from, if not the hero.
 func _hear(u: Unit, n: float, at := Vector2.INF) -> void:
@@ -1179,6 +1243,8 @@ func _hear(u: Unit, n: float, at := Vector2.INF) -> void:
 	u.heard = at
 	u.looking = 0
 	if how != "low":
+		if not u.inspect:
+			u.pausing = Acts.HEAR_LOOK  # (already going over: it keeps going)
 		u.inspect = true
 	if how == "loud":
 		u.rush = true
@@ -1511,6 +1577,8 @@ func damage_type(_by: Unit) -> String:
 
 
 func _hurt(v: Unit, by: Unit, d: int) -> void:
+	if v == hero and by != hero:
+		d = roundi(d * hard)
 	v.hp -= d
 	v.flash = 1.0
 	var col := Pal.DANGER if v == hero else Pal.INK
@@ -1563,6 +1631,8 @@ func _blocked(at: Vector2) -> void:
 
 ## What gets through a block: damage, but no knock back.
 func _chip(v: Unit, d: int) -> void:
+	if v == hero:
+		d = roundi(d * hard)
 	v.hp -= d
 	v.flash = 1.0
 	_number(v.pos + Vector2(0, -12), str(d), Pal.DANGER)

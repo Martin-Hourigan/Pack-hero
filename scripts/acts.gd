@@ -85,6 +85,9 @@ const ARENA := Rect2(12, 12, 360, 158)
 ## a pillar, the canopy only throws shade; skylights: Rect2s, holes in the
 ## roof; windows: {at (its top end, on the wall), len, side (the wall it's
 ## in: "east" or "west"), doorway (down to the ground)}. All PLACEHOLDER.
+## chests: where they stand (their middles): with cards, each holds a
+## choice of cards (as a cleared room's; none on the map for now).
+## elite: the area that's the elite room (RUN).
 const MAP := {
 	"areas": [Rect2(-160, 0, 520, 200), Rect2(420, 0, 420, 260), Rect2(400, 320, 460, 320), Rect2(0, 380, 360, 200)],
 	"halls": [Rect2(360, 80, 60, 40), Rect2(608, 260, 40, 60), Rect2(360, 460, 40, 40)],
@@ -116,6 +119,7 @@ const MAP := {
 		{"k": "torch", "at": Vector2(602, 256)}, {"k": "torch", "at": Vector2(654, 256)},
 		{"k": "torch", "at": Vector2(404, 454)}, {"k": "torch", "at": Vector2(404, 506)},
 		{"k": "campfire", "at": Vector2(700, 140)}],
+	"elite": 1,
 	"foes": [{"k": "soldier", "at": Vector2(250, 70)}, {"k": "soldier", "at": Vector2(270, 140)},
 		{"k": "soldier", "at": Vector2(720, 80)}, {"k": "spearman", "at": Vector2(740, 200)},
 		{"k": "archer", "at": Vector2(810, 140)},
@@ -163,12 +167,15 @@ const SHRUB_SIGHT := 40.0
 ## Crouching, they block your sight like a wall. PLACEHOLDER.
 const LOW_SHADOW := 8.0
 ## SOUND: the hero doing anything but waiting makes noise (his items' noise
-## added up, halved crouching) that reaches that many px. The outer
+## added up, halved crouching; running adds HERO "run_noise") that reaches
+## that many px. The outer
 ## NOISE_BAND px of it are low (an enemy turns to it), the next NOISE_BAND
 ## in medium (it walks over to look, at CALM_WALK), anything nearer loud
-## (it goes over at its full walk). Hearing never spots him: only sight.
+## (it goes over at its full walk); either way it first turns and looks
+## for HEAR_LOOK steps. Hearing never spots him: only sight.
 ## Walls and closed doors stop it. PLACEHOLDER.
 const NOISE_BAND := 30.0
+const HEAR_LOOK := 3  # PLACEHOLDER
 ## Line of sight is worked out in squares this many px across.
 const FOG := 4
 
@@ -260,6 +267,12 @@ const SWEEP_CHECKS := 6
 const HERO := {
 	"walk": 4.0,  # px a step
 	"crouch_walk": 2.0,  # px a step, crouching (PLACEHOLDER)
+	# RUN: px a step, and the stamina each takes (none comes back meanwhile);
+	# too little left, and he's walking again. With no enemy after him or in
+	# sight it's free (and stamina comes back). PLACEHOLDER.
+	"run": 8.0,
+	"run_st": 4,
+	"run_noise": 60.0,  # px running adds to how far he's heard (SOUND)
 	"stamina": 100,
 	"stamina_back": 4,  # a step, when not attacking, rolling or drinking
 	"guard_back": 2,  # instead, while GUARD is on
@@ -526,19 +539,19 @@ const BLAST_STEPS := 9
 const BLAST_LIGHT := {"lit": 3.2, "dim": 6.0, "full": 4}
 const HAND_THROW := {"clip": "dg_light", "wind": 2, "swing": 1, "rec": 1, "st": 0}
 const CARDS := {
-	"heavy": {"name": "HEAVY", "kind": "attack"},
-	"fire": {"name": "FIRE", "kind": "hand", "coat": "fire", "throw": "thrown fire", "st": 10},
-	"poison": {"name": "POISON", "kind": "hand", "coat": "poison", "throw": "thrown poison", "st": 10},
+	"heavy": {"name": "HEAVY", "rarity": "common", "kind": "attack"},
+	"fire": {"name": "FIRE", "rarity": "common", "kind": "hand", "coat": "fire", "throw": "thrown fire", "st": 10},
+	"poison": {"name": "POISON", "rarity": "common", "kind": "hand", "coat": "poison", "throw": "thrown poison", "st": 10},
 	"heavy bolt": {"name": "HEAVY BOLT", "kind": "ready", "item": "staff", "does": "heavy bolt", "shot": "druid bolt", "clip": "st_heavy", "steps": 9, "st": 40},
-	"poison darts": {"name": "POISON DARTS", "kind": "ready", "item": "crossbow", "does": "poison bolt", "shot": "poison dart", "clip": "xb_reload", "steps": 4, "st": 10},
-	"roots": {"name": "ENTANGLING ROOTS", "kind": "area", "area": "roots", "steps": 4, "st": 25},
-	"thorns": {"name": "THORNS", "kind": "area", "area": "thorns", "steps": 4, "st": 25},
-	"poison cloud": {"name": "POISON CLOUD", "kind": "area", "area": "poison cloud", "steps": 4, "st": 25},
-	"shield": {"name": "OAKEN SHIELD", "kind": "shield", "item": "kite shield", "blocks": 5, "st": 0},
-	"greatsword": {"name": "BONE GREATSWORD", "kind": "weapon", "item": "claymore", "swings": 5, "st": 0, "hurl": "thrown greatsword", "spin": 6},
-	"pike": {"name": "THORN PIKE", "kind": "weapon", "item": "pike", "swings": 5, "st": 0, "hurl": "thrown pike"},
-	"bow": {"name": "OAKEN BOW", "kind": "weapon", "item": "druid bow", "swings": 1, "st": 0, "hurl": "thrown bow"},
-	"ice dagger": {"name": "ICE DAGGER", "kind": "weapon", "item": "ice dagger", "swings": 5, "st": 0, "hurl": "ice dagger",
+	"poison darts": {"name": "POISON DARTS", "rarity": "common", "kind": "ready", "item": "crossbow", "does": "poison bolt", "shot": "poison dart", "clip": "xb_reload", "steps": 4, "st": 10},
+	"roots": {"name": "ENTANGLING ROOTS", "rarity": "common", "kind": "area", "area": "roots", "steps": 4, "st": 25},
+	"thorns": {"name": "THORNS", "rarity": "common", "kind": "area", "area": "thorns", "steps": 4, "st": 25},
+	"poison cloud": {"name": "POISON CLOUD", "rarity": "common", "kind": "area", "area": "poison cloud", "steps": 4, "st": 25},
+	"shield": {"name": "OAKEN SHIELD", "rarity": "common", "kind": "shield", "item": "kite shield", "blocks": 5, "st": 0},
+	"greatsword": {"name": "BONE GREATSWORD", "rarity": "common", "kind": "weapon", "item": "claymore", "swings": 5, "st": 0, "hurl": "thrown greatsword", "spin": 6},
+	"pike": {"name": "THORN PIKE", "rarity": "common", "kind": "weapon", "item": "pike", "swings": 5, "st": 0, "hurl": "thrown pike"},
+	"bow": {"name": "OAKEN BOW", "rarity": "common", "kind": "weapon", "item": "druid bow", "swings": 1, "st": 0, "hurl": "thrown bow"},
+	"ice dagger": {"name": "ICE DAGGER", "rarity": "common", "kind": "weapon", "item": "ice dagger", "swings": 5, "st": 0, "hurl": "ice dagger",
 		"throw": {"light": "ice dagger", "heavy": "heavy ice dagger"}},
 }
 ## What the druid calls what he's holding.
@@ -559,8 +572,52 @@ const AREAS := {
 const AREA_FIRE := 14
 const AREA_RANGE := 100.0  # px: how far off he can grow one
 ## The deck he starts with.
-const DECK := ["heavy", "heavy", "heavy", "fire", "fire", "poison", "bow", "bow",
-	"poison darts", "roots", "roots", "thorns", "poison cloud", "greatsword", "pike", "ice dagger", "shield", "shield"]
+const DECK := ["heavy", "heavy", "heavy", "heavy", "shield", "shield", "roots", "roots", "fire", "fire"]
+const CHEST := {"r": 7.0}  # how near (px, past his body) he opens one
+
+# ---------------------------------------------------------------- the run
+## How rare a card or relic is, and the colour it's marked with. A card's
+## is its CARDS "rarity" (one without is never offered). unique: only ever
+## one of it in your deck.
+const RARITY := {"common": "#a3a58f", "uncommon": "#5fa8d3", "rare": "#e0b84a", "unique": "#c86ad8"}
+const RARITIES := ["common", "uncommon", "rare", "unique"]
+## The run: the map's areas are rooms. Clearing one (every enemy that
+## started in it dead) offers `pick` cards to take one of (or skip), each
+## of a rarity rolled from `room` (weights; none of that rarity: the next
+## one down that has some). The elite room (MAP elite) gives a relic too,
+## no choice, its rarity rolled from `elite relic`. The boss: a choice of
+## `pick` relics (`boss relic`), then of `pick` cards (`boss cards`). Then
+## the next floor: the same map, its enemies `harder` (times) more health
+## and damage than the last one's; health carries over, the flasks fill.
+## All PLACEHOLDER.
+const RUN := {"pick": 3, "harder": 0.15,
+	"room": {"common": 70, "uncommon": 25, "rare": 5},
+	"elite relic": {"common": 2, "uncommon": 1},
+	"boss relic": {"rare": 1},
+	"boss cards": {"rare": 1}}
+## Relics: kept for the run, each changes something. does: what it says.
+## hp, stamina, flasks: that many more. quiet: running's noise times this.
+## hits: his LIGHT and HEAVY's damage times this. wider: areas' size times
+## this. reach: how far off he can grow one, times this. blocks: a shield
+## stops that many more hits. split: every shot of his (not thrown) goes
+## off three ways, this many degrees apart. heal: health back for each room
+## cleared. draws: a new hand has this many more. graft: once, when taken,
+## every common card in the deck becomes a random uncommon one (none yet:
+## a random other common one). All PLACEHOLDER.
+const RELICS := {
+	"moss soles": {"name": "MOSS SOLES", "rarity": "common", "does": "RUNNING IS HALF AS LOUD", "quiet": 0.5},
+	"oak heart": {"name": "OAK HEART", "rarity": "common", "does": "+40 HEALTH", "hp": 40},
+	"wind seed": {"name": "WIND SEED", "rarity": "common", "does": "+25 STAMINA", "stamina": 25},
+	"gourd": {"name": "SPARE GOURD", "rarity": "common", "does": "+1 FLASK", "flasks": 1},
+	"briar grip": {"name": "BRIAR GRIP", "rarity": "uncommon", "does": "LIGHT AND HEAVY HIT 20% HARDER", "hits": 1.2},
+	"deep soil": {"name": "DEEP SOIL", "rarity": "uncommon", "does": "AREAS GROW 25% WIDER", "wider": 1.25},
+	"far branch": {"name": "FAR BRANCH", "rarity": "uncommon", "does": "AREAS REACH 50% FURTHER", "reach": 1.5},
+	"ironbark": {"name": "IRONBARK", "rarity": "uncommon", "does": "SHIELDS STOP 2 MORE HITS", "blocks": 2},
+	"split seed": {"name": "SPLIT SEED", "rarity": "rare", "does": "EVERY SHOT SPLITS IN THREE", "split": 12.0},
+	"bloom": {"name": "BLOOM", "rarity": "rare", "does": "EVERY ROOM CLEARED HEALS 50", "heal": 50},
+	"quick sap": {"name": "QUICKSAP", "rarity": "rare", "does": "A NEW HAND DRAWS 2 MORE", "draws": 2},
+	"wild graft": {"name": "WILD GRAFT", "rarity": "rare", "does": "EVERY COMMON CARD IN YOUR DECK TURNS UNCOMMON", "graft": true},
+}
 ## deal: the cards he starts holding; most: the most he can hold; readied:
 ## how many at once; keep: s (while time's moving) a readied one lasts;
 ## draw: cards a LIGHT that hits draws; wind: steps of wind-up left on a

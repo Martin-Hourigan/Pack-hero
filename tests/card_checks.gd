@@ -24,6 +24,9 @@ func _process(_dt: float) -> bool:
 		_hurl()
 		_bow()
 		_new_hand()
+		_chests()
+		_floors()
+		_runs()
 		_day()
 		_taps()
 		print("DONE fails=%d" % fails)
@@ -298,7 +301,8 @@ func _run() -> void:
 	check(d.item_key("right") == "ice dagger" and d.used.size() == 1, "another weapon card replaces it")
 
 	# A long fight of anything: no card lost or doubled.
-	d = CardDuel.new(7)
+	var every: Array = Acts.CARDS.keys()
+	d = CardDuel.new(7, every)
 	var played := {}
 	for i in 3000:
 		d.hero.hp = d.hero.max_hp
@@ -315,13 +319,10 @@ func _run() -> void:
 		if d.hero.idle():
 			d.hero.cur = d.shape("wait", d.hero.pos)
 		d.step()
-		if _all(d) != Acts.DECK.size():
+		if _all(d) != every.size():
 			check(false, "cards lost or doubled", "step %d: %d" % [i, _all(d)])
 			return
-	var kinds := {}
-	for k in Acts.DECK:
-		kinds[k] = true
-	check(played.size() == kinds.size(), "3000 steps of anything: every card played, none lost", str(played.keys()))
+	check(played.size() == every.size(), "3000 steps of anything: every card played, none lost", str(played.keys()))
 
 
 ## Taps on the real screen, from the title.
@@ -681,6 +682,262 @@ func _bow() -> void:
 		m.free()
 
 
+## Chests: walked up to, they open; a card from one, or none.
+func _chests() -> void:
+	var map := {"area": Rect2(0, 0, 300, 160), "start": Vector2(60, 80), "foes": [{"k": "archer", "at": Vector2(290, 10)}], "chests": [Vector2(100, 80), Vector2(60, 140)]}
+	var d := CardDuel.new(1, Acts.DECK, map)
+	d.foes[0].hp = 100000
+	d.in_hand = []
+	var all := _all(d)
+	for i in 20:
+		if d.offer.is_empty() and d.hero.idle():
+			d.plan("move", Vector2(100, 80))
+		d.step()
+	var ks := {}
+	for c in d.offer:
+		ks[c["k"]] = true
+	check(d.offer.size() == 3 and ks.size() == 3 and d.chests[0]["open"] and not d.chests[1]["open"], "a chest walked up to: three different cards")
+	check(d.hero.idle() and not d.plan("wait", d.hero.pos), "he does nothing until one's chosen")
+	var k: String = d.offer[1]["k"]
+	var n := d.take(1)
+	check(d.in_hand.size() == 1 and d.in_hand[0] == {"n": n, "k": k} and _all(d) == all + 1 and d.offer.is_empty(), "taken: in his hand")
+	d.step()
+	check(d.offer.is_empty(), "an open chest stays open")
+	d.hero.pos = Vector2(60, 130)
+	d.step()
+	for i in 5 - d.in_hand.size():
+		d.draw_card()
+	all = _all(d)
+	k = d.offer[0]["k"]
+	d.take(0)
+	check(d.in_hand.size() == 5 and d.deck[-1]["k"] == k and _all(d) == all + 1, "his hand full: on top of the deck")
+	d.chests[0]["open"] = false
+	d.hero.pos = Vector2(100, 90)
+	d.step()
+	d.skip()
+	check(d.offer.is_empty() and _all(d) == all + 1 and d.plan("wait", d.hero.pos), "skipped: no card, and on he goes")
+	# On the screen: the first room cleared.
+	var m = load("res://scenes/duel.tscn").instantiate()
+	root.add_child(m)
+	m.touch = true
+	m.begin()
+	d = m.duel
+	for j in d.foes.size():
+		if d.homes[j] == 0:
+			d.foes[j].hp = 0
+	m.held = "wait"
+	m.u = 1.0
+	m._step()
+	check(m.offering() and m.held == "", "on the screen: the room's cards, nothing held any more")
+	var at: Vector2 = Rect2(m.offer_buttons()[2][0]).get_center()
+	var had := d.in_hand.size()
+	m._press(at)
+	check(m.chosen == 2 and d.in_hand.size() == had, "a card tapped: picked")
+	m._press(at)
+	check(d.in_hand.size() == had + 1 and m.card_stack()[-1] == d.in_hand[-1]["n"], "again: taken, in front of his hand")
+	m.free()
+
+
+## Kills the enemies that started in area i.
+func _clear(d: CardDuel, i: int) -> void:
+	for j in d.foes.size():
+		if d.homes[j] == i:
+			d.foes[j].hp = 0
+	d.step()
+
+
+## The run: rooms cleared give cards, the elite room a relic, the boss
+## relics and cards, then the next floor is harder.
+func _floors() -> void:
+	var d := CardDuel.new(1, Acts.DECK, Acts.MAP)
+	check(d.chests.is_empty(), "no chests on the map")
+	check(d.homes.count(0) > 0 and d.homes.count(1) > 0 and d.homes.count(2) > 0, "each room has its enemies")
+	_clear(d, 0)
+	check(d.offer.size() == 3 and d.offer.all(func(o): return not o.get("relic", false) and Acts.CARDS[o["k"]]["rarity"] == "common"),
+		"the first room cleared: three cards", str(d.offer))
+	d.take(0)
+	d.step()
+	check(d.offer.is_empty(), "only once")
+	_clear(d, 1)
+	check(d.offer.size() == 1 and d.offer[0]["relic"] and d.offer[0]["must"] and d.rewards.size() == 1, "the elite room: a relic, then cards")
+	var r: String = d.offer[0]["k"]
+	check(Acts.RELICS[r]["rarity"] in ["common", "uncommon"], "a common or uncommon one", r)
+	d.skip()
+	check(d.offer.size() == 1, "it can't be skipped")
+	check(d.take(0) == -1 and d.relics == [r] and d.offer.size() == 3 and d.rewards.is_empty(), "taken: his; then the cards")
+	d.skip()
+	d.knight.hp = 0
+	d.step()
+	check(d.result == "" and d.boss_down and d.offer.size() == 3 and d.offer.all(func(o): return o["relic"] and Acts.RELICS[o["k"]]["rarity"] == "rare"),
+		"the boss dead: a choice of three rare relics", str(d.offer))
+	check(not d.floor_done(), "not done yet")
+	var r2: String = d.offer[2]["k"]
+	d.take(2)
+	check(d.offer.size() == 3 and not d.offer[0].get("relic", false), "then cards (no rare ones yet: commons)")
+	var cards := d.every_card().size()
+	d.take(0)
+	check(d.floor_done() and d.relics == [r, r2], "then the floor's done")
+	d.hero.hp = 77
+	var d2 := CardDuel.new(1, d.all_cards(), Acts.MAP, 0, {}, d.carry())
+	check(d2.floor_n == 2 and d2.every_card().size() == cards + 1 and d2.relics == [r, r2], "the next floor: his cards and relics")
+	check(d2.hero.hp == mini(77, d2.hero.max_hp) and d2.flasks == d2.flasks_max, "his health carried over, the flasks full")
+	check(d2.knight.max_hp == roundi(600 * 1.15) and d2.knight.hp == d2.knight.max_hp, "enemies 15% more health", str(d2.knight.max_hp))
+	var d3 := CardDuel.new(1, Acts.DECK, Acts.MAP, 0, {}, {"floor": 3})
+	check(d3.knight.max_hp == roundi(600 * 1.15 * 1.15), "and more again on the one after")
+	d2.hero.hp = 500
+	d2.hero.max_hp = 500
+	d2._hurt(d2.hero, d2.foes[0], 100)
+	check(d2.hero.hp == 385, "and 15% more damage", str(d2.hero.hp))
+	# Relics.
+	d = CardDuel.new(1, Acts.DECK, Acts.MAP, 0, {}, {"relics": ["oak heart", "wind seed", "gourd"]})
+	check(d.hero.max_hp == 240 and d.hero.hp == 240 and d.stamina_max == int(Acts.HERO["stamina"]) + 25 and d.flasks_max == 3 and d.flasks == 3,
+		"OAK HEART, WIND SEED, SPARE GOURD")
+	d = CardDuel.new(1, Acts.DECK, Acts.MAP)
+	var loud := d.noise(true)
+	d._gain("moss soles")
+	check(is_equal_approx(d.noise(true), loud - float(Acts.HERO["run_noise"]) / 2.0), "MOSS SOLES: running half as loud")
+	var far := d.spot(d.hero.pos + Vector2(300, 0)).distance_to(d.hero.pos)
+	d._gain("far branch")
+	d._gain("deep soil")
+	check(d.spot(d.hero.pos + Vector2(300, 0)).distance_to(d.hero.pos) > far + 10.0, "FAR BRANCH: areas further off")
+	check(is_equal_approx(d.area_r("roots"), float(Acts.AREAS["roots"]["r"]) * 1.25), "DEEP SOIL: wider")
+	d = _with(["shield"])
+	d._gain("ironbark")
+	_play(d, "card:100")
+	check(d.blocks_left == int(Acts.CARDS["shield"]["blocks"]) + 2, "IRONBARK: two more hits", str(d.blocks_left))
+	d = _with([])
+	var plain := d.hit_times(d.knight)
+	d._gain("briar grip")
+	check(is_equal_approx(d.hit_times(d.knight), plain * 1.2), "BRIAR GRIP: 20% harder")
+	d = _with(["poison darts"], Vector2(-90, 0))
+	d._gain("split seed")
+	_play(d, "card:100")
+	d.plan("ready:0", d.knight.pos)
+	var most := 0
+	for i in 8:
+		_one(d)
+		most = maxi(most, d.shots.size() + d.gone.size())
+	check(most == 3 * CardDuel.fan("poison dart").size(), "SPLIT SEED: three of each shot", str(most))
+	d = CardDuel.new(1, Acts.DECK, Acts.MAP, 0, {}, {"relics": ["bloom"]})
+	d.hero.hp = 100
+	_clear(d, 0)
+	check(d.hero.hp == 150, "BLOOM: a room cleared heals")
+	d = CardDuel.new(1, Acts.DECK, Acts.MAP, 0, {}, {"relics": ["quick sap"]})
+	d.deck.append_array(range(10).map(func(i): return {"n": 200 + i, "k": "roots"}))
+	d.light_hits = int(Acts.CARD_RULES["new hand"])
+	d.new_hand()
+	check(d.in_hand.size() == mini(int(Acts.CARD_RULES["fresh"]) + 2, int(Acts.CARD_RULES["most"])), "QUICKSAP: a new hand draws more (as many as he can hold)")
+	d = CardDuel.new(1, Acts.DECK, Acts.MAP)
+	var was := d.all_cards()
+	d._gain("wild graft")
+	var now := d.all_cards()
+	var changed := 0
+	for i in was.size():
+		if was[i] != now[i]:
+			changed += 1
+	check(changed == was.size(), "WILD GRAFT: every common card changed (no uncommons yet: other commons)", str(now))
+	# On the screen: the boss's rewards, then the next floor.
+	var m = load("res://scenes/duel.tscn").instantiate()
+	root.add_child(m)
+	m.touch = true
+	m.begin()
+	m.duel.knight.hp = 0
+	m.held = "wait"
+	m.u = 1.0
+	m._step()
+	check(m.offering() and m.offer_buttons().size() == 4, "on the screen: three relics and SKIP")
+	for t in 2:
+		var at: Vector2 = Rect2(m.offer_buttons()[0][0]).get_center()
+		m._press(at)
+		m._press(at)
+	check(m.duel.floor_n == 2 and not m.offering() and m.duel.relics.size() == 1, "taken a relic and a card: the next floor", str(m.duel.floor_n))
+	m.free()
+
+
+## RUN: further a step than walking, for stamina, until it's gone.
+func _runs() -> void:
+	for way in ["move", "steer"]:
+		var d := CardDuel.new(1, Acts.DECK, {"area": Rect2(0, 0, 900, 160), "start": Vector2(40, 80), "foes": [{"k": "archer", "at": Vector2(890, 10)}]})
+		d.foes[0].cur = d._act("stagger", range(200).map(func(_i): return {"ph": "stagger"}))
+		d.foes[0].aware = true
+		d.toggle_guard()
+		d.toggle_run()
+		d.plan(way, Vector2(800, 80))
+		d.step()
+		check(is_equal_approx(d.hero.pos.x, 48.0) and d.stamina == 96, "running (%s): 8 px for 4 stamina" % way, "%s %d" % [d.hero.pos, d.stamina])
+		for i in 24:
+			if d.hero.idle():
+				d.plan(way, Vector2(800, 80))
+			d.step()
+		check(is_equal_approx(d.hero.pos.x, 240.0) and d.stamina == 0 and not d.run, "until it's gone (%s)" % way, "%s %d" % [d.hero.pos, d.stamina])
+		if d.hero.idle():
+			d.plan(way, Vector2(800, 80))
+		d.step()
+		check(is_equal_approx(d.hero.pos.x, 244.0) and d.stamina == 4, "then he walks, getting it back (%s)" % way, "%s %d" % [d.hero.pos, d.stamina])
+	var free := CardDuel.new(1, Acts.DECK, {"area": Rect2(0, 0, 900, 160), "start": Vector2(40, 80), "foes": [{"k": "archer", "at": Vector2(890, 10)}]})
+	free.foes[0].cur = free._act("stagger", range(200).map(func(_i): return {"ph": "stagger"}))
+	free.stamina = 50
+	free.toggle_run()
+	free.plan("move", Vector2(800, 80))
+	for i in 40:
+		free.step()
+	check(is_equal_approx(free.hero.pos.x, 360.0) and free.stamina == 100 and free.run, "no enemy about: running's free", "%s %d" % [free.hero.pos, free.stamina])
+	var d := CardDuel.new(1)
+	var quiet := d.noise()
+	d.hero.cur = d._act("move", [{"ph": "move", "to": d.hero.pos, "run": true}])
+	check(d.noise() == quiet + float(Acts.HERO["run_noise"]), "running: louder", "%s %s" % [quiet, d.noise()])
+	d.hero.cur = {}
+	d.toggle_crouch()
+	d.toggle_run()
+	check(d.run and not d.hero.crouch, "RUN: he stands up")
+	d.toggle_crouch()
+	check(not d.run, "CROUCH: no more running")
+	var m = load("res://scenes/duel.tscn").instantiate()
+	root.add_child(m)
+	m.touch = true
+	m.begin()
+	var tap := func(list: Array, id: String):
+		for b in list:
+			if b[1] == id:
+				m._press(Rect2(b[0]).get_center())
+	tap.call(m.buttons(), "move")
+	check(m.duel.run and m.menu == "", "MOVE tapped again: RUN")
+	tap.call(m.buttons(), "move")
+	check(not m.duel.run, "and again: WALK")
+	tap.call(m.buttons(), "settings")
+	tap.call(m.menu_buttons(), "walk:to")
+	check(m.walk == "to" and m.menu == "", "SETTINGS: how he walks")
+	# THUMBSTICK: the way it's pushed, not toward the finger.
+	for way in ["stick", "auto"]:
+		m.begin()
+		m.walk = way
+		var h: Vector2 = m.duel.hero.pos
+		var p: Vector2 = m.VIEW.get_center() + Vector2(0, 50)  # (below him)
+		m._press(p)
+		m.hover = p + Vector2(10, 0)
+		m.u = 1.0
+		m._steer()
+		check(m.held == "walk" and is_equal_approx(m.duel.hero.pos.x - h.x, 4.0) and absf(m.duel.hero.pos.y - h.y) < 0.01, "%s: pushed right, he walks right" % way, str(m.duel.hero.pos - h))
+		m.hover = p + Vector2(30, 0)
+		m.u = 1.0
+		h = m.duel.hero.pos
+		m._steer()
+		var ran: float = m.duel.hero.pos.x - h.x
+		check(is_equal_approx(ran, 8.0 if way == "auto" else 4.0), "%s: pushed far: %s" % [way, "runs" if way == "auto" else "still walks"], str(ran))
+		m.held = ""
+		m._let_go_walk()
+	# Locked on: the first tap shows it, the next (anywhere) does it, at him.
+	m.begin()
+	var d2: CardDuel = m.duel
+	d2.target = d2.foes[0]
+	m.tool = "right:light"
+	m._tap_view(m.VIEW.position + Vector2(10, 10))
+	check(m.aimed and d2.hero.idle(), "locked on: a tap shows the strike")
+	m._tap_view(m.VIEW.position + Vector2(200, 150))
+	check(not d2.hero.idle() and absf(angle_difference(float(d2.hero.cur["steps"][0]["face"]), (d2.foes[0].pos - d2.hero.pos).angle())) < 0.01, "the next, anywhere: done, at him")
+	m.free()
+
+
 func _new_hand() -> void:
 	var d := _with(["heavy", "fire"])
 	for i in 7:
@@ -690,6 +947,8 @@ func _new_hand() -> void:
 		d.hero.pos = d.knight.pos + Vector2(-18, 0)
 		_play(d, "right:light")
 	d.in_hand = [{"n": 100, "k": "heavy"}]
+	for i in 5:
+		d.deck.append({"n": 200 + i, "k": "roots"})
 	var all := _all(d)
 	check(d.new_hand() and d.in_hand.size() == 5 and _all(d) == all and d.used.any(func(c): return c["n"] == 100) and d.light_hits == 0, "7: the old hand's used, five new ones")
 

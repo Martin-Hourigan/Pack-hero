@@ -1135,3 +1135,118 @@ Not sure yet whether to go trick weapons or standard weapons, so the trick
 weapons are left off the gear screen (Acts.GEAR_OFF); they keep working,
 are kept up to date and are still tested. Take "TRICK WEAPONS" out of
 GEAR_OFF to bring them back.
+
+THE STARTING DECK (2026-12-15)
+==============================
+- It's to be a roguelike deck builder: he starts with a small plain deck and
+  finds the rest in a run.
+- The starting deck, 10 cards: HEAVY x4, OAKEN SHIELD x3, ENTANGLING ROOTS
+  x2, FIRE x1 (Claude's suggestion, OKed by Martin to try). No summoned
+  weapon in it: the first one's a find.
+- Changed (Martin): OAKEN SHIELD x2, not x3 (it's equipment, two is
+  enough), and a second FIRE: HEAVY x4, OAKEN SHIELD x2, ENTANGLING ROOTS
+  x2, FIRE x2.
+- To be found: POISON, POISON DARTS, POISON CLOUD, THORNS, OAKEN BOW, BONE
+  GREATSWORD, THORN PIKE, ICE DAGGER.
+BUILT: Acts.DECK.
+
+THE RUN: FLOORS, CHESTS, RELICS (2026-12-15)
+============================================
+DECIDED (Martin): Diablo style, not fight, room, fight: a floor is one
+continuous set of rooms. Some rooms have chests with cards in them, and some
+enemies drop things. Elites: a room of more dangerous, tailored enemies,
+perhaps a room tailored to them too. RELICS (passive items) are random; the
+rare ones come from bosses.
+DECIDED (Claude's suggestions, OKed by Martin)
+- A chest: pick 1 of 3 cards, or skip. 4 on the map there is: one in the
+  first area, one in the second, two in the third.
+- A card picked goes into his hand; if that's full, on top of the deck.
+- Most enemies drop nothing; a few carry a card you can see on them.
+- The boss beaten: down to the next floor. He dies: the run's over, back to
+  the starting 10.
+- Relics change how you play, not +10% damage. Ideas: roots poison who they
+  hold; summoned weapons last 2 more swings; a new hand after 5 LIGHTs; his
+  own fire doesn't hurt him.
+- The order: chests; enemies that carry a card; relics (about four); more
+  floors, shuffled each run.
+BUILT: the chests (Acts.MAP "chests", FINDS, CHEST; CardDuel _open, take,
+skip). Walked up to, it opens, and time waits. In it: 3 different ones of the
+eight he doesn't start with.
+NOT BUILT: the rest.
+
+ROOM REWARDS, RELICS, FLOORS (2026-12-15)
+=========================================
+DECIDED (Martin):
+- Chests out for now (the code's kept; none on the map).
+- Each room cleared: a choice of cards (pick 1 of 3 or skip). The elite room
+  (for testing: the second room, the first indoor one) gives a relic, no
+  choice, and a card choice too. Its enemies stay as they are for now.
+- The boss: a choice of rare (boss) relics, then a choice of rare cards.
+- Then the next floor: the same layout (a real floor will be bigger), 15%
+  harder: enemies' health and damage.
+- Rarity: cards are common, uncommon, rare or unique; every card now is
+  common (no cards just for the start). Relics: common, uncommon, rare.
+- Relics can change almost anything: damage, range, areas, shapes; some are
+  one-time things (e.g. every common card in the deck made uncommon). Rare
+  ones make bigger changes; common and uncommon mostly change numbers.
+- Martin will hand-make the uncommon / rare / unique cards. The relics:
+  Claude's assumptions (below).
+ASSUMED (Claude; to be changed by Martin): all of Acts.RUN and Acts.RELICS.
+- Room cards: each one's rarity rolled 70 common / 25 uncommon / 5 rare; none
+  of that rarity yet: the next one down. So every offer is commons for now,
+  and the boss's "rare cards" are commons too until there are rare ones.
+- Unique cards: never offered once he has one. (None yet.)
+- The elite relic: common 2 : uncommon 1. Boss: 3 rare ones he hasn't got.
+- Harder compounds: floor 2 x1.15, floor 3 x1.32. Health carries over;
+  flasks fill; seen ground's forgotten.
+- Relics: MOSS SOLES (running half as loud), OAK HEART (+40 health), WIND
+  SEED (+25 stamina), SPARE GOURD (+1 flask); uncommon: BRIAR GRIP (LIGHT and
+  HEAVY 20% harder), DEEP SOIL (areas 25% wider), FAR BRANCH (areas reach 50%
+  further), IRONBARK (shields stop 2 more hits); rare: SPLIT SEED (every shot
+  goes three ways), BLOOM (each room cleared heals 50), QUICKSAP (a new hand
+  draws 2 more), WILD GRAFT (once: every common card becomes uncommon; with
+  none yet, a random other common).
+- The relics he has: gems by the flasks, in their rarity's colour. A card's
+  rarity: a line along its bottom. FLOOR N at the top right.
+BUILT: all of the above (CardDuel _rooms, _card_offer, _relic_offer, take,
+_gain, carry, all_cards; duel_main next_floor). HEAVY BOLT has no rarity, so
+it's never offered.
+NOT BUILT: a way to see what a relic you have does (tapping its gem?); a
+deck view; removing cards; tailored elites.
+
+RUN (2026-12-15)
+================
+DECIDED (Martin): a way to run, using stamina, that gets real distance. MOVE
+tapped again is walk / run; the ways of walking (WALK TO, HOLD, 1 STEP) are
+in SETTINGS, under WALK.
+BUILT, both modes: Duel.run, toggle_run; MOVE tapped again swaps WALK and RUN
+(with just the two, Martin's happy for it to swap, not open a menu); the
+ways of walking only in SETTINGS at the bottom left (kept in
+user://settings.cfg). Running stands him up and drops GUARD; out of stamina
+he's walking again. Like a walk, it stops when an enemy starts an attack.
+PLACEHOLDER: 8 px a step (a walk's 4), 4 stamina a step, none coming back
+meanwhile: 25 steps, 200 px, from full.
+DECIDED (Martin): with no enemies around (a room cleared) running costs no
+stamina. BUILT: free when no enemy alive is after him or in his sight
+(stamina comes back meanwhile).
+DECIDED (Martin): running is louder. BUILT: it adds 60 px to how far he's
+heard (PLACEHOLDER; the druid's own noise is 15), shown by the SOUND rings
+while RUN is on. Martin: relics (trinkets) could change sound, among all
+sorts of other effects.
+DECIDED (Martin): a sound is first a turn and look, then investigate.
+BUILT: one it'll go over to (medium or loud), it first turns and looks for
+3 steps (PLACEHOLDER; Acts.HEAR_LOOK); heard again while going over, it
+keeps going. A low one is still only a turn and look.
+
+LOCKED ON, THUMBSTICK (2026-12-15)
+==================================
+DECIDED (Martin)
+- Locked on, an attack aims at the enemy and can't be aimed elsewhere: a tap
+  on the board shows where it'll strike, the next tap does it.
+- A way of walking where holding the board makes a thumbstick where you
+  touched, to steer by; THUMBSTICK AUTO walks or runs by how far it's
+  pushed, THUMBSTICK leaves RUN to MOVE.
+BUILT: Duel.auto_aims: every attack (shots, swings), not ROLL or MOVE.
+SETTINGS: THUMBSTICK, THUMBSTICK AUTO. PLACEHOLDER: the ring 18 px across
+the middle (past it, AUTO runs); out of stamina it walks until the stick's
+let back inside the ring.

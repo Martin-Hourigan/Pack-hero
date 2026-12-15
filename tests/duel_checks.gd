@@ -280,7 +280,7 @@ func _hero() -> void:
 	var a := d.shape("right:bolt", d.hero.pos + Vector2(0, -50))
 	check(is_equal_approx(float(a["steps"][0]["face"]), (d.knight.pos - d.hero.pos).angle()), "locked on: a shot aims at him")
 	var sw := d.shape("left:light", d.hero.pos + Vector2(0, -50))
-	check(is_equal_approx(float(sw["steps"][0]["face"]), -PI / 2.0), "locked on: a swing goes where you aim")
+	check(is_equal_approx(float(sw["steps"][0]["face"]), (d.knight.pos - d.hero.pos).angle()), "locked on: a swing aims at him too")
 	d.plan("move", d.hero.pos + Vector2(0, 30))
 	d.step()
 	check(absf(angle_difference(d.hero.ang, (d.knight.pos - d.hero.pos).angle())) < 0.01, "locked on: walking, he faces him")
@@ -654,6 +654,11 @@ func _hiding() -> void:
 	check(e.inspect and not e.aware, "medium: it goes to look")
 	d.hero.pos = Vector2(40, 100)  # gone, out of its sight
 	var was := e.pos.distance_to(e.heard)
+	var stood := e.pos
+	for i in Acts.HEAR_LOOK:
+		_still(d, 1)
+		d.step()
+	check(e.pos == stood and absf(angle_difference(e.ang, (e.heard - e.pos).angle())) < 0.2, "first it turns and looks, where it stands", str(e.pos))
 	for i in 4:
 		_still(d, 1)
 		d.step()

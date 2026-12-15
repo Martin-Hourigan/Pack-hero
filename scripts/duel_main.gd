@@ -17,6 +17,12 @@ extends Node2D
 ## --deal=heavy,bow (his hand), --ready=heavy_bolt (readied),
 ## --keep=N (s it has left), --grow=roots,thorns (by the first enemy; with
 ## --lit burning); --room, --foes and --sun as below.
+## Walking up to a chest opens it: tap (or 1-3) a card in it, then again
+## to take it, or SKIP (S).
+## Locked on, attacks aim at the enemy: on the phone the first tap (anywhere
+## on the view) shows the strike, the next does it.
+## MOVE again (while it's the tool) is RUN, and again WALK. SETTINGS, at the
+## bottom left: how MOVE walks (WALKS), kept in user://settings.cfg.
 ## The rest of this is the weapons mode. The update button checks GitHub for a newer APK.
 ## Gear (before the knight): two slots a hand down each side (the top one
 ## held first), between them a list of every item, a line each, under
@@ -120,12 +126,22 @@ var aimed := false  # touch: a spot has been tapped
 var held := ""  # the button being held down
 var waited_at := 0.0  # clock when a held WAIT last waited
 var step_t := STEP_T  # s the step being shown takes on screen
-## MOVE's way of walking (tap MOVE again to choose): "to" (tap a spot:
+## MOVE's way of walking (SETTINGS): "to" (tap a spot:
 ## walk there), "hold" (held down: walk straight toward it, a step at a
-## time, until let go), "step" (one step toward where you tap).
+## time, until let go), "step" (one step toward where you tap), "stick"
+## (held down: a thumbstick where you pressed; he walks the way you push
+## it, a step at a time, until let go), "auto" (the same, and pushed out
+## past STICK_RUN he runs, short of it he walks).
 var walk := "hold"
-const WALKS := [["to", "WALK TO"], ["hold", "HOLD"], ["step", "1 STEP"]]
-var menu := ""  # the hand whose menu is open ("left", "right")
+const WALKS := [["to", "WALK TO"], ["hold", "HOLD"], ["step", "1 STEP"], ["stick", "THUMBSTICK"], ["auto", "THUMBSTICK AUTO"]]
+const STICKS := ["stick", "auto"]
+const STICK_DEAD := 3.0  # px it's pushed before he goes
+const STICK_RUN := 18.0  # px: the thumbstick's ring (THUMBSTICK AUTO: runs past it). PLACEHOLDER.
+var stick_tired := false  # THUMBSTICK AUTO ran him out of stamina: walking until it's let back in
+const SETTINGS := "user://settings.cfg"
+const SETTINGS_AT := Rect2(28, 194, 52, 18)
+var menu := ""  # the hand whose menu is open ("left", "right"), or "settings"
+var chosen := -1  # the card in an open chest you've tapped once
 var picking := false  # LOCK tapped: tap an enemy to lock on
 var slot := "right0"  # the gear screen's slot being filled
 var gear_scroll := 0.0  # px the gear screen's list is scrolled down
@@ -147,6 +163,11 @@ func _ready() -> void:
 		var kv := String(a).trim_prefix("--").split("=")
 		flags[kv[0]] = kv[1] if kv.size() > 1 else "1"
 	touch = OS.has_feature("mobile") or flags.has("touch")
+	var cfg := ConfigFile.new()
+	if DisplayServer.get_name() != "headless" and cfg.load(SETTINGS) == OK:
+		var w := String(cfg.get_value("walk", "way", walk))
+		if WALKS.any(func(x): return x[0] == w):
+			walk = w
 	view = DuelView.new()
 	view.main = self
 	add_child(view)
@@ -265,6 +286,8 @@ func begin() -> void:
 	aimed = false
 	menu = ""
 	picking = false
+	chosen = -1
+	held = ""
 	pan = Vector2.ZERO
 
 
@@ -351,6 +374,12 @@ func _step() -> void:
 	if held == "walk" and duel.foe_started:
 		held = ""  # an enemy's attack: steering stops until pressed again
 		pressed_at = Vector2.INF
+	if offering():
+		held = ""
+		pressed_at = Vector2.INF
+		menu = ""
+		picking = false
+		chosen = -1
 
 
 ## What the tool does: MOVE walking a step at a time is "steer".
@@ -358,18 +387,100 @@ func tool_k() -> String:
 	return "steer" if tool == "move" and walk != "to" else tool
 
 
-## The name of MOVE's way of walking.
-func walk_name() -> String:
-	for w in WALKS:
-		if w[0] == walk:
-			return w[1]
-	return ""
+## Whether he's opened a chest and there's a card to choose.
+func offering() -> bool:
+	return cards and duel != null and not (duel as CardDuel).offer.is_empty()
 
 
-## A held MOVE: a step straight toward where it's held.
+## The open chest's cards, side by side on the view, and SKIP: [rect, id,
+## label].
+func offer_buttons() -> Array:
+	var out := []
+	var n := (duel as CardDuel).offer.size()
+	var w := CARD_AT.size.x - 8.0
+	var x := VIEW.position.x + roundf((VIEW.size.x - n * w - (n - 1) * 3.0) / 2.0)
+	for i in n:
+		out.append([Rect2(x + (w + 3.0) * i, 62, w, CARD_AT.size.y), "offer:%d" % i, ""])
+	if not (duel as CardDuel).offer[0].get("must", false):
+		out.append([Rect2(VIEW.get_center().x - 30, 142, 60, 18), "skip", "SKIP" if touch else "S SKIP"])
+	return out
+
+
+## A card in the chest (or SKIP) tapped: a card twice, to take it.
+func _offer_tap(id: String) -> void:
+	var d: CardDuel = duel
+	if id == "skip":
+		d.skip()
+	elif id.begins_with("offer:"):
+		var i := int(id.trim_prefix("offer:"))
+		if i >= d.offer.size():
+			return
+		if chosen != i:
+			chosen = i
+			return
+		front = d.take(i)
+	else:
+		return
+	chosen = -1
+	if d.floor_done():
+		next_floor()
+
+
+## The boss's rewards taken: the next floor, the same map again, with all
+## he's got (CardDuel carry()); what's been seen is forgotten.
+func next_floor() -> void:
+	var d: CardDuel = duel
+	memory_cards = {}
+	duel = CardDuel.new(int(flags.get("seed", "0")), d.all_cards(), d.map, 0, memory_cards, d.carry())
+	duel.time = day_t
+	tool = "move"
+	u = 1.0
+	aimed = false
+	menu = ""
+	picking = false
+	chosen = -1
+	held = ""
+	pan = Vector2.ZERO
+
+
+func _set_walk(w: String) -> void:
+	walk = w
+	if DisplayServer.get_name() == "headless":
+		return
+	var cfg := ConfigFile.new()
+	cfg.load(SETTINGS)
+	cfg.set_value("walk", "way", w)
+	cfg.save(SETTINGS)
+
+
+## A held MOVE: a step straight toward where it's held (a thumbstick: the
+## way it's pushed).
 func _steer() -> void:
-	if act("steer", aim()):
+	var at := aim()
+	if walk in STICKS:
+		var push := hover - pressed_at
+		if pressed_at == Vector2.INF or push.length() < STICK_DEAD:
+			return
+		at = duel.hero.pos + push.normalized() * 50.0
+		if walk == "auto":
+			var far := push.length() >= STICK_RUN
+			if not far:
+				stick_tired = false
+				duel.run = false
+			elif not duel.run and not stick_tired:
+				stick_tired = not duel.toggle_run()
+	var was_running: bool = duel.run
+	if act("steer", at):
 		step_t = STEER_T
+	if walk == "auto" and was_running and not duel.run:
+		stick_tired = true  # out of breath
+
+
+## Let go of a held MOVE.
+func _let_go_walk() -> void:
+	if walk == "auto":
+		duel.run = false
+		stick_tired = false
 
 
 func _notification(what: int) -> void:
@@ -400,6 +511,8 @@ func _unhandled_input(ev: InputEvent) -> void:
 			_press(get_global_mouse_position())
 		else:
 			var steered := held == "walk"
+			if steered:
+				_let_go_walk()
 			if held == "draw":
 				(duel as CardDuel).loose()
 				aimed = false
@@ -461,6 +574,7 @@ func buttons() -> Array:
 			out.append([CARD_PLACES["right:throw"], "right:throw", "THROW" if touch else "V THROW"])
 		out.append([CARD_PLACES["new hand"], "new hand", "NEW HAND" if touch else "N NEW HAND"])
 		out.append([CARD_PLACES["back"], "back", "<"])
+		out.append([SETTINGS_AT, "settings", "SETTINGS"])
 		return out
 	for t in TOOLS:
 		var id: String = t[1]
@@ -473,6 +587,7 @@ func buttons() -> Array:
 		out.append([PLACES[id], id, label if touch else "%s %s" % [t[0], label]])
 	out.append([PLACES["wait"], "wait", "WAIT" if touch else "SPC WAIT"])
 	out.append([PLACES["back"], "back", "<"])
+	out.append([SETTINGS_AT, "settings", "SETTINGS"])
 	return out
 
 
@@ -607,10 +722,10 @@ func _hand_key(h: String) -> String:
 func menu_buttons() -> Array:
 	if menu == "":
 		return []
-	if menu == "move":
-		var out := []
+	if menu == "settings":
+		var out := [[Rect2(VIEW.position.x + 2.0, 104, 80, 11), "head", "WALK"]]
 		for i in WALKS.size():
-			out.append([Rect2(VIEW.position.x + 2.0, (CARD_PLACES if cards else PLACES)["move"].position.y + 18 * i, 80, 16), "walk:" + WALKS[i][0], WALKS[i][1]])
+			out.append([Rect2(VIEW.position.x + 2.0, 116 + 16 * i, 80, 14), "walk:" + WALKS[i][0], WALKS[i][1]])
 		return out
 	var at := Rect2()
 	for b in buttons():
@@ -746,6 +861,9 @@ func _press(p: Vector2) -> void:
 			"back":
 				_to_title()
 		return
+	if offering() and duel.result == "":
+		_offer_tap(_hit(offer_buttons(), p))
+		return
 	if duel.day != null and DAY_BAR.has_point(p):
 		if p.x < DAY_BAR.position.x + DAY_BUTTON:
 			day_runs = not day_runs
@@ -761,10 +879,10 @@ func _press(p: Vector2) -> void:
 		var was := menu
 		menu = ""
 		if m.begins_with("walk:"):
-			walk = m.trim_prefix("walk:")
+			_set_walk(m.trim_prefix("walk:"))
 			return
-		if was == "move" and _hit(buttons(), p) == "move":
-			return  # MOVE again: just closed
+		if m == "head" or (_hit(buttons(), p) == was):
+			return  # just closed
 		if m != "":
 			if duel.spec(m).has("reload") or duel.spec(m).has("change"):
 				act(m, duel.hero.pos)
@@ -784,7 +902,7 @@ func _press(p: Vector2) -> void:
 		return
 	var b := _hit(buttons(), p)
 	if b == "" and VIEW.has_point(p):
-		if tool == "move" and walk == "hold" and not picking:
+		if tool == "move" and (walk == "hold" or walk in STICKS) and not picking:
 			pressed_at = p  # steering until let go
 			hover = p
 			held = "walk"
@@ -809,7 +927,9 @@ func _press(p: Vector2) -> void:
 	elif b == "new hand":
 		_new_hand()
 	elif b == "move" and tool == "move":
-		menu = "move"  # MOVE again: how to walk
+		duel.toggle_run()  # MOVE again: RUN, or WALK
+	elif b == "settings":
+		menu = "settings"
 	elif b != "":
 		tool = b
 		aimed = false
@@ -820,7 +940,7 @@ func _press(p: Vector2) -> void:
 func _draw_bow(p: Vector2) -> bool:
 	if not cards or picking or not (duel as CardDuel).draws_bow(tool):
 		return false
-	if touch and duel.target == null and not (aimed and p.distance_to(hover) <= SAME_TAP):
+	if touch and not (aimed and (duel.target != null or p.distance_to(hover) <= SAME_TAP)):
 		return false
 	hover = p
 	(duel as CardDuel).drawing = true
@@ -841,8 +961,15 @@ func _tap_view(p: Vector2) -> void:
 			duel.target = e
 			picking = false
 		return  # (anywhere else: still picking)
-	if not touch or (duel.target != null and duel.auto_aims(tool)):
+	if not touch:
 		act(tool_k(), to_world(p))
+	elif duel.target != null and duel.auto_aims(tool):
+		# Locked on: tap once to see it, again (anywhere) to do it.
+		if not aimed:
+			hover = p
+			aimed = true
+		elif act(tool_k(), aim()):
+			aimed = false
 	elif aimed and p.distance_to(hover) <= SAME_TAP:
 		if act(tool_k(), aim()):
 			aimed = false
@@ -880,6 +1007,14 @@ func _key(k: int, echo: bool) -> void:
 		if (k == KEY_SPACE or k == KEY_ENTER) and not echo:
 			begin()
 		return
+	if offering():
+		if echo:
+			return
+		if k == KEY_S:
+			_offer_tap("skip")
+		elif k >= KEY_1 and k <= KEY_9:
+			_offer_tap("offer:%d" % (k - KEY_1))
+		return
 	if cards and k != KEY_SPACE:
 		if not echo:
 			_card_key(k)
@@ -894,7 +1029,7 @@ func _key(k: int, echo: bool) -> void:
 			var h := _hand_key(t.trim_prefix("hand:"))
 			menu = "" if menu == h else h
 		elif t == "move" and tool == "move":
-			menu = "" if menu == "move" else "move"
+			duel.toggle_run()
 		else:
 			tool = t
 			menu = ""
@@ -913,7 +1048,7 @@ func _card_key(k: int) -> void:
 		if t == "flask":
 			act(t, duel.hero.pos)
 		elif t == "move" and tool == "move":
-			menu = "" if menu == "move" else "move"
+			duel.toggle_run()
 		else:
 			tool = t
 			menu = ""
