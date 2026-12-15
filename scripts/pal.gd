@@ -89,6 +89,24 @@ static func text(ci: CanvasItem, at: Vector2, s: String, col: Color, scale := 1)
 	if font != null:
 		_note(ci, {"at": ci.get_global_transform_with_canvas() * at, "s": title(s), "col": col, "scale": scale})
 		return width(s, scale)
+	return block(ci, at, s, col, scale)
+
+
+## A number in the world (damage, attack order, steps): blocky, unless
+## SETTINGS says in the font.
+static var nums_block := true
+
+
+static func num(ci: CanvasItem, at: Vector2, s: String, col: Color) -> int:
+	return block(ci, at, s, col) if nums_block else text(ci, at, s, col)
+
+
+static func num_width(s: String) -> int:
+	return block_width(s) if nums_block else width(s)
+
+
+## Always the pixel font, whatever the font.
+static func block(ci: CanvasItem, at: Vector2, s: String, col: Color, scale := 1) -> int:
 	var x := int(at.x)
 	var y := int(at.y)
 	for ch in s.to_upper():
@@ -104,6 +122,10 @@ static func text(ci: CanvasItem, at: Vector2, s: String, col: Color, scale := 1)
 static func width(s: String, scale := 1) -> int:
 	if font != null:
 		return ceili(font.get_string_size(title(s), HORIZONTAL_ALIGNMENT_LEFT, -1, int(FONTS[font_k]["size"]) * scale).x / 2.0)
+	return block_width(s, scale)
+
+
+static func block_width(s: String, scale := 1) -> int:
 	var n := 0
 	for ch in s.to_upper():
 		n += 6 if WIDE.has(ch) else 4

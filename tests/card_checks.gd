@@ -914,22 +914,35 @@ func _runs() -> void:
 	tap.call(m.buttons(), "move")
 	check(not m.duel.run, "and again: WALK")
 	tap.call(m.buttons(), "settings")
-	tap.call(m.menu_buttons(), "walk:to")
-	check(m.walk == "to" and m.menu == "", "SETTINGS: how he walks")
+	check(m.settings_open, "SETTINGS tapped: its screen")
+	var t0: float = m.world
+	m.held = "wait"
+	m._process(0.1)
+	check(m.world == t0, "the fight waits under it")
+	tap.call(m.settings_buttons(), "walk:to")
+	tap.call(m.settings_buttons(), "back")
+	check(m.walk == "to" and not m.settings_open, "SETTINGS: how he walks, then BACK")
 	m.touch = false
 	m.typed = true
 	check(m.buttons().any(func(b): return String(b[2]).begins_with("W ")), "keys used: the key letters show")
 	m.typed = false
 	check(not m.buttons().any(func(b): return String(b[2]).begins_with("W ")), "the screen touched: they don't")
 	tap.call(m.buttons(), "settings")
-	tap.call(m.menu_buttons(), "keys:on")
+	tap.call(m.settings_buttons(), "keys:on")
+	m.settings_open = false
 	check(m.keys == "on" and m.buttons().any(func(b): return String(b[2]).begins_with("W ")), "SETTINGS: key letters ON")
 	tap.call(m.buttons(), "settings")
-	tap.call(m.menu_buttons(), "keys:off")
+	tap.call(m.settings_buttons(), "keys:off")
+	m.settings_open = false
 	m.typed = true
 	check(not m.buttons().any(func(b): return String(b[2]).begins_with("W ")), "SETTINGS: key letters OFF")
 	m.keys = "auto"
 	m.touch = true
+	tap.call(m.buttons(), "settings")
+	tap.call(m.settings_buttons(), "nums:font")
+	check(m.nums == "font" and not Pal.nums_block, "SETTINGS: world numbers in the font")
+	tap.call(m.settings_buttons(), "nums:blocky")
+	m.settings_open = false
 	Pal.use("metamorphous")
 	check(Pal.title("OAKEN SHIELD") == "Oaken Shield" and Pal.width("OAKEN SHIELD") > 0, "a font: each word a capital, measured in it")
 	Pal.use("")

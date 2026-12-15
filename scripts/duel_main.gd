@@ -149,9 +149,14 @@ var typed := true  # AUTO: keys used last (not the screen)
 ## SETTINGS: the text's font (Pal.FONTS, "" = the pixel font).
 const FONT_SHOWS := [["", "PIXEL"], ["eagle lake", "EAGLE LAKE"], ["grenze", "GRENZE"], ["metamorphous", "METAMORPHOUS"]]
 var font_k := "metamorphous"
+## SETTINGS: the numbers in the world (damage, attack order, steps) blocky
+## or in the font.
+const NUM_SHOWS := [["blocky", "BLOCKY"], ["font", "SAME AS FONT"]]
+var nums := "blocky"
+var settings_open := false  # the SETTINGS screen (over whatever's on; the fight waits)
 var fine: FineScreen = null  # (none headless: the pixel font)
 const SETTINGS_AT := Rect2(28, 194, 52, 18)
-var menu := ""  # the hand whose menu is open ("left", "right"), or "settings"
+var menu := ""  # the hand whose menu is open ("left", "right")
 var chosen := -1  # the card in an open chest you've tapped once
 var picking := false  # LOCK tapped: tap an enemy to lock on
 var slot := "right0"  # the gear screen's slot being filled
@@ -181,6 +186,8 @@ func _ready() -> void:
 			walk = w
 		keys = String(cfg.get_value("keys", "show", keys))
 		font_k = String(cfg.get_value("text", "font", font_k))
+		nums = String(cfg.get_value("text", "numbers", nums))
+	Pal.nums_block = nums == "blocky"
 	if DisplayServer.get_name() != "headless":
 		_fine.call_deferred()
 	view = DuelView.new()
@@ -318,7 +325,7 @@ func _process(dt: float) -> void:
 		aimed = true
 	if not touch:
 		Input.mouse_mode = Input.MOUSE_MODE_HIDDEN if mode == "duel" and picking else Input.MOUSE_MODE_VISIBLE
-	if mode == "duel":
+	if mode == "duel" and not settings_open:
 		var moving := duel.result == "" and (u < 1.0 or not duel.hero.idle() or held == "wait")  # time's passing for everyone
 		if moving or duel.result != "":
 			world += dt
@@ -485,6 +492,67 @@ func _set_font(k: String) -> void:
 	cfg.load(SETTINGS)
 	cfg.set_value("text", "font", k)
 	cfg.save(SETTINGS)
+
+
+func _set_nums(k: String) -> void:
+	nums = k
+	Pal.nums_block = k == "blocky"
+	_save("text", "numbers", k)
+
+
+func _save(section: String, key: String, v: String) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var cfg := ConfigFile.new()
+	cfg.load(SETTINGS)
+	cfg.set_value(section, key, v)
+	cfg.save(SETTINGS)
+
+
+## The SETTINGS screen: [rect, id, label]. A row: its name ("head:"), then
+## its choices ("font:" + k...); the choice made is lit.
+const SET_X := 104.0  # where a row's choices start
+const SET_W := 268.0  # and how wide they all are
+
+
+func settings_buttons() -> Array:
+	var out := [[Rect2(8, 192, 64, 18), "back", "BACK" if not show_keys() else "ESC BACK"]]
+	var y := 30.0
+	for row in [["FONT", "font", FONT_SHOWS, 4], ["WORLD NUMBERS", "nums", NUM_SHOWS, 2],
+			["KEY LETTERS", "keys", KEY_SHOWS, 3], ["WALK", "walk", WALKS, 3]]:
+		out.append([Rect2(12, y, 88, 16), "head:" + row[1], row[0]])
+		var per: int = row[3]
+		var w := floorf((SET_W - 3.0 * (per - 1)) / per)
+		for i in row[2].size():
+			var at := Vector2(SET_X + (w + 3.0) * (i % per), y + 19.0 * (i / per))
+			out.append([Rect2(at, Vector2(w, 16)), row[1] + ":" + row[2][i][0], row[2][i][1]])
+		y += 19.0 * ceili(row[2].size() / float(per)) + (17.0 if row[1] == "font" else 6.0)
+	return out
+
+
+## Whether choice id is the one made.
+func set_on(id: String) -> bool:
+	return id in ["font:" + font_k, "nums:" + nums, "keys:" + keys, "walk:" + walk]
+
+
+func open_settings() -> void:
+	settings_open = true
+	menu = ""
+	held = ""
+	picking = false
+
+
+func _settings_tap(id: String) -> void:
+	if id == "back":
+		settings_open = false
+	elif id.begins_with("font:"):
+		_set_font(id.trim_prefix("font:"))
+	elif id.begins_with("nums:"):
+		_set_nums(id.trim_prefix("nums:"))
+	elif id.begins_with("keys:"):
+		_set_keys(id.trim_prefix("keys:"))
+	elif id.begins_with("walk:"):
+		_set_walk(id.trim_prefix("walk:"))
 
 
 ## The key letters are on the buttons.
@@ -786,17 +854,6 @@ func _hand_key(h: String) -> String:
 func menu_buttons() -> Array:
 	if menu == "":
 		return []
-	if menu == "settings":
-		var out := [[Rect2(VIEW.position.x + 2.0, 2, 80, 11), "head:font", "FONT"]]
-		for i in FONT_SHOWS.size():
-			out.append([Rect2(VIEW.position.x + 2.0, 14 + 15 * i, 80, 14), "font:" + FONT_SHOWS[i][0], FONT_SHOWS[i][1]])
-		out.append([Rect2(VIEW.position.x + 2.0, 77, 80, 11), "head:keys", "KEY LETTERS"])
-		for i in KEY_SHOWS.size():
-			out.append([Rect2(VIEW.position.x + 2.0 + 27 * i, 89, 26, 14), "keys:" + KEY_SHOWS[i][0], KEY_SHOWS[i][1]])
-		out.append([Rect2(VIEW.position.x + 2.0, 104, 80, 11), "head:walk", "WALK"])
-		for i in WALKS.size():
-			out.append([Rect2(VIEW.position.x + 2.0, 116 + 16 * i, 80, 14), "walk:" + WALKS[i][0], WALKS[i][1]])
-		return out
 	var at := Rect2()
 	for b in buttons():
 		if b[1] == "hand:" + menu:
@@ -876,6 +933,7 @@ func title_buttons() -> Array:
 		[Rect2(147, 114, 90, 16), "weapons", "WEAPONS" if not show_keys() else "W  WEAPONS"]]
 	if not OS.has_feature("mobile"):
 		out.append([Rect2(147, 136, 90, 16), "raptor", "R  THE RAPTOR"])
+	out.append([Rect2(147, 158, 90, 16), "settings", "SETTINGS"])
 	out.append([Rect2(256, 190, 124, 20), "update", update_label()])
 	return out
 
@@ -904,8 +962,13 @@ func _start(with_cards: bool) -> void:
 
 
 func _press(p: Vector2) -> void:
+	if settings_open:
+		_settings_tap(_hit(settings_buttons(), p))
+		return
 	if mode == "title":
 		match _hit(title_buttons(), p):
+			"settings":
+				open_settings()
 			"update":
 				_update_tap()
 			"raptor":
@@ -948,16 +1011,7 @@ func _press(p: Vector2) -> void:
 		var m := _hit(menu_buttons(), p)
 		var was := menu
 		menu = ""
-		if m.begins_with("walk:"):
-			_set_walk(m.trim_prefix("walk:"))
-			return
-		if m.begins_with("font:"):
-			_set_font(m.trim_prefix("font:"))
-			return
-		if m.begins_with("keys:"):
-			_set_keys(m.trim_prefix("keys:"))
-			return
-		if m.begins_with("head") or (_hit(buttons(), p) == was):
+		if _hit(buttons(), p) == was:
 			return  # just closed
 		if m != "":
 			if duel.spec(m).has("reload") or duel.spec(m).has("change"):
@@ -1005,7 +1059,7 @@ func _press(p: Vector2) -> void:
 	elif b == "move" and tool == "move":
 		duel.toggle_run()  # MOVE again: RUN, or WALK
 	elif b == "settings":
-		menu = "settings"
+		open_settings()
 	elif b != "":
 		tool = b
 		aimed = false
@@ -1055,6 +1109,10 @@ func _tap_view(p: Vector2) -> void:
 
 
 func _key(k: int, echo: bool) -> void:
+	if settings_open:
+		if k == KEY_ESCAPE and not echo:
+			settings_open = false
+		return
 	if mode == "title":
 		if echo:
 			return

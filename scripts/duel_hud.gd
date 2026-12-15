@@ -32,6 +32,12 @@ var known_in: Duel = null  # the fight they're from
 
 
 func _draw() -> void:
+	_screen()
+	if main.settings_open:
+		_settings()
+
+
+func _screen() -> void:
 	if main.mode == "title":
 		_title()
 		return
@@ -239,7 +245,7 @@ func _tools(d: Duel) -> void:
 		var sp := d.spec(id)
 		var no: bool = d.cost(id) > d.stamina or d.casts_left(id) == 0 \
 			or (sp.get("loaded", false) and not d.is_loaded(main.hand_of(id)))
-		_button(b[0], b[2], Pal.DIM.darkened(0.45) if no else Pal.INK, main.tool == id or id == "walk:" + main.walk or id == "keys:" + main.keys or id == "font:" + main.font_k)
+		_button(b[0], b[2], Pal.DIM.darkened(0.45) if no else Pal.INK, main.tool == id or id == "walk:" + main.walk)
 	for b in main.toggle_buttons():
 		var id: String = b[1]
 		var on: bool = main.toggled(id) or (id == "lock" and main.picking and fmod(main.clock, 0.6) < 0.3)
@@ -599,6 +605,25 @@ func _icon_box(path: String, only: Array, pose: Dictionary, t: Transform2D) -> R
 				else:
 					box = box.expand(q)
 	return box
+
+
+## SETTINGS: a screen of its own, over everything. A row's name on the left,
+## its choices on the right, the one made lit; under FONT a line in it.
+func _settings() -> void:
+	draw_rect(Rect2(0, 0, 384, 216), Pal.BG)
+	Pal.cover(self, Rect2(0, 0, 384, 216))
+	var t := "SETTINGS"
+	Pal.text(self, Vector2(round((384 - Pal.width(t, 2)) / 2.0), 8), t, Pal.INK, 2)
+	for b in main.settings_buttons():
+		var id: String = b[1]
+		var r: Rect2 = b[0]
+		if id.begins_with("head:"):
+			Pal.text(self, r.position + Vector2(0, 5), b[2], LEAF)
+			if id == "head:font":
+				Pal.text(self, Vector2(main.SET_X, r.end.y + 6), "OAKEN SHIELD  ENTANGLING ROOTS  SWING 11", Pal.DIM)
+			continue
+		var on: bool = main.set_on(id)
+		_button(r, b[2], Pal.INK if on or id == "back" else Pal.DIM, on)
 
 
 func _title() -> void:

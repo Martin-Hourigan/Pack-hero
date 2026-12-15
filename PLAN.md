@@ -1259,3 +1259,4 @@ let back inside the ring.
 - Decided: the game stays at its chunky pixels; font text is drawn on top at finer pixels (half a game pixel at 2x/4x screens, finer at 3x/5x). Not tried on a phone yet.
 - Decided: SETTINGS KEY LETTERS: AUTO (hidden once the screen's touched, back when a key's pressed), ON, OFF.
 - Known: Metamorphous and Eagle Lake have old-style numbers (a 1 or 0 sits low). Tests run with the pixel font (headless).
+- Decided: SETTINGS is a screen of its own (from the SETTINGS button in a fight, and on the title); the fight waits while it's open. Rows: FONT (with a sample line), WORLD NUMBERS (BLOCKY default / SAME AS FONT: damage, attack order, steps, strike count), KEY LETTERS, WALK. Esc or BACK closes.

@@ -254,7 +254,7 @@ func _draw() -> void:
 	for s in d.sparks:
 		draw_rect(Rect2(_px(s["p"]), Vector2.ONE * (2.0 if s["life"] / s["max"] > 0.5 else 1.0)), s["col"])
 	for n in d.numbers:
-		Pal.text(self, _px(n["p"]) - Vector2(Pal.width(n["s"]) / 2.0, 0), n["s"], n["col"])
+		Pal.num(self, _px(n["p"]) - Vector2(Pal.num_width(n["s"]) / 2.0, 0), n["s"], n["col"])
 	_guard(d)
 
 
@@ -573,9 +573,9 @@ func _ghost(d: Duel, k: Unit) -> void:
 			continue  # a step whose blade ends where an earlier one does: that one's number shows
 		labels.append(tip)
 		var s := str(e["n"])
-		var at := _px(tip + (tip - Vector2(e["pos"])).normalized() * 5.0) - Vector2(Pal.width(s) / 2.0 - 0.5, 2)
-		draw_rect(Rect2(at - Vector2(1, 1), Vector2(Pal.width(s) + 1, 7)), Pal.BG)
-		Pal.text(self, at, s, Pal.INK if int(e["n"]) == first else Pal.DIM)
+		var at := _px(tip + (tip - Vector2(e["pos"])).normalized() * 5.0) - Vector2(Pal.num_width(s) / 2.0 - 0.5, 2)
+		draw_rect(Rect2(at - Vector2(1, 1), Vector2(Pal.num_width(s) + 1, 7)), Pal.BG)
+		Pal.num(self, at, s, Pal.INK if int(e["n"]) == first else Pal.DIM)
 
 
 ## What the picked tool would do where the mouse is.
@@ -603,7 +603,7 @@ func _preview(d: Duel) -> void:
 				for i in 48:
 					draw_rect(Rect2(_px(at + Vector2.from_angle(TAU * i / 48) * rad), Vector2.ONE), Pal.INK.darkened(0.2))
 				var s := str(int(sp["steps"]) + 1)
-				Pal.text(self, _px(at) - Vector2(Pal.width(s) / 2.0, 2), s, Pal.INK)
+				Pal.num(self, _px(at) - Vector2(Pal.num_width(s) / 2.0, 2), s, Pal.INK)
 		return
 	var tr := d.trace(h, a)
 	if tr.is_empty():
@@ -853,7 +853,7 @@ func _shot_path(d: Duel, k: String, ang: float, wind: int, col := Pal.INK.darken
 		draw_rect(Rect2(_px(q) - Vector2.ONE, Vector2(2, 2)), col)
 		if hit:
 			var s := str(wind + i + 1)
-			Pal.text(self, _px(q + Vector2(-1, -18)), s, Pal.INK)
+			Pal.num(self, _px(q + Vector2(-1, -18)), s, Pal.INK)
 			return
 		if not d.open_at(q) or d.covered(q, ang, d.hero, true):
 			return
