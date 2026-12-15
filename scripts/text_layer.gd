@@ -13,10 +13,13 @@ func _process(_dt: float) -> void:
 func _draw() -> void:
 	if Pal.font == null:
 		return
+	# Only text drawn this frame or the one before (in case this is drawn
+	# first): a node that's stopped drawing text shows none.
+	var last := Engine.get_frames_drawn()
 	var nodes := []
 	for id in Pal.said.keys():
 		var n = Pal.said[id]["node"]
-		if not is_instance_valid(n) or not n.is_visible_in_tree():
+		if not is_instance_valid(n) or not n.is_visible_in_tree() or int(Pal.said[id]["f"]) < last - 2:
 			Pal.said.erase(id)
 		else:
 			nodes.append(n)

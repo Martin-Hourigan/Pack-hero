@@ -193,7 +193,7 @@ func _ready() -> void:
 	if FileAccess.file_exists(Update.APK):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(Update.APK))
 	if OS.has_feature("mobile"):
-		_check_update()
+		_check_update.call_deferred()  # (after _fine: moving a node cancels its HTTPRequest)
 	if flags.has("time"):
 		day_t = float(flags["time"])
 		day_runs = false
@@ -1173,6 +1173,7 @@ func act(k: String, at: Vector2) -> bool:
 func _check_update() -> void:
 	if http == null:
 		http = HTTPRequest.new()
+		http.timeout = 20.0  # a stalled check fails (and can be tapped again)
 		add_child(http)
 		http.request_completed.connect(_on_release)
 	update_state = "checking"
