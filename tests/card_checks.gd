@@ -916,6 +916,23 @@ func _runs() -> void:
 	tap.call(m.buttons(), "settings")
 	tap.call(m.menu_buttons(), "walk:to")
 	check(m.walk == "to" and m.menu == "", "SETTINGS: how he walks")
+	m.touch = false
+	m.typed = true
+	check(m.buttons().any(func(b): return String(b[2]).begins_with("W ")), "keys used: the key letters show")
+	m.typed = false
+	check(not m.buttons().any(func(b): return String(b[2]).begins_with("W ")), "the screen touched: they don't")
+	tap.call(m.buttons(), "settings")
+	tap.call(m.menu_buttons(), "keys:on")
+	check(m.keys == "on" and m.buttons().any(func(b): return String(b[2]).begins_with("W ")), "SETTINGS: key letters ON")
+	tap.call(m.buttons(), "settings")
+	tap.call(m.menu_buttons(), "keys:off")
+	m.typed = true
+	check(not m.buttons().any(func(b): return String(b[2]).begins_with("W ")), "SETTINGS: key letters OFF")
+	m.keys = "auto"
+	m.touch = true
+	Pal.use("metamorphous")
+	check(Pal.title("OAKEN SHIELD") == "Oaken Shield" and Pal.width("OAKEN SHIELD") > 0, "a font: each word a capital, measured in it")
+	Pal.use("")
 	# THUMBSTICK: the way it's pushed, not toward the finger.
 	for way in ["stick", "auto"]:
 		m.begin()

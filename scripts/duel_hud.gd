@@ -231,14 +231,15 @@ func _tools(d: Duel) -> void:
 			_light(d, r, "THROW" if d.throws(id) else String(b[2]), col)
 	for b in main.menu_buttons():
 		var id: String = b[1]
-		if id == "head":
+		if id.begins_with("head"):
 			draw_rect(b[0], Pal.BG)
+			Pal.cover(self, b[0])
 			Pal.text(self, Rect2(b[0]).position + Vector2(2, 3), b[2], Pal.DIM)
 			continue
 		var sp := d.spec(id)
 		var no: bool = d.cost(id) > d.stamina or d.casts_left(id) == 0 \
 			or (sp.get("loaded", false) and not d.is_loaded(main.hand_of(id)))
-		_button(b[0], b[2], Pal.DIM.darkened(0.45) if no else Pal.INK, main.tool == id or id == "walk:" + main.walk)
+		_button(b[0], b[2], Pal.DIM.darkened(0.45) if no else Pal.INK, main.tool == id or id == "walk:" + main.walk or id == "keys:" + main.keys or id == "font:" + main.font_k)
 	for b in main.toggle_buttons():
 		var id: String = b[1]
 		var on: bool = main.toggled(id) or (id == "lock" and main.picking and fmod(main.clock, 0.6) < 0.3)
@@ -272,6 +273,7 @@ func _light(d: CardDuel, r: Rect2, label: String, col: Color) -> void:
 	if not d.weapon.is_empty():
 		s += " %d" % d.swings
 	draw_rect(r.grow(-1), Pal.BG)
+	Pal.cover(self, r.grow(-1))
 	Pal.text(self, r.position + Vector2(round((r.size.x - Pal.width(label)) / 2.0), 4), label, col)
 	Pal.text(self, r.position + Vector2(round((r.size.x - Pal.width(s)) / 2.0), 10), s,
 		Pal.DIM if d.coat == "" else Color(Acts.BURNS[d.coat]["col"]))
@@ -308,7 +310,7 @@ func _cards(d: CardDuel) -> void:
 				if left < 1.0:
 					draw_rect(r.grow(-0.5), Pal.DANGER, false)
 					draw_rect(Rect2(r.position + Vector2(0, r.size.y + 1), Vector2(ceilf(r.size.x * left), 2)), Pal.DANGER)
-			if not main.touch:
+			if main.show_keys():
 				Pal.text(self, r.position + Vector2(3, 3), "Z" if id == "ready:0" else "X", Pal.DIM)
 			continue
 		_hand_card(d, id, c, r.position, on or int(c["n"]) == main.front)
@@ -370,7 +372,7 @@ func _relic_face(k: String, p: Vector2, size: Vector2, on: bool, num: int) -> vo
 	_card_shape(r, LEAF_LIGHT if on else col.darkened(0.3))
 	_card_shape(r.grow(-1), Color("#1a2114"))
 	var x := r.position.x + 5
-	if not main.touch:
+	if main.show_keys():
 		Pal.text(self, Vector2(x, r.position.y + 5), str(num), Pal.DIM)
 		x += 6
 	Pal.text(self, Vector2(x, r.position.y + 5), String(t["name"]), Pal.INK)
@@ -412,7 +414,7 @@ func _card_face(d: CardDuel, id: String, c: Dictionary, p: Vector2, size: Vector
 	if t.has("rarity"):
 		draw_rect(Rect2(r.position + Vector2(3, r.size.y - 2), Vector2(r.size.x - 6, 1)), Color(Acts.RARITY[t["rarity"]]).darkened(0.5 if no else 0.0))
 	var x := r.position.x + 6
-	if not main.touch:
+	if main.show_keys():
 		Pal.text(self, Vector2(x, r.position.y + 5), str(num), Pal.DIM)
 		x += 6
 	var lines := [String(t["name"])]
@@ -435,6 +437,7 @@ func _card_face(d: CardDuel, id: String, c: Dictionary, p: Vector2, size: Vector
 
 
 func _card_shape(r: Rect2, col: Color) -> void:
+	Pal.cover(self, r)
 	draw_rect(Rect2(r.position + Vector2(1, 0), r.size - Vector2(2, 0)), col)
 	draw_rect(Rect2(r.position + Vector2(0, 1), r.size - Vector2(0, 2)), col)
 
@@ -461,6 +464,7 @@ func _card_icon(d: CardDuel, c: Dictionary, r: Rect2) -> void:
 ## A button; `under` is a second, dimmer line below the label.
 func _button(r: Rect2, label: String, col: Color, picked := false, under := "") -> void:
 	draw_rect(r, Pal.BG)
+	Pal.cover(self, r)
 	var edge_col := col if picked else Pal.DARK
 	if main.cards:
 		edge_col = LEAF if picked else MOSS_DARK

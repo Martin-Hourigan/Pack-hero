@@ -22,7 +22,9 @@ extends Node2D
 ## Locked on, attacks aim at the enemy: on the phone the first tap (anywhere
 ## on the view) shows the strike, the next does it.
 ## MOVE again (while it's the tool) is RUN, and again WALK. SETTINGS, at the
-## bottom left: how MOVE walks (WALKS), kept in user://settings.cfg.
+## bottom left: how MOVE walks (WALKS), the key letters (KEY_SHOWS) and the
+## font (FONT_SHOWS),
+## kept in user://settings.cfg.
 ## The rest of this is the weapons mode. The update button checks GitHub for a newer APK.
 ## Gear (before the knight): two slots a hand down each side (the top one
 ## held first), between them a list of every item, a line each, under
@@ -139,6 +141,15 @@ const STICK_DEAD := 3.0  # px it's pushed before he goes
 const STICK_RUN := 18.0  # px: the thumbstick's ring (THUMBSTICK AUTO: runs past it). PLACEHOLDER.
 var stick_tired := false  # THUMBSTICK AUTO ran him out of stamina: walking until it's let back in
 const SETTINGS := "user://settings.cfg"
+## SETTINGS: the key letters on the buttons. AUTO: shown till the screen's
+## touched, again once a key's pressed (none on a phone).
+const KEY_SHOWS := [["auto", "AUTO"], ["on", "ON"], ["off", "OFF"]]
+var keys := "auto"
+var typed := true  # AUTO: keys used last (not the screen)
+## SETTINGS: the text's font (Pal.FONTS, "" = the pixel font).
+const FONT_SHOWS := [["", "PIXEL"], ["eagle lake", "EAGLE LAKE"], ["grenze", "GRENZE"], ["metamorphous", "METAMORPHOUS"]]
+var font_k := "metamorphous"
+var fine: FineScreen = null  # (none headless: the pixel font)
 const SETTINGS_AT := Rect2(28, 194, 52, 18)
 var menu := ""  # the hand whose menu is open ("left", "right"), or "settings"
 var chosen := -1  # the card in an open chest you've tapped once
@@ -168,6 +179,10 @@ func _ready() -> void:
 		var w := String(cfg.get_value("walk", "way", walk))
 		if WALKS.any(func(x): return x[0] == w):
 			walk = w
+		keys = String(cfg.get_value("keys", "show", keys))
+		font_k = String(cfg.get_value("text", "font", font_k))
+	if DisplayServer.get_name() != "headless":
+		_fine.call_deferred()
 	view = DuelView.new()
 	view.main = self
 	add_child(view)
@@ -402,7 +417,7 @@ func offer_buttons() -> Array:
 	for i in n:
 		out.append([Rect2(x + (w + 3.0) * i, 62, w, CARD_AT.size.y), "offer:%d" % i, ""])
 	if not (duel as CardDuel).offer[0].get("must", false):
-		out.append([Rect2(VIEW.get_center().x - 30, 142, 60, 18), "skip", "SKIP" if touch else "S SKIP"])
+		out.append([Rect2(VIEW.get_center().x - 30, 142, 60, 18), "skip", "SKIP" if not show_keys() else "S SKIP"])
 	return out
 
 
@@ -441,6 +456,52 @@ func next_floor() -> void:
 	chosen = -1
 	held = ""
 	pan = Vector2.ZERO
+
+
+## The game moves into a FineScreen, the font text on top of it finer.
+func _fine() -> void:
+	fine = FineScreen.new()
+	get_window().add_child(fine)
+	reparent(fine.game)
+	Pal.use(font_k)
+
+
+## Back to the raptor (its own scene, at its own pixels).
+func _to_raptor() -> void:
+	Pal.use("")
+	if fine != null:
+		reparent(get_window())
+		fine.queue_free()
+	get_tree().change_scene_to_file("res://scenes/main.tscn")
+
+
+func _set_font(k: String) -> void:
+	font_k = k
+	if fine != null:
+		Pal.use(k)
+	if DisplayServer.get_name() == "headless":
+		return
+	var cfg := ConfigFile.new()
+	cfg.load(SETTINGS)
+	cfg.set_value("text", "font", k)
+	cfg.save(SETTINGS)
+
+
+## The key letters are on the buttons.
+func show_keys() -> bool:
+	if keys != "auto":
+		return keys == "on"
+	return typed and not touch
+
+
+func _set_keys(k: String) -> void:
+	keys = k
+	if DisplayServer.get_name() == "headless":
+		return
+	var cfg := ConfigFile.new()
+	cfg.load(SETTINGS)
+	cfg.set_value("keys", "show", k)
+	cfg.save(SETTINGS)
 
 
 func _set_walk(w: String) -> void:
@@ -500,7 +561,10 @@ func _to_title() -> void:
 
 
 func _unhandled_input(ev: InputEvent) -> void:
+	if ev is InputEventScreenTouch:
+		typed = false
 	if ev is InputEventKey and ev.pressed:
+		typed = true
 		_key(ev.keycode, ev.echo)
 	elif ev is InputEventKey and ev.keycode == KEY_SPACE and held == "wait":
 		held = ""
@@ -569,10 +633,10 @@ func buttons() -> Array:
 			var label := "BACKSTAB" if id == "right:backstab" else String(t[2])
 			if (duel as CardDuel).draws_bow(id):
 				label = "HEAVY SHOT"
-			out.append([CARD_PLACES[t[1]], id, label if touch else "%s %s" % [t[0], label]])
+			out.append([CARD_PLACES[t[1]], id, label if not show_keys() else "%s %s" % [t[0], label]])
 		if not (duel as CardDuel).weapon.is_empty():
-			out.append([CARD_PLACES["right:throw"], "right:throw", "THROW" if touch else "V THROW"])
-		out.append([CARD_PLACES["new hand"], "new hand", "NEW HAND" if touch else "N NEW HAND"])
+			out.append([CARD_PLACES["right:throw"], "right:throw", "THROW" if not show_keys() else "V THROW"])
+		out.append([CARD_PLACES["new hand"], "new hand", "NEW HAND" if not show_keys() else "N NEW HAND"])
 		out.append([CARD_PLACES["back"], "back", "<"])
 		out.append([SETTINGS_AT, "settings", "SETTINGS"])
 		return out
@@ -584,8 +648,8 @@ func buttons() -> Array:
 			if not h in duel.hands():
 				continue
 			label = duel.item(h)["name"]
-		out.append([PLACES[id], id, label if touch else "%s %s" % [t[0], label]])
-	out.append([PLACES["wait"], "wait", "WAIT" if touch else "SPC WAIT"])
+		out.append([PLACES[id], id, label if not show_keys() else "%s %s" % [t[0], label]])
+	out.append([PLACES["wait"], "wait", "WAIT" if not show_keys() else "SPC WAIT"])
 	out.append([PLACES["back"], "back", "<"])
 	out.append([SETTINGS_AT, "settings", "SETTINGS"])
 	return out
@@ -611,7 +675,7 @@ func card_buttons() -> Array:
 		out.append([Rect2(READY_AT.position + Vector2((READY_AT.size.x + 2) * i, 0), READY_AT.size), "ready:%d" % i])
 	if not d.flame.is_empty():
 		for t in FLAME_PLACES:
-			out.append([t[3], t[1], t[2] if touch else "%s %s" % [t[0], t[2]]])
+			out.append([t[3], t[1], t[2] if not show_keys() else "%s %s" % [t[0], t[2]]])
 	return out
 
 
@@ -660,7 +724,7 @@ func toggle_buttons() -> Array:
 	for t in TOGGLES:
 		if cards and (t[1] == "two" or (t[1] == "guard" and not (duel as CardDuel).flame.is_empty())):
 			continue
-		out.append([(CARD_PLACES if cards else TOGGLE_PLACES)[t[1]], t[1], t[2] if touch else "%s %s" % [t[0], t[2]]])
+		out.append([(CARD_PLACES if cards else TOGGLE_PLACES)[t[1]], t[1], t[2] if not show_keys() else "%s %s" % [t[0], t[2]]])
 	return out
 
 
@@ -723,7 +787,13 @@ func menu_buttons() -> Array:
 	if menu == "":
 		return []
 	if menu == "settings":
-		var out := [[Rect2(VIEW.position.x + 2.0, 104, 80, 11), "head", "WALK"]]
+		var out := [[Rect2(VIEW.position.x + 2.0, 2, 80, 11), "head:font", "FONT"]]
+		for i in FONT_SHOWS.size():
+			out.append([Rect2(VIEW.position.x + 2.0, 14 + 15 * i, 80, 14), "font:" + FONT_SHOWS[i][0], FONT_SHOWS[i][1]])
+		out.append([Rect2(VIEW.position.x + 2.0, 77, 80, 11), "head:keys", "KEY LETTERS"])
+		for i in KEY_SHOWS.size():
+			out.append([Rect2(VIEW.position.x + 2.0 + 27 * i, 89, 26, 14), "keys:" + KEY_SHOWS[i][0], KEY_SHOWS[i][1]])
+		out.append([Rect2(VIEW.position.x + 2.0, 104, 80, 11), "head:walk", "WALK"])
 		for i in WALKS.size():
 			out.append([Rect2(VIEW.position.x + 2.0, 116 + 16 * i, 80, 14), "walk:" + WALKS[i][0], WALKS[i][1]])
 		return out
@@ -787,7 +857,7 @@ func gear_buttons() -> Array:
 		r.position.y -= gear_scroll
 		if r.intersects(LIST):
 			out.append([r, b[1], b[2]])
-	out.append([Rect2(132, 190, 120, 20), "fight", "FIGHT" if touch else "SPACE  FIGHT"])
+	out.append([Rect2(132, 190, 120, 20), "fight", "FIGHT" if not show_keys() else "SPACE  FIGHT"])
 	out.append([Rect2(358, 190, 22, 20), "back", "<"])
 	return out
 
@@ -802,8 +872,8 @@ func gear_hit(p: Vector2) -> String:
 
 ## The title's buttons: [rect, id, label].
 func title_buttons() -> Array:
-	var out := [[Rect2(122, 76, 140, 30), "cards", "CARDS" if touch else "SPACE  CARDS"],
-		[Rect2(147, 114, 90, 16), "weapons", "WEAPONS" if touch else "W  WEAPONS"]]
+	var out := [[Rect2(122, 76, 140, 30), "cards", "CARDS" if not show_keys() else "SPACE  CARDS"],
+		[Rect2(147, 114, 90, 16), "weapons", "WEAPONS" if not show_keys() else "W  WEAPONS"]]
 	if not OS.has_feature("mobile"):
 		out.append([Rect2(147, 136, 90, 16), "raptor", "R  THE RAPTOR"])
 	out.append([Rect2(256, 190, 124, 20), "update", update_label()])
@@ -839,7 +909,7 @@ func _press(p: Vector2) -> void:
 			"update":
 				_update_tap()
 			"raptor":
-				get_tree().change_scene_to_file("res://scenes/main.tscn")
+				_to_raptor()
 			"cards":
 				_start(true)
 			"weapons":
@@ -881,7 +951,13 @@ func _press(p: Vector2) -> void:
 		if m.begins_with("walk:"):
 			_set_walk(m.trim_prefix("walk:"))
 			return
-		if m == "head" or (_hit(buttons(), p) == was):
+		if m.begins_with("font:"):
+			_set_font(m.trim_prefix("font:"))
+			return
+		if m.begins_with("keys:"):
+			_set_keys(m.trim_prefix("keys:"))
+			return
+		if m.begins_with("head") or (_hit(buttons(), p) == was):
 			return  # just closed
 		if m != "":
 			if duel.spec(m).has("reload") or duel.spec(m).has("change"):
@@ -987,7 +1063,7 @@ func _key(k: int, echo: bool) -> void:
 		elif k == KEY_W:
 			_start(false)
 		elif k == KEY_R:
-			get_tree().change_scene_to_file("res://scenes/main.tscn")
+			_to_raptor()
 		return
 	if mode == "gear":
 		if echo:

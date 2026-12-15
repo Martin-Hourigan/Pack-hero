@@ -1251,3 +1251,11 @@ BUILT: Duel.auto_aims: every attack (shots, swings), not ROLL or MOVE.
 SETTINGS: THUMBSTICK, THUMBSTICK AUTO. PLACEHOLDER: the ring 18 px across
 the middle (past it, AUTO runs); out of stamina it walks until the stick's
 let back inside the ring.
+
+## TEXT FONTS AND KEY LETTERS (2026-12-16)
+
+- Decided: SETTINGS has a FONT choice: PIXEL (the old capitals), EAGLE LAKE, GRENZE, METAMORPHOUS; METAMORPHOUS is the default. Fonts are free (OFL, licences in fonts/).
+- Decided: words start with a capital, the rest small (fonts only).
+- Decided: the game stays at its chunky pixels; font text is drawn on top at finer pixels (half a game pixel at 2x/4x screens, finer at 3x/5x). Not tried on a phone yet.
+- Decided: SETTINGS KEY LETTERS: AUTO (hidden once the screen's touched, back when a key's pressed), ON, OFF.
+- Known: Metamorphous and Eagle Lake have old-style numbers (a 1 or 0 sits low). Tests run with the pixel font (headless).

@@ -32,9 +32,63 @@ const FONT := {
 const WIDE := {"M": "#...###.###.#.##...##...#", "W": "#...##...##.#.###.###...#"}
 
 
+## FONTS (SETTINGS): text in a font instead of the pixel font, drawn finer
+## on top (TextLayer). Each word starts with a capital. size: px at half a
+## screen pixel; cap: how much of that a capital's height is.
+const FONTS := {
+	"metamorphous": {"name": "METAMORPHOUS", "file": "res://fonts/Metamorphous-Regular.ttf", "size": 11, "cap": 0.75},
+	"eagle lake": {"name": "EAGLE LAKE", "file": "res://fonts/EagleLake-Regular.ttf", "size": 9, "cap": 0.77},
+	"grenze": {"name": "GRENZE", "file": "res://fonts/Grenze.ttf", "size": 12, "cap": 0.61},
+}
+static var font: FontFile = null  # none: the pixel font
+static var font_k := ""
+static var said := {}  # a node's id -> {node, f: the frame, list: its text and covers}
+
+
+## The font in use: k in FONTS, or "" for the pixel font.
+static func use(k: String) -> void:
+	font_k = k if FONTS.has(k) else ""
+	font = null
+	said = {}
+	if font_k != "":
+		font = (load(FONTS[font_k]["file"]) as FontFile).duplicate()
+		font.antialiasing = TextServer.FONT_ANTIALIASING_NONE
+		font.hinting = TextServer.HINTING_NONE
+		font.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED
+		font.generate_mipmaps = false
+
+
+## Each word starting with a capital, the rest small.
+static func title(s: String) -> String:
+	var out := []
+	for w in s.split(" "):
+		out.append(w.substr(0, 1).to_upper() + w.substr(1).to_lower())
+	return " ".join(out)
+
+
+## Noted for the TextLayer: e {at (on the screen), s, col, scale} or
+## {cover: a rect that hides the text under it}.
+static func _note(ci: CanvasItem, e: Dictionary) -> void:
+	var id := ci.get_instance_id()
+	var f := Engine.get_frames_drawn()
+	if not said.has(id) or said[id]["f"] != f:
+		said[id] = {"node": ci, "f": f, "list": []}
+	said[id]["list"].append(e)
+
+
+## r hides the font text drawn under it (by ci, before).
+static func cover(ci: CanvasItem, r: Rect2) -> void:
+	if font != null:
+		var t := ci.get_global_transform_with_canvas()
+		_note(ci, {"cover": Rect2(t * r.position, r.size)})
+
+
 ## Draws text in the pixel font (4 px a letter, 6 for M and W). Returns the
 ## width.
 static func text(ci: CanvasItem, at: Vector2, s: String, col: Color, scale := 1) -> int:
+	if font != null:
+		_note(ci, {"at": ci.get_global_transform_with_canvas() * at, "s": title(s), "col": col, "scale": scale})
+		return width(s, scale)
 	var x := int(at.x)
 	var y := int(at.y)
 	for ch in s.to_upper():
@@ -48,6 +102,8 @@ static func text(ci: CanvasItem, at: Vector2, s: String, col: Color, scale := 1)
 
 
 static func width(s: String, scale := 1) -> int:
+	if font != null:
+		return ceili(font.get_string_size(title(s), HORIZONTAL_ALIGNMENT_LEFT, -1, int(FONTS[font_k]["size"]) * scale).x / 2.0)
 	var n := 0
 	for ch in s.to_upper():
 		n += 6 if WIDE.has(ch) else 4
