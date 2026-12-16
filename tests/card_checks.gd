@@ -1070,6 +1070,14 @@ func _beetle() -> void:
 	d.offer = [{"n": -1, "k": "thorns"}]
 	d.take(0)
 	check(d.druid["in_hand"].size() == 3 and d.in_hand.size() == 3, "a card he takes waits with them")
+	# Its temporary health goes first.
+	var own := d.hero.hp
+	check(d.hero.extra == 100, "100 temporary health")
+	d._chip(d.hero, 30)
+	check(d.hero.extra == 70 and d.hero.hp == own, "a hit comes off that")
+	d._chip(d.hero, 80)
+	check(d.hero.extra == 0 and d.hero.hp == own - 10, "what's over comes off his own")
+	d.hero.extra = 50
 	# Its attacks.
 	for c in [["heavy snap", -18, 75], ["charge", -60, 40], ["spit", -60, 35]]:
 		d.in_hand = [{"n": 900, "k": c[0]}]
@@ -1108,6 +1116,7 @@ func _beetle() -> void:
 	check(not d.guard and not d.toggle_guard(), "after 3 there's no more")
 	# Back.
 	check(_play(d, "turn back") and d.hero.kind == "druid" and d.druid.is_empty(), "TURN BACK: the druid")
+	check(d.hero.extra == 0, "the temporary health's gone")
 	check(left.all(func(c): return c in d.in_hand) and d.in_hand.size() == 3 and _all(d) == had + 1 and d.item_key("right") == "longsword", "with his own hand and weapon")
 	check(not d.plan("turn back", d.hero.pos), "nothing to turn back from now")
 	d.in_hand = [{"n": 950, "k": "wild shape"}]

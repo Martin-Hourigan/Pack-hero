@@ -13,6 +13,7 @@ var pos := Vector2.ZERO
 var ang := 0.0
 var hp := 1
 var max_hp := 1
+var extra := 0  # temporary health: lost before its own
 var taken := 0  # damage since its last stagger
 var bleed_hits := 0  # bleeding hits toward the next bleed
 var bleeding := 0  # beats of bleed left
@@ -55,6 +56,13 @@ func _init(k: String, at: Vector2, a: float) -> void:
 
 func alive() -> bool:
 	return hp > 0
+
+
+## Loses d health, the temporary first.
+func lose(d: int) -> void:
+	var off := mini(extra, d)
+	extra -= off
+	hp -= d - off
 
 
 func idle() -> bool:

@@ -74,6 +74,9 @@ func _bars(d: Duel) -> void:
 	var wx := _wig(d, "stamina")
 	draw_rect(Rect2(4, 4, 76, 4), Pal.DARK)
 	draw_rect(Rect2(4, 4, round(76.0 * maxf(h.hp, 0) / h.max_hp), 4), Pal.INK)
+	if h.extra > 0:
+		# Temporary health: over it, to the same scale.
+		draw_rect(Rect2(4, 1, round(76.0 * h.extra / h.max_hp), 2), LEAF_LIGHT)
 	draw_rect(Rect2(4 + wx, 10, 76, 2), Pal.DARK)
 	draw_rect(Rect2(4 + wx, 10, round(76.0 * d.stamina / float(d.stamina_max)), 2), LEAF if main.cards else STEAL)
 	var fx := _wig(d, "flasks")

@@ -1579,7 +1579,7 @@ func damage_type(_by: Unit) -> String:
 func _hurt(v: Unit, by: Unit, d: int) -> void:
 	if v == hero and by != hero:
 		d = roundi(d * hard)
-	v.hp -= d
+	v.lose(d)
 	v.flash = 1.0
 	var col := Pal.DANGER if v == hero else Pal.INK
 	if damage_type(by) != "":
@@ -1633,7 +1633,7 @@ func _blocked(at: Vector2) -> void:
 func _chip(v: Unit, d: int) -> void:
 	if v == hero:
 		d = roundi(d * hard)
-	v.hp -= d
+	v.lose(d)
 	v.flash = 1.0
 	_number(v.pos + Vector2(0, -12), str(d), Pal.DANGER)
 
@@ -1826,7 +1826,7 @@ func _burn() -> void:
 	for u in units:
 		for k in u.burns.keys():
 			var b: Dictionary = Acts.BURNS[k]
-			u.hp -= int(b["dmg"])
+			u.lose(int(b["dmg"]))
 			_number(u.pos + Vector2(rng.randf_range(-4, 4), -12), str(int(b["dmg"])), Color(b["col"]))
 			u.burns[k] = int(u.burns[k]) - 1
 			if int(u.burns[k]) <= 0:

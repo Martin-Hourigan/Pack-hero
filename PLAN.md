@@ -1278,6 +1278,7 @@ let back inside the ring.
 - BUILT (v0.28), numbers all PLACEHOLDER (Acts.BEETLE, ITEMS "beetle jaws"):
   - WILD SHAPE (self): 3 steps, 25 stamina. In the starting deck only, never offered as a reward.
   - 120 steps as the beetle, shown as a line on the TURN BACK button (V), which takes 1 step. If the time runs out mid-move, that move finishes first.
+  - Decided: temporary health on top, half of what he starts with (100): lost first, gone when he turns back. A green line over the health bar.
   - Same health, stamina and flasks as the druid. Everything else (deck, hand, used, weapon, shield, readied, flame, new hand count) is put aside and comes back as it was. Cards won meanwhile go to the druid.
   - Beetle deck: HEAVY SNAP x4 (75), CHARGE x2 (40, runs 72 px, pushes), SPIT x2 (35). LIGHT is a quick snap (20) and draws like the druid's.
   - GUARD: the wing cases up, stops all of a hit or shot from any side, 3 times; back to 3 the next time he changes.

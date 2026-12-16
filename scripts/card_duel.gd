@@ -117,6 +117,7 @@ func _become() -> void:
 	up = {"left": 0, "right": 0}
 	grip = "right"
 	beetle_left = int(Acts.BEETLE["steps"])
+	hero.extra = int(Acts.BEETLE["extra"])
 	for i in int(Acts.CARD_RULES["deal"]):
 		draw_card()
 	_changed_shape()
@@ -127,6 +128,7 @@ func _turn_back() -> void:
 	for k in ASIDE:
 		set(k, druid[k])
 	druid = {}
+	hero.extra = 0
 	_changed_shape()
 
 

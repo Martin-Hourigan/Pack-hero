@@ -579,8 +579,9 @@ const CARDS := {
 ## BACK). All he had (cards, hand, weapon, shield, what's readied) is put
 ## aside as it was till then; he has these cards instead, dealt as at the
 ## start, and his wing cases stop `blocks` hits. His health, stamina and
-## flasks are the same. PLACEHOLDER.
-const BEETLE := {"steps": 120, "blocks": 3,
+## flasks are the same, with `extra` temporary health on top: lost first,
+## and what's left of it gone when he turns back. PLACEHOLDER.
+const BEETLE := {"steps": 120, "blocks": 3, "extra": 100,
 	"cards": ["heavy snap", "heavy snap", "heavy snap", "heavy snap", "charge", "charge", "spit", "spit"]}
 ## What the druid calls what he's holding.
 const DRUID_NAMES := {"longsword": "BONE SABER", "claymore": "BONE GREATSWORD", "pike": "THORN PIKE"}
