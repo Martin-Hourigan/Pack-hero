@@ -1260,3 +1260,26 @@ let back inside the ring.
 - Decided: SETTINGS KEY LETTERS: AUTO (hidden once the screen's touched, back when a key's pressed), ON, OFF.
 - Known: Metamorphous and Eagle Lake have old-style numbers (a 1 or 0 sits low). Tests run with the pixel font (headless).
 - Decided: SETTINGS is a screen of its own (from the SETTINGS button in a fight, and on the title); the fight waits while it's open. Rows: FONT (with a sample line), WORLD NUMBERS (BLOCKY default / SAME AS FONT: damage, attack order, steps, strike count), KEY LETTERS, WALK. Esc or BACK closes.
+
+## WILD SHAPE AND CARD GROUPS (2026-12-16)
+
+- Decided: the wild shape beast is a BEETLE (round oval like a Christmas beetle; art/beast.rig.json is the look to keep: green leaf-veined wing cases, bark front, small head, bone jaws, walk + snap).
+- Decided: cards are grouped by what they are:
+  - Melee attack: HEAVY
+  - Ranged attack, target: POISON DARTS (HEAVY BOLT isn't in play: no rarity)
+  - Ranged attack, area: ENTANGLING ROOTS, THORNS, POISON CLOUD
+  - Self enhancement: FIRE, POISON, OAKEN SHIELD (the shield may move back to weapons)
+  - Weapon: BONE GREATSWORD, THORN PIKE, ICE DAGGER, OAKEN BOW
+- Done: each card shows its group as a tag (MELEE, TARGET, AREA, SELF, WEAPON) instead of SWING/READY/GROW/HELD/GUARD, and its colour is its group's.
+- Decided: turning into the beetle swaps the WHOLE deck for a beetle deck, except certain special cards that stay. (Not card by card, by group.)
+- Decided: the beetle deck has heavy attacks, a charge and a ranged spit attack.
+- Decided: the beetle has a good block by default, not a card, shown by the wing cases being up and out. Maybe it stops 100% of a hit but has only 3 charges.
+- Decided: being the beetle is time limited, there's a way to turn back, and one WILD SHAPE card is in the starting deck.
+- BUILT (v0.28), numbers all PLACEHOLDER (Acts.BEETLE, ITEMS "beetle jaws"):
+  - WILD SHAPE (self): 3 steps, 25 stamina. In the starting deck only, never offered as a reward.
+  - 120 steps as the beetle, shown as a line on the TURN BACK button (V), which takes 1 step. If the time runs out mid-move, that move finishes first.
+  - Same health, stamina and flasks as the druid. Everything else (deck, hand, used, weapon, shield, readied, flame, new hand count) is put aside and comes back as it was. Cards won meanwhile go to the druid.
+  - Beetle deck: HEAVY SNAP x4 (75), CHARGE x2 (40, runs 72 px, pushes), SPIT x2 (35). LIGHT is a quick snap (20) and draws like the druid's.
+  - GUARD: the wing cases up, stops all of a hit or shot from any side, 3 times; back to 3 the next time he changes.
+  - It keeps ROLL (a quick scuttle), CROUCH and FLASK. No BACKSTAB.
+- Open: which cards are the special ones that stay, and their keyword (EVERGREEN suggested).

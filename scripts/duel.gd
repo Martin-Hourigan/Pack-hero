@@ -627,7 +627,7 @@ func shape(k: String, at: Vector2) -> Dictionary:
 		steps[0]["face"] = aim
 		a = _act(k, steps)
 		if it.has("blade"):
-			a["blade"] = node_of(String(it["blade"]), it, h)
+			a["blade"] = String(s["blade"]) if s.has("blade") else node_of(String(it["blade"]), it, h)
 	a["label"] = k.split(":")[1].to_upper()
 	if s.has("parts"):
 		a["parts"] = s["parts"]

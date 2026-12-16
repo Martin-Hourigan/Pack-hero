@@ -778,7 +778,7 @@ func _reticle(c: Vector2, r: float, col: Color) -> void:
 ## GUARD up: the front it stops hits from, round the hero.
 func _guard(d: Duel) -> void:
 	var g := d.guarding(d.hero)
-	if g.is_empty():
+	if g.is_empty() or float(g["block"]) >= 360.0:  # (the beetle's wing cases show it)
 		return
 	var h := d.hero
 	var a := h.ang

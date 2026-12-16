@@ -254,6 +254,7 @@ const BLEED := {"hits": 2, "beats": 8, "move": 1, "attack": 2}
 const DUEL_UNITS := {
 	"hero": {"label": "HERO", "hp": 200, "body": [[0.0, 4.0]], "art": "res://art/hero.rig.json", "scale": 1.0},
 	"druid": {"label": "DRUID", "hp": 200, "body": [[0.0, 4.0]], "art": "res://art/druid.rig.json", "scale": 1.0},
+	"beetle": {"label": "BEETLE", "hp": 200, "body": [[0.0, 6.0]], "art": "res://art/beast.rig.json", "scale": 1.5},  # (the druid, WILD SHAPE: his health)
 	"knight": {"label": "KNIGHT", "hp": 600, "body": [[0.0, 8.0]], "art": "res://art/knight.rig.json", "scale": 1.0},
 	"soldier": {"label": "SOLDIER", "hp": 60, "body": [[0.0, 4.5]], "art": "res://art/soldier.rig.json", "scale": 1.0},
 	"spearman": {"label": "SPEARMAN", "hp": 70, "body": [[0.0, 4.5]], "art": "res://art/spearman.rig.json", "scale": 1.0},
@@ -417,6 +418,15 @@ const ITEMS := {
 		"light": {"clip": "dg_light", "wind": 1, "swing": 1, "rec": 1, "live": [1], "lunge": 12.0, "dmg": 12, "st": 10},
 		"heavy": {"clip": "dg_heavy", "wind": 2, "swing": 2, "rec": 2, "live": [1, 2], "lunge": 2.0, "dmg": 24, "st": 20},
 	}},
+	# The beetle's (BEETLE): blade "jaws" is both of them, "front" all of it
+	# (CardDuel blade()). Its block is the wing cases up, from any side.
+	"beetle jaws": {"name": "JAWS", "hands": 2, "noise": 15, "key": "", "nodes": [], "blade": "jaws", "does": {
+		"light": {"clip": "snap", "wind": 1, "swing": 1, "rec": 1, "live": [1], "lunge": 4.0, "dmg": 20, "st": 12},
+		"heavy": {"clip": "heavy", "wind": 3, "swing": 2, "rec": 3, "live": [1, 2], "lunge": 3.0, "dmg": 75, "st": 35},
+		"charge": {"clip": "charge", "wind": 2, "swing": 6, "rec": 2, "live": [1, 2, 3, 4, 5, 6], "lunge": 12.0, "dmg": 40, "st": 35, "push": 16.0, "blade": "front"},
+		"spit": {"clip": "spit", "wind": 2, "swing": 1, "rec": 1, "shot": "spit", "st": 15},
+		"block": {"clip": "guard", "block": 360.0, "st": 0, "arrows": true},
+	}},
 	"dagger": {"name": "DAGGER", "hands": 1, "noise": 5, "key": "dg", "nodes": ["dg_hilt", "dg_blade"], "blade": "dg_blade", "backstab": 1.0, "does": {
 		"light": {"clip": "dg_light", "wind": 1, "swing": 1, "rec": 1, "live": [1], "lunge": 12.0, "dmg": 12, "st": 10},
 		"heavy": {"clip": "dg_heavy", "wind": 2, "swing": 2, "rec": 2, "live": [1, 2], "lunge": 2.0, "dmg": 24, "st": 20},
@@ -449,6 +459,7 @@ const SHOTS := {
 	# The flame from his hand.
 	"thrown fire": {"speed": 14.0, "range": 100.0, "r": 2.5, "dmg": 10, "burn": "fire", "col": "#f4c252", "flame": true},
 	"thrown poison": {"speed": 14.0, "range": 100.0, "r": 2.5, "dmg": 5, "burn": "poison", "col": "#b98cc0", "flame": true},
+	"spit": {"speed": 18.0, "range": 100.0, "r": 2.0, "dmg": 35, "col": "#a6d867"},
 	"druid bolt": {"speed": 10.0, "range": 100.0, "r": 3.5, "dmg": 70, "col": "#a6d867"},
 	# fan: this many at once, `spread` degrees apart.
 	"poison dart": {"speed": 28.0, "range": 120.0, "r": 1.0, "dmg": 9, "burn": "poison", "col": "#b98cc0", "fan": 3, "spread": 8.0},
@@ -502,7 +513,10 @@ const FOES := {"knight": KNIGHT, "soldier": SOLDIER, "spearman": SPEARMAN, "arch
 ## The card mode (card_duel.gd): a druid, a plant creature whose weapons
 ## grow from wood and bone. All PLACEHOLDER.
 ## A card's kind:
-## "attack": the HEAVY of the weapon he's holding, aimed, then used up.
+## "attack": the HEAVY of the weapon he's holding (or what `does` says it
+## does), aimed, then used up.
+## "shape": after `steps` he's the beetle (BEETLE).
+## pic: the beetle in [clip, frame], as the card's picture.
 ## "hand": a flame in his left hand, any shield away (no GUARD), at once, no
 ## steps. Then he throws it (HAND_THROW, the SHOTS entry `throw`) or puts it
 ## on his weapon (no steps): coat: the BURNS entry his next melee hit puts
@@ -522,6 +536,8 @@ const FOES := {"knight": KNIGHT, "soldier": SOLDIER, "spearman": SPEARMAN, "arch
 ## THROW, any time, throws it as, and it's used; spin: he turns right round
 ## first, in this many steps. PLACEHOLDER.
 ## st: the stamina playing it takes (an attack: what the weapon's takes).
+## group: what it is, its tag on the card: melee, target (shot at one), area
+## (aimed at the ground), self (changes him or what he holds), weapon.
 const SHIELD_BURN := 3
 ## The bow held drawn (the aim held down): its damage goes up to
 ## `times` over `steps` steps.
@@ -539,21 +555,33 @@ const BLAST_STEPS := 9
 const BLAST_LIGHT := {"lit": 3.2, "dim": 6.0, "full": 4}
 const HAND_THROW := {"clip": "dg_light", "wind": 2, "swing": 1, "rec": 1, "st": 0}
 const CARDS := {
-	"heavy": {"name": "HEAVY", "rarity": "common", "kind": "attack"},
-	"fire": {"name": "FIRE", "rarity": "common", "kind": "hand", "coat": "fire", "throw": "thrown fire", "st": 10},
-	"poison": {"name": "POISON", "rarity": "common", "kind": "hand", "coat": "poison", "throw": "thrown poison", "st": 10},
-	"heavy bolt": {"name": "HEAVY BOLT", "kind": "ready", "item": "staff", "does": "heavy bolt", "shot": "druid bolt", "clip": "st_heavy", "steps": 9, "st": 40},
-	"poison darts": {"name": "POISON DARTS", "rarity": "common", "kind": "ready", "item": "crossbow", "does": "poison bolt", "shot": "poison dart", "clip": "xb_reload", "steps": 4, "st": 10},
-	"roots": {"name": "ENTANGLING ROOTS", "rarity": "common", "kind": "area", "area": "roots", "steps": 4, "st": 25},
-	"thorns": {"name": "THORNS", "rarity": "common", "kind": "area", "area": "thorns", "steps": 4, "st": 25},
-	"poison cloud": {"name": "POISON CLOUD", "rarity": "common", "kind": "area", "area": "poison cloud", "steps": 4, "st": 25},
-	"shield": {"name": "OAKEN SHIELD", "rarity": "common", "kind": "shield", "item": "kite shield", "blocks": 5, "st": 0},
-	"greatsword": {"name": "BONE GREATSWORD", "rarity": "common", "kind": "weapon", "item": "claymore", "swings": 5, "st": 0, "hurl": "thrown greatsword", "spin": 6},
-	"pike": {"name": "THORN PIKE", "rarity": "common", "kind": "weapon", "item": "pike", "swings": 5, "st": 0, "hurl": "thrown pike"},
-	"bow": {"name": "OAKEN BOW", "rarity": "common", "kind": "weapon", "item": "druid bow", "swings": 1, "st": 0, "hurl": "thrown bow"},
-	"ice dagger": {"name": "ICE DAGGER", "rarity": "common", "kind": "weapon", "item": "ice dagger", "swings": 5, "st": 0, "hurl": "ice dagger",
+	"heavy": {"name": "HEAVY", "group": "melee", "rarity": "common", "kind": "attack"},
+	"fire": {"name": "FIRE", "group": "self", "rarity": "common", "kind": "hand", "coat": "fire", "throw": "thrown fire", "st": 10},
+	"poison": {"name": "POISON", "group": "self", "rarity": "common", "kind": "hand", "coat": "poison", "throw": "thrown poison", "st": 10},
+	"heavy bolt": {"name": "HEAVY BOLT", "group": "target", "kind": "ready", "item": "staff", "does": "heavy bolt", "shot": "druid bolt", "clip": "st_heavy", "steps": 9, "st": 40},
+	"poison darts": {"name": "POISON DARTS", "group": "target", "rarity": "common", "kind": "ready", "item": "crossbow", "does": "poison bolt", "shot": "poison dart", "clip": "xb_reload", "steps": 4, "st": 10},
+	"roots": {"name": "ENTANGLING ROOTS", "group": "area", "rarity": "common", "kind": "area", "area": "roots", "steps": 4, "st": 25},
+	"thorns": {"name": "THORNS", "group": "area", "rarity": "common", "kind": "area", "area": "thorns", "steps": 4, "st": 25},
+	"poison cloud": {"name": "POISON CLOUD", "group": "area", "rarity": "common", "kind": "area", "area": "poison cloud", "steps": 4, "st": 25},
+	"shield": {"name": "OAKEN SHIELD", "group": "self", "rarity": "common", "kind": "shield", "item": "kite shield", "blocks": 5, "st": 0},
+	"greatsword": {"name": "BONE GREATSWORD", "group": "weapon", "rarity": "common", "kind": "weapon", "item": "claymore", "swings": 5, "st": 0, "hurl": "thrown greatsword", "spin": 6},
+	"pike": {"name": "THORN PIKE", "group": "weapon", "rarity": "common", "kind": "weapon", "item": "pike", "swings": 5, "st": 0, "hurl": "thrown pike"},
+	"bow": {"name": "OAKEN BOW", "group": "weapon", "rarity": "common", "kind": "weapon", "item": "druid bow", "swings": 1, "st": 0, "hurl": "thrown bow"},
+	"ice dagger": {"name": "ICE DAGGER", "group": "weapon", "rarity": "common", "kind": "weapon", "item": "ice dagger", "swings": 5, "st": 0, "hurl": "ice dagger",
 		"throw": {"light": "ice dagger", "heavy": "heavy ice dagger"}},
+	"wild shape": {"name": "WILD SHAPE", "group": "self", "kind": "shape", "steps": 3, "st": 25, "pic": ["", 0]},
+	# The beetle's (no rarity: never offered).
+	"heavy snap": {"name": "HEAVY SNAP", "group": "melee", "kind": "attack", "does": "heavy", "pic": ["heavy", 3]},
+	"charge": {"name": "CHARGE", "group": "melee", "kind": "attack", "does": "charge", "pic": ["charge", 4]},
+	"spit": {"name": "SPIT", "group": "target", "kind": "attack", "does": "spit", "pic": ["spit", 3]},
 }
+## WILD SHAPE: the druid as a beetle for `steps` steps (or until he TURNS
+## BACK). All he had (cards, hand, weapon, shield, what's readied) is put
+## aside as it was till then; he has these cards instead, dealt as at the
+## start, and his wing cases stop `blocks` hits. His health, stamina and
+## flasks are the same. PLACEHOLDER.
+const BEETLE := {"steps": 120, "blocks": 3,
+	"cards": ["heavy snap", "heavy snap", "heavy snap", "heavy snap", "charge", "charge", "spit", "spit"]}
 ## What the druid calls what he's holding.
 const DRUID_NAMES := {"longsword": "BONE SABER", "claymore": "BONE GREATSWORD", "pike": "THORN PIKE"}
 ## What grows on the ground: r px round, for `steps` steps. holds: enemies
@@ -572,7 +600,7 @@ const AREAS := {
 const AREA_FIRE := 14
 const AREA_RANGE := 100.0  # px: how far off he can grow one
 ## The deck he starts with.
-const DECK := ["heavy", "heavy", "heavy", "heavy", "shield", "shield", "roots", "roots", "fire", "fire"]
+const DECK := ["heavy", "heavy", "heavy", "heavy", "shield", "shield", "roots", "roots", "fire", "fire", "wild shape"]
 const CHEST := {"r": 7.0}  # how near (px, past his body) he opens one
 
 # ---------------------------------------------------------------- the run

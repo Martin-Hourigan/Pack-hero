@@ -21,6 +21,9 @@ extends Duel
 ## clearing one offers cards; the elite room a relic too; the boss relics
 ## and cards, and then the floor's done (floor_done()): the next one is a
 ## new CardDuel with all_cards() and carry().
+##
+## WILD SHAPE (Acts.BEETLE): for a while he's a beetle, with its own cards;
+## the druid's are put aside (druid). "turn back" is the tool that ends it.
 
 var light_hits := 0  # LIGHTs that have hit since his last new hand
 var drawing := false  # he's holding the bow drawn (aim_bow, loose)
@@ -37,6 +40,11 @@ var blocks_left := 0  # hits it'll still stop
 var shield_burnt := 0  # steps it's been alight since it last lost one
 var flame := {}  # the "hand" card burning in his left hand ({} = none), with "t" like a readied one
 var coat := ""  # the Acts.BURNS entry his next melee hit puts on
+
+var druid := {}  # as a beetle: all of the druid's that's put aside (ASIDE) ({} = he's himself)
+var beetle_left := 0  # steps he's a beetle for
+const ASIDE := ["deck", "in_hand", "used", "readied", "weapon", "swings", "shield", "blocks_left", "shield_burnt", "flame", "coat",
+	"light_hits", "gear", "up", "grip"]
 
 var chests: Array = []  # {at, open}
 var offer: Array = []  # what's offered now: {n (-1), k (Acts.CARDS key, or Acts.RELICS with relic), relic, must (no SKIP)}
@@ -83,7 +91,63 @@ func _init(seed_ := 0, cards: Array = Acts.DECK, map_: Dictionary = KNIGHT_ROOM,
 
 
 func hero_kind() -> String:
-	return "druid"
+	return "druid" if druid.is_empty() else "beetle"
+
+
+## He's the beetle now.
+func _become() -> void:
+	for k in ASIDE:
+		druid[k] = get(k)
+	deck = []
+	for k in Acts.BEETLE["cards"]:
+		deck.append({"n": made, "k": k})
+		made += 1
+	_shuffle(deck)
+	in_hand = []
+	used = []
+	readied = []
+	weapon = {}
+	swings = 0
+	shield = {}
+	blocks_left = int(Acts.BEETLE["blocks"])
+	flame = {}
+	coat = ""
+	light_hits = 0
+	gear = {"left": ["empty", "empty"], "right": ["beetle jaws", "beetle jaws"]}
+	up = {"left": 0, "right": 0}
+	grip = "right"
+	beetle_left = int(Acts.BEETLE["steps"])
+	for i in int(Acts.CARD_RULES["deal"]):
+		draw_card()
+	_changed_shape()
+
+
+## The druid again, with all he'd put aside; the beetle's cards are gone.
+func _turn_back() -> void:
+	for k in ASIDE:
+		set(k, druid[k])
+	druid = {}
+	_changed_shape()
+
+
+func _changed_shape() -> void:
+	guard = false
+	drawing = false
+	hero.kind = hero_kind()
+	# (the beetle's wider: off a wall he was right up against)
+	var r := _radius(hero)
+	var from := hero.pos
+	for i in 160:
+		var p := from + Vector2.from_angle(i * 2.4) * i * 0.1
+		if fits(r, p):
+			hero.pos = p
+			break
+	hero.pose = rest(hero)
+	if not hero.was.is_empty():
+		hero.was["pose"] = hero.pose  # (another puppet: nothing to blend from)
+	for i in 3:
+		_sparks(hero.pos, 8, Color(["#7fa650", "#5f8a3a", "#6b4a2f"][i]))
+
 
 
 ## What he calls the weapon he's holding.
@@ -157,8 +221,13 @@ static func _from(r: String) -> Array:
 
 ## Every card he has, wherever it is.
 func every_card() -> Array:
-	var out := deck + in_hand + used
-	for c in readied + [weapon, shield, flame]:
+	var my := druid  # (a beetle's: the druid's)
+	if my.is_empty():
+		my = {}
+		for k in ASIDE:
+			my[k] = get(k)
+	var out: Array = my["deck"] + my["in_hand"] + my["used"]
+	for c in my["readied"] + [my["weapon"], my["shield"], my["flame"]]:
 		if not c.is_empty():
 			out.append(c)
 	return out
@@ -210,10 +279,11 @@ func take(i: int) -> int:
 		return -1
 	var c := {"n": made, "k": o["k"]}
 	made += 1
-	if in_hand.size() < int(Acts.CARD_RULES["most"]):
-		in_hand.append(c)
+	var hand: Array = in_hand if druid.is_empty() else druid["in_hand"]  # (a beetle's: for when he's himself)
+	if hand.size() < int(Acts.CARD_RULES["most"]):
+		hand.append(c)
 	else:
-		deck.append(c)
+		(deck if druid.is_empty() else druid["deck"]).append(c)
 	return int(c["n"])
 
 
@@ -311,11 +381,42 @@ func card_of(k: String) -> Dictionary:
 
 ## No GUARD with a flame in his left hand.
 func guard_spec() -> Dictionary:
+	if not druid.is_empty() and blocks_left <= 0:
+		return {}  # (the beetle's blocks are gone)
 	return super() if flame.is_empty() else {}
+
+
+func backstab_target() -> Unit:
+	return super() if druid.is_empty() else null
+
+
+## The beetle's pose: its legs going while it moves, its wing cases up with
+## GUARD, and clip k on top.
+func _beetle_pose(k: String, f: float) -> Dictionary:
+	var path := String(Acts.DUEL_UNITS["beetle"]["art"])
+	var out := RigArt.pose(path, "", 0.0)
+	if hero != null and String(current(hero).get("ph", "")) in ["move", "roll"]:
+		_over(out, RigArt.track_pose(path, "walk", step_n * 2 % 8), false)
+	if guard:
+		_over(out, RigArt.track_pose(path, "guard", 1.0), false)
+	if k != "":
+		_over(out, RigArt.track_pose(path, k, f), false)
+	return out
+
+
+func blade(u: Unit, pose: Dictionary, p: Vector2, a: float, node := "blade") -> Array:
+	if not node in ["jaws", "front"]:
+		return super(u, pose, p, a, node)
+	var out := []
+	for n in ["mand_l", "mand_r"] + (["head", "shell"] if node == "front" else []):
+		out.append_array(super(u, pose, p, a, n))
+	return out
 
 
 ## The shield's away while there's a flame in that hand.
 func hero_pose(k: String, f: float, mirror: bool, parts := {}) -> Dictionary:
+	if not druid.is_empty():
+		return _beetle_pose(k, f)
 	var out := super(k, f, mirror, parts)
 	# The bow swung: gripped by its end.
 	out["bow_swung"]["vis"] = item_key("right") == "druid bow" and k.begins_with("qs_")
@@ -391,7 +492,11 @@ func spec(k: String) -> Dictionary:
 		if t.has("shot"):
 			s["shot"] = t["shot"]
 		return s
-	return spec("right:heavy") if t["kind"] == "attack" else t
+	if t["kind"] != "attack":
+		return t
+	if not druid.is_empty() and not t.has("does"):
+		return Acts.ITEMS["longsword"]["does"]["heavy"]  # (a druid's card, offered to the beetle)
+	return spec("right:" + String(t.get("does", "heavy")))
 
 
 ## Steps tool k takes (a card's number).
@@ -401,7 +506,7 @@ func steps_of(k: String) -> int:
 		"attack":
 			var s := spec(k)
 			return int(s["wind"]) + int(s["swing"]) + int(s["rec"])
-		"ready", "area":
+		"ready", "area", "shape":
 			return int(t["steps"])
 		"weapon", "shield":
 			return 1
@@ -409,6 +514,8 @@ func steps_of(k: String) -> int:
 
 
 func shape(k: String, at: Vector2) -> Dictionary:
+	if k == "turn back":
+		return {} if druid.is_empty() else _act(k, [{"ph": "change", "turn back": true}])
 	var c := card_of(k)
 	if c.is_empty():
 		var b := super(k, at)
@@ -424,7 +531,15 @@ func shape(k: String, at: Vector2) -> Dictionary:
 		return _throwing(k, at)
 	match t["kind"]:
 		"attack":
-			return super("right:heavy", at)
+			return super("right:" + String(t.get("does", "heavy")), at)
+		"shape":
+			var sh := []
+			for i in int(t["steps"]):
+				sh.append({"ph": "wind"})
+			sh[sh.size() - 1]["shape"] = c
+			var turn := _act(k, sh)
+			turn["label"] = t["name"]
+			return turn
 		"ready":
 			return _readying(k, c, t)
 		"area":
@@ -640,7 +755,7 @@ func plan(k: String, at: Vector2) -> bool:
 	if not k.begins_with("ready:") and not k.begins_with("flame:"):
 		match t["kind"]:
 			"attack":
-				if not super("right:heavy", at):
+				if not super("right:" + String(t.get("does", "heavy")), at):
 					return false
 				_swung()
 				_use(c)
@@ -743,7 +858,17 @@ func step() -> void:
 	if st.has("empties"):
 		used.append(readied[int(st["empties"])])
 		readied[int(st["empties"])] = {}
-	if hero.idle() and hero.pose["bow_swung"]["vis"]:
+	if st.has("shape") and hero.alive():
+		_use(st["shape"])
+		_become()
+	elif not druid.is_empty():
+		beetle_left -= 1
+		if guard and guard_spec().is_empty():
+			guard = false  # its last block's gone
+			hero.pose = rest(hero)
+		if hero.alive() and (st.has("turn back") or (beetle_left <= 0 and hero.idle())):
+			_turn_back()
+	if druid.is_empty() and hero.idle() and hero.pose["bow_swung"]["vis"]:
 		hero.pose = rest(hero)  # (swung: back in his left hand)
 	# The shield's stopped its last hit: it breaks.
 	if not shield.is_empty() and blocks_left <= 0:
@@ -810,7 +935,9 @@ func _heal_room() -> void:
 
 func _blocked(at: Vector2) -> void:
 	super(at)
-	if not shield.is_empty() and guard_spec().get("hand", "") == "left":
+	if not druid.is_empty():
+		blocks_left -= 1
+	elif not shield.is_empty() and guard_spec().get("hand", "") == "left":
 		blocks_left -= 1
 
 

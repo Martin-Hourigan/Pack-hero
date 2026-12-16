@@ -13,7 +13,8 @@ const LEAF_LIGHT := Color("#d3ecA4")
 const MOSS := Color("#46562f")
 const MOSS_DARK := Color("#222a18")
 ## Each kind of card's colour.
-const KIND_COL := {"attack": Color("#e6dcbc"), "weapon": Color("#b98f58"), "shield": Color("#b98f58"), "ready": Color("#9fc862"), "area": Color("#6fb7a8"), "hand": Color("#d9784a")}
+## A card's colour, by its group (Acts.CARDS "group", its tag).
+const GROUP_COL := {"melee": Color("#e6dcbc"), "target": Color("#9fc862"), "area": Color("#6fb7a8"), "self": Color("#d9784a"), "weapon": Color("#b98f58")}
 ## An enemy spotting the hero: a ! in a circle flips up (s to flip up, s
 ## it stays), a small one over it if it's on the view and seen, else on
 ## the view's edge where it is, then a dot there while it's off the view
@@ -233,6 +234,10 @@ func _tools(d: Duel) -> void:
 			_new_hand(d, r, b[2])
 			continue
 		_button(r, b[2], col, picked, under)
+		if id == "turn back":
+			# How long he's the beetle for still.
+			var left := clampf((d as CardDuel).beetle_left / float(Acts.BEETLE["steps"]), 0.0, 1.0)
+			draw_rect(Rect2(r.position + Vector2(1, r.size.y - 2), Vector2(roundf((r.size.x - 2) * left), 1)), Pal.DANGER if left < 0.2 else LEAF)
 		if id in ["right:light", "right:backstab"] and d is CardDuel:
 			_light(d, r, "THROW" if d.throws(id) else String(b[2]), col)
 	for b in main.menu_buttons():
@@ -253,7 +258,7 @@ func _tools(d: Duel) -> void:
 		var r: Rect2 = b[0]
 		r.position.x += _wig(d, id)
 		var label: String = b[2]
-		if id == "guard" and d is CardDuel and d.guard_spec().get("hand", "") == "left":
+		if id == "guard" and d is CardDuel and (d.guard_spec().get("hand", "") == "left" or not d.druid.is_empty()):
 			label += " %d" % d.blocks_left  # hits the shield has left
 		_button(r, label, col, on)
 	var s := str(d.step_n)
@@ -286,9 +291,8 @@ func _light(d: CardDuel, r: Rect2, label: String, col: Color) -> void:
 
 
 ## His hand of cards and the READY slots. A card: its picture, its name,
-## what kind it is and the steps it takes, the stamina it takes. A readied
+## its group's tag and the steps it takes, the stamina it takes. A readied
 ## one shows the time it has left only over its last second.
-const KINDS := {"attack": "SWING", "ready": "READY", "weapon": "WEAPON", "shield": "GUARD", "hand": "HELD", "area": "GROW"}
 const LAST := 1.0
 func _cards(d: CardDuel) -> void:
 	for b in main.card_buttons():
@@ -409,7 +413,7 @@ func _card_face(d: CardDuel, id: String, c: Dictionary, p: Vector2, size: Vector
 	var r := Rect2(p, size)
 	var t := CardDuel.data(c)
 	var no := d.cost(id) > d.stamina
-	var col: Color = KIND_COL[t["kind"]]
+	var col: Color = GROUP_COL[t["group"]]
 	var edge := LEAF_LIGHT if on else (MOSS_DARK if no else MOSS)
 	# Its corners cut; a dark line round it, off the card behind.
 	_card_shape(r.grow(1), Pal.BG)
@@ -433,8 +437,8 @@ func _card_face(d: CardDuel, id: String, c: Dictionary, p: Vector2, size: Vector
 	draw_rect(Rect2(pic.position, Vector2(pic.size.x, 1)), col.darkened(0.6))
 	draw_rect(Rect2(pic.position + Vector2(0, pic.size.y - 1), Vector2(pic.size.x, 1)), col.darkened(0.6))
 	_card_icon(d, c, pic)
-	var under: String = KINDS[t["kind"]]
-	if t["kind"] in ["attack", "ready", "area"]:
+	var under := String(t["group"]).to_upper()
+	if t["kind"] in ["attack", "ready", "area", "shape"]:
 		under += " %d" % d.steps_of(id)
 	Pal.text(self, r.position + Vector2(5, 59), under, col.darkened(0.6 if no else 0.1))
 	if d.cost(id) > 0:
@@ -460,11 +464,32 @@ func _card_icon(d: CardDuel, c: Dictionary, r: Rect2) -> void:
 				if DROP[y][x] == "#":
 					draw_rect(Rect2(at + Vector2(x, y) * sc, Vector2(sc, sc)), Color(Acts.BURNS[t["coat"]]["col"]))
 		return
+	if t.has("pic"):
+		_beetle(t, r)
+		return
 	if t.has("area"):
 		var mid := r.get_center().round()
 		DuelView.draw_area(self, mid, 16.0 if r.size.x > 30.0 else 8.0, t["area"], 0.0, 7)
 		return
-	_icon(String(t["item"]) if t.has("item") else d.item_key("right"), r)
+	var his := d.item_key("right") if d.druid.is_empty() else String(d.druid["gear"]["right"][0])
+	_icon(String(t["item"]) if t.has("item") else his, r)
+
+
+## The beetle as card t's picture: CHARGE with lines behind it, SPIT with
+## what it spits.
+func _beetle(t: Dictionary, r: Rect2) -> void:
+	var path := String(Acts.DUEL_UNITS["beetle"]["art"])
+	var sc := 2.5 if r.size.x > 30.0 else 1.0
+	var at := r.get_center().round() - Vector2(2, 0) * sc
+	var does := String(t.get("does", ""))
+	if does == "charge":
+		at.x += 4 * sc
+		for i in 3:
+			draw_rect(Rect2(at + Vector2(-13.0 - 2.0 * (i % 2), 3.0 * (i - 1)) * sc, Vector2(5.0 * sc, 1)), MOSS)
+	elif does == "spit":
+		at.x -= 4 * sc
+		draw_circle(at + Vector2(15, 0) * sc, 1.5 * sc, Color(Acts.SHOTS["spit"]["col"]))
+	RigArt.draw(self, path, Transform2D(0.0, Vector2(sc, sc), 0.0, at), {"pose": RigArt.pose(path, String(t["pic"][0]), float(t["pic"][1]))})
 
 
 ## A button; `under` is a second, dimmer line below the label.

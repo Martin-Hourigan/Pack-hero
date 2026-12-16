@@ -59,7 +59,9 @@ func _puppets() -> void:
 		var it: Dictionary = Acts.ITEMS[th]
 		if it.has("split"):
 			continue
-		check(RigArt.frames(hp_art, String(it["key"]) + "_hold") == 1, "the hero can hold the %s" % th)
+		var beetle: bool = th == "beetle jaws"
+		var art := String(Acts.DUEL_UNITS["beetle"]["art"]) if beetle else hp_art
+		check(beetle or RigArt.frames(art, String(it["key"]) + "_hold") == 1, "the hero can hold the %s" % th)
 		if it.has("two"):
 			check(RigArt.frames(hp_art, String(it["key"]) + "2_hold") == 1, "the hero can hold the %s in two hands" % th)
 		var moves: Dictionary = it["does"].duplicate()
@@ -72,7 +74,7 @@ func _puppets() -> void:
 				n = int(at["wind"]) + int(at["swing"]) + int(at["rec"])
 			elif at.has("reload"):
 				n = int(at["reload"])
-			check(RigArt.frames(hp_art, String(at["clip"])) == n + 1, "the %s's %s clip has a frame a step" % [th, o])
+			check(RigArt.frames(art, String(at["clip"])) == n + 1, "the %s's %s clip has a frame a step" % [th, o])
 	var d := Duel.new(1)
 	var poly: PackedVector2Array = d.blade(d.knight, d.rest(d.knight), Vector2.ZERO, 0.0)[0]
 	var far := 0.0

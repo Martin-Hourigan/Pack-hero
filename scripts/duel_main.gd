@@ -704,6 +704,8 @@ func buttons() -> Array:
 			out.append([CARD_PLACES[t[1]], id, label if not show_keys() else "%s %s" % [t[0], label]])
 		if not (duel as CardDuel).weapon.is_empty():
 			out.append([CARD_PLACES["right:throw"], "right:throw", "THROW" if not show_keys() else "V THROW"])
+		if not (duel as CardDuel).druid.is_empty():
+			out.append([CARD_PLACES["right:throw"], "turn back", "TURN BACK" if not show_keys() else "V TURN BACK"])
 		out.append([CARD_PLACES["new hand"], "new hand", "NEW HAND" if not show_keys() else "N NEW HAND"])
 		out.append([CARD_PLACES["back"], "back", "<"])
 		out.append([SETTINGS_AT, "settings", "SETTINGS"])
@@ -765,7 +767,7 @@ func card_stack() -> Array:
 func _card(id: String) -> void:
 	var d: CardDuel = duel
 	menu = ""
-	if d.card_of(id).is_empty():
+	if (id.begins_with("ready:") and d.readied.is_empty()) or d.card_of(id).is_empty():
 		return
 	var new := false
 	if id.begins_with("card:"):
@@ -927,12 +929,13 @@ func gear_hit(p: Vector2) -> String:
 	return ""
 
 
-## The title's buttons: [rect, id, label].
+## The title's buttons: [rect, id, label] (no key letters here: Space, W
+## and R still work).
 func title_buttons() -> Array:
-	var out := [[Rect2(122, 76, 140, 30), "cards", "CARDS" if not show_keys() else "SPACE  CARDS"],
-		[Rect2(147, 114, 90, 16), "weapons", "WEAPONS" if not show_keys() else "W  WEAPONS"]]
+	var out := [[Rect2(122, 76, 140, 30), "cards", "CARDS"],
+		[Rect2(147, 114, 90, 16), "weapons", "WEAPONS"]]
 	if not OS.has_feature("mobile"):
-		out.append([Rect2(147, 136, 90, 16), "raptor", "R  THE RAPTOR"])
+		out.append([Rect2(147, 136, 90, 16), "raptor", "THE RAPTOR"])
 	out.append([Rect2(147, 158, 90, 16), "settings", "SETTINGS"])
 	out.append([Rect2(256, 190, 124, 20), "update", update_label()])
 	return out
@@ -1054,6 +1057,8 @@ func _press(p: Vector2) -> void:
 		_wait()
 	elif b == "flask":
 		act("flask", duel.hero.pos)
+	elif b == "turn back":
+		act("turn back", duel.hero.pos)
 	elif b == "new hand":
 		_new_hand()
 	elif b == "move" and tool == "move":
@@ -1191,7 +1196,9 @@ func _card_key(k: int) -> void:
 	elif k == KEY_N:
 		_new_hand()
 	elif k == KEY_V:
-		if not d.weapon.is_empty():
+		if not d.druid.is_empty():
+			act("turn back", duel.hero.pos)
+		elif not d.weapon.is_empty():
 			tool = "right:throw"
 			aimed = false
 			menu = ""

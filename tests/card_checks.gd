@@ -29,6 +29,7 @@ func _process(_dt: float) -> bool:
 		_runs()
 		_day()
 		_taps()
+		_beetle()
 		print("DONE fails=%d" % fails)
 		quit(1 if fails > 0 else 0)
 	return false
@@ -301,7 +302,7 @@ func _run() -> void:
 	check(d.item_key("right") == "ice dagger" and d.used.size() == 1, "another weapon card replaces it")
 
 	# A long fight of anything: no card lost or doubled.
-	var every: Array = Acts.CARDS.keys()
+	var every: Array = Acts.CARDS.keys().filter(func(k): return not k in Acts.BEETLE["cards"])
 	d = CardDuel.new(7, every)
 	var played := {}
 	for i in 3000:
@@ -309,7 +310,9 @@ func _run() -> void:
 		d.knight.hp = d.knight.max_hp
 		if d.hero.idle():
 			d.new_hand()
-			var ks := ["right:light", "right:light", "right:throw", "roll", "wait", "steer", "ready:0", "ready:1", "flame:throw", "flame:blade"]
+			var ks := ["right:light", "right:light", "right:throw", "roll", "wait", "steer", "ready:0", "ready:1", "flame:throw", "flame:blade", "turn back"]
+			if not d.druid.is_empty():
+				ks = ks.filter(func(x): return not x.begins_with("ready:"))
 			for c in d.in_hand:
 				ks.append("card:%d" % int(c["n"]))
 			var k: String = ks[d.rng.randi() % ks.size()]
@@ -319,10 +322,10 @@ func _run() -> void:
 		if d.hero.idle():
 			d.hero.cur = d.shape("wait", d.hero.pos)
 		d.step()
-		if _all(d) != every.size():
-			check(false, "cards lost or doubled", "step %d: %d" % [i, _all(d)])
+		if d.every_card().size() != every.size():
+			check(false, "cards lost or doubled", "step %d: %d" % [i, d.every_card().size()])
 			return
-	check(played.size() == every.size(), "3000 steps of anything: every card played, none lost", str(played.keys()))
+	check(every.all(func(k): return played.has(k)) and played.size() > every.size(), "3000 steps of anything: every card played, none lost", str(played.keys()))
 
 
 ## Taps on the real screen, from the title.
@@ -844,7 +847,7 @@ func _floors() -> void:
 	for i in was.size():
 		if was[i] != now[i]:
 			changed += 1
-	check(changed == was.size(), "WILD GRAFT: every common card changed (no uncommons yet: other commons)", str(now))
+	check(changed == was.filter(func(k): return Acts.CARDS[k].get("rarity", "") == "common").size(), "WILD GRAFT: every common card changed (no uncommons yet: other commons)", str(now))
 	# On the screen: the boss's rewards, then the next floor.
 	var m = load("res://scenes/duel.tscn").instantiate()
 	root.add_child(m)
@@ -1053,3 +1056,66 @@ func _day() -> void:
 	check(not d.spots(f), "in a shadow he isn't")
 	var w := Duel.new(1, Acts.HANDS, Acts.MAP)
 	check(w.day != null and Duel.new(1).day == null, "the weapons mode has it too; a lone room doesn't")
+
+
+## WILD SHAPE: the beetle and back.
+func _beetle() -> void:
+	var d := _with(["wild shape", "shield", "fire"], Vector2(-60, 0))
+	var had := _all(d)
+	var left := d.in_hand.filter(func(c): return c["k"] != "wild shape")
+	check(Acts.DECK.count("wild shape") == 1, "one WILD SHAPE in the deck")
+	check(_play(d, "card:100") and d.hero.kind == "beetle" and d.in_hand.size() == 3, "WILD SHAPE: a beetle, with 3 cards")
+	check((d.deck + d.in_hand).all(func(c): return c["k"] in Acts.BEETLE["cards"]) and _all(d) == 8, "only the beetle's cards")
+	check(d.every_card().size() == had and not d.all_cards().has("spit"), "the druid's deck is still his", str(d.every_card().size()))
+	d.offer = [{"n": -1, "k": "thorns"}]
+	d.take(0)
+	check(d.druid["in_hand"].size() == 3 and d.in_hand.size() == 3, "a card he takes waits with them")
+	# Its attacks.
+	for c in [["heavy snap", -18, 75], ["charge", -60, 40], ["spit", -60, 35]]:
+		d.in_hand = [{"n": 900, "k": c[0]}]
+		d.hero.pos = d.knight.pos + Vector2(c[1], 0)
+		d.knight.ang = PI
+		d.knight.aware = true
+		d.stamina = 100
+		d.beetle_left = 100
+		var hp := d.knight.hp
+		var x := d.knight.pos.x
+		_play(d, "card:900")
+		for i in 6:
+			_one(d)
+		check(hp - d.knight.hp == c[2] and d.in_hand.is_empty(), "%s hits for %d" % [c[0], c[2]], str(hp - d.knight.hp))
+		check((d.knight.pos.x > x) == (c[0] == "charge"), "and pushes him only if it's CHARGE")
+	d.hero.pos = d.knight.pos + Vector2(-18, 0)
+	var held := d.in_hand.size()
+	_play(d, "right:light")
+	check(d.in_hand.size() == held + 1, "LIGHT snaps, and draws")
+	# Its block: 3 hits, any side.
+	check(d.toggle_guard() and d.hero.pose["shell"]["part"] == "shell_open" and d.hero.pose["wing_l"]["part"] == "wing_l", "GUARD: the wing cases are up")
+	d.hero.ang = PI
+	check(d.blocks(d.hero, d.knight.pos), "it stops a hit from behind")
+	var hp2 := d.hero.hp
+	d.start_attack("sweep", d.knight)
+	for i in 12:
+		if d.hero.idle():
+			d.hero.cur = d.shape("wait", d.hero.pos)
+		d.step()
+		if d.blocks_left < 3:
+			break
+	check(d.blocks_left == 2 and d.hero.hp == hp2, "it stops all of a sweep, one block gone", "%d %d" % [d.blocks_left, hp2 - d.hero.hp])
+	d._blocked(d.hero.pos)
+	d._blocked(d.hero.pos)
+	_play(d, "wait")
+	check(not d.guard and not d.toggle_guard(), "after 3 there's no more")
+	# Back.
+	check(_play(d, "turn back") and d.hero.kind == "druid" and d.druid.is_empty(), "TURN BACK: the druid")
+	check(left.all(func(c): return c in d.in_hand) and d.in_hand.size() == 3 and _all(d) == had + 1 and d.item_key("right") == "longsword", "with his own hand and weapon")
+	check(not d.plan("turn back", d.hero.pos), "nothing to turn back from now")
+	d.in_hand = [{"n": 950, "k": "wild shape"}]
+	d.stamina = 100
+	_play(d, "card:950")
+	d.knight.pos = d.hero.pos + Vector2(70, 0)
+	for i in int(Acts.BEETLE["steps"]) - 1:
+		_play(d, "wait")
+	check(d.hero.kind == "beetle", "still a beetle a step before the end")
+	_play(d, "wait")
+	check(d.hero.kind == "druid", "then he isn't")
