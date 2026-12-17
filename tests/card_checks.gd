@@ -30,6 +30,7 @@ func _process(_dt: float) -> bool:
 		_open_flames()
 		_paces()
 		_combos()
+		_torch_swing()
 		_runs()
 		_day()
 		_taps()
@@ -929,6 +930,27 @@ func _combos() -> void:
 		_play(d, "right:light")
 		_play(d, "wait")
 		check(d.shape("right:light", at)["steps"][0]["clip"] == it[1] + "_light", "a step between: no swing back")
+
+
+## A soldier's torch swung into him sets him burning; its sword doesn't.
+func _torch_swing() -> void:
+	var d := CardDuel.new(1, [], {"area": Rect2(0, 0, 300, 160), "start": Vector2(60, 80), "foes": [{"k": "soldier", "at": Vector2(160, 80), "light": "torch"}]})
+	var s: Unit = d.foes[0]
+	for k in ["torch", "slash"]:
+		d.hero.burns = {}
+		d.hero.pos = s.pos + Vector2(float(Acts.SOLDIER["reach"]), 0)
+		d.hero.was = {}
+		s.ang = 0.0
+		s.cur = {}
+		d.start_attack(k, s)
+		var burnt := false
+		for i in 12:
+			if s.idle():
+				break
+			d.plan("wait", d.hero.pos)
+			d.step()
+			burnt = burnt or d.hero.burns.has("fire")
+		check(burnt == (k == "torch"), "a soldier's %s: %s" % [k, "burning" if k == "torch" else "not burning"], "hp %d burns %s" % [d.hero.hp, d.hero.burns])
 
 
 ## TESTING: one card, picked from the list, there again once it's used.

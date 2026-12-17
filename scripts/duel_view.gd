@@ -412,7 +412,7 @@ const STONES := [Color("#8d877b"), Color("#746e64"), Color("#9c968a"), Color("#6
 func _campfire(at: Vector2) -> void:
 	draw_circle(at, 7.0, FireArt.ASH)
 	for i in 12:
-		if i % 2 == 0:
+		if not _near(i):
 			_stone(at, i)
 	for s in [[Vector2(-5, 2), Vector2(5, -2)], [Vector2(-4, -3), Vector2(4, 3)], [Vector2(0, 5), Vector2(1, -4)]]:
 		draw_line(at + s[0], at + s[1], WOOD.darkened(0.25), 2.0)
@@ -423,8 +423,13 @@ func _campfire(at: Vector2) -> void:
 	FireArt.tongue(self, at + Vector2(3, 1), 0.5, main.world, 3)
 	FireArt.tongue(self, at + Vector2(0, 2), 1.0, main.world, 2)
 	for i in 12:
-		if i % 2 == 1 or i in [2, 4]:
+		if _near(i):
 			_stone(at, i)  # (the near ones are in front of the flames)
+
+
+## Stone i of a campfire's ring is on the near (lower) side.
+func _near(i: int) -> bool:
+	return i >= 1 and i <= 5
 
 
 func _stone(at: Vector2, i: int) -> void:
@@ -444,7 +449,7 @@ func _bodies(d: Duel) -> void:
 		if not d.can_see(f.pos):
 			continue
 		var at := _lying(d, b)
-		RigArt.draw(self, d.art(f), at[0], {"pose": at[1], "shade": DEAD_SHADE * at[2]})
+		RigArt.draw(self, d.art(f), at[0], {"pose": at[1], "shade": DEAD_SHADE * at[2], "hide": NO_TORCH})  # (it's dropped)
 		if f.burns.has("fire"):
 			FireArt.body(self, _px(f.pos), Duel._radius(f) + 2.0, float(f.burns["fire"]) / float(Acts.BURNS["fire"]["steps"]), main.world, d.units.find(f) * 5)
 	for i in d.dropped.size():
@@ -472,7 +477,7 @@ func _lamp(p: Vector2, k: String, left: float, key: int) -> void:
 	if k == "torch":
 		draw_rect(Rect2(p, Vector2(1, 4)), WOOD)
 		if left > 0.0:
-			FireArt.tongue(self, p + Vector2(0, 1), lerpf(0.34, 0.5, left), main.world, key)
+			FireArt.tongue(self, p + Vector2(0, 1), 0.34, main.world, key)  # (the smallest flame)
 		return
 	if k == "spill":
 		# A broken lantern: burning oil, then only the bits of it.
@@ -562,7 +567,7 @@ func _sketches(d: Duel) -> void:
 		if f.alive() and not f.sketch.is_empty() and not d.sees(f):
 			var s := float(f.data()["scale"])
 			RigArt.draw(self, d.art(f), Transform2D(float(f.sketch["ang"]), Vector2(s, s), 0.0, _px(f.sketch["pos"])),
-				{"pose": f.sketch["pose"], "all": SKETCH})
+				{"pose": f.sketch["pose"], "all": SKETCH, "hide": _hide(f)})
 
 
 ## HIDDEN (crouching): a shut eye over each enemy (seen) the hero is
@@ -758,16 +763,22 @@ func _outlines(d: Duel) -> void:
 		var at := _placed(u)
 		var s := float(u.data()["scale"])
 		for e in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
-			RigArt.draw(_dark, d.art(u), Transform2D(at[1], Vector2(s, s), 0.0, _px(at[0]) + e), {"pose": at[2], "all": DARK_LINE})
-		RigArt.draw(_dark, d.art(u), Transform2D(at[1], Vector2(s, s), 0.0, _px(at[0])), {"pose": at[2], "all": DARK_FILL})
+			RigArt.draw(_dark, d.art(u), Transform2D(at[1], Vector2(s, s), 0.0, _px(at[0]) + e), {"pose": at[2], "all": DARK_LINE, "hide": _hide(u)})
+		RigArt.draw(_dark, d.art(u), Transform2D(at[1], Vector2(s, s), 0.0, _px(at[0])), {"pose": at[2], "all": DARK_FILL, "hide": _hide(u)})
 	for b in d.bodies:
 		if d.can_see(b["u"].pos):
 			var at := _lying(d, b)
 			for o in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
-				RigArt.draw(_dark, d.art(b["u"]), (at[0] as Transform2D).translated(o), {"pose": at[1], "all": DARK_LINE.darkened(0.4)})
-			RigArt.draw(_dark, d.art(b["u"]), at[0], {"pose": at[1], "all": DARK_FILL})
+				RigArt.draw(_dark, d.art(b["u"]), (at[0] as Transform2D).translated(o), {"pose": at[1], "all": DARK_LINE.darkened(0.4), "hide": NO_TORCH})
+			RigArt.draw(_dark, d.art(b["u"]), at[0], {"pose": at[1], "all": DARK_FILL, "hide": NO_TORCH})
 	if d is CardDuel:
 		_in_hand(_dark, d)  # (over his outline)
+
+
+## The torch in a puppet's hand shows only on one carrying it.
+const NO_TORCH := {"torch": true}
+func _hide(u: Unit) -> Dictionary:
+	return {} if u.light == "torch" else NO_TORCH
 
 
 func _unit(d: Duel, u: Unit) -> void:
@@ -776,12 +787,16 @@ func _unit(d: Duel, u: Unit) -> void:
 	var a: float = at[1]
 	var pose: Dictionary = at[2]
 	var s := float(u.data()["scale"])
-	var o := {"pose": pose}
+	var o := {"pose": pose, "hide": _hide(u)}
 	if u.flash >= 0.5:
 		o["all"] = Color.WHITE
-	RigArt.draw(self, d.art(u), Transform2D(a, Vector2(s, s), 0.0, _px(p)), o)
-	if u.side == "enemy":
-		# Its light, at its side.
+	var xf := Transform2D(a, Vector2(s, s), 0.0, _px(p))
+	RigArt.draw(self, d.art(u), xf, o)
+	if u.side == "enemy" and u.light == "torch":
+		# Its torch is in its puppet (the other hand): the flame at the end.
+		FireArt.tongue(self, _px(RigArt.point(d.art(u), "torch_tip", xf, {"pose": pose})) + Vector2(0, 1), 0.34, main.world, d.units.find(u))
+	elif u.side == "enemy":
+		# Its lantern, at its side.
 		_lamp(_px(p + Vector2.from_angle(a + PI / 2.0) * (Duel._radius(u) + 1.5)), u.light, 1.0, d.units.find(u))
 
 

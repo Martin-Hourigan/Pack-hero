@@ -527,7 +527,7 @@ static func attack_steps(a: Dictionary) -> Array:
 			if (i - wind) in a.get("live", []):
 				st["live"] = true
 				st["dmg"] = int(a["dmg"])
-				for e in ["push", "drains"]:
+				for e in ["push", "drains", "burn"]:
 					if a.has(e):
 						st[e] = a[e]
 		if st["ph"] == "rec" and a.has("back"):
@@ -737,7 +737,10 @@ func _choose_melee(u: Unit) -> void:
 	if f.has("near") and d < float(f["near"]):
 		_walk_to(u, -float(f["walk"]))
 	elif d <= float(f["reach"]):
-		start_attack(String(f["attacks"][rng.randi() % f["attacks"].size()]), u)
+		if u.light == "torch" and f.has("torch") and rng.randf() < float(f["torch odds"]):
+			start_attack("torch", u)
+		else:
+			start_attack(String(f["attacks"][rng.randi() % f["attacks"].size()]), u)
 	else:
 		_walk_to(u, d - float(f["reach"]) + 1.0)
 
@@ -967,6 +970,8 @@ func step() -> void:
 					_walk(v, v.pos + (v.pos - u.pos).normalized() * float(st["push"]))  # (a block doesn't hold him there)
 			else:
 				_hurt(v, u, roundi(int(st["dmg"]) * (hit_times(v) if u == hero else 1.0)))
+				if st.has("burn") and v.alive():
+					v.burns[st["burn"]] = int(Acts.BURNS[st["burn"]]["steps"])
 				if st.has("push") and v.alive():
 					_walk(v, v.pos + (v.pos - u.pos).normalized() * float(st["push"]))
 	for u in units:

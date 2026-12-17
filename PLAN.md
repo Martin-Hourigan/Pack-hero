@@ -354,6 +354,29 @@ ASSUMED
 - The swing back has the same damage, stamina and steps. The thrusts (pike,
   dagger), the bow and the beetle have none.
 
+SOLDIERS' SWORDS, TORCHES IN HAND, THE CAMPFIRE (2026-12-17, after v0.33)
+DECIDED (Martin)
+- Soldiers hold their swords the way the saber is held now.
+- A torch an enemy carries is in its other hand. Lanterns are held at the
+  hip (as they were).
+- A soldier with a torch has a torch swing too.
+FIXED: the campfire's back stones were drawn over its flames.
+BUILT
+- The soldier's puppet: the saber's hold and its first swing (left to
+  right), same steps and damage; its left hand forward. No swing back.
+- Torches carried (and dropped) are the smallest flame. Lanterns stay at
+  the side.
+- The torch is in the soldier's puppet (node torch, flame at torch_tip),
+  shown only on one carrying it. Torch swing (clip torch): drawn back past
+  its left side, then across the front to the right, the sword lowered;
+  hits as a blade does (blocked the same).
+ASSUMED
+- The torch swing sets him burning (fire, as a burning area does); a soldier
+  with a torch picks it half the time instead of the slash.
+PLACEHOLDER
+- Torch swing: 2 steps wind-up, 3 swinging, 2 back, 1 waiting; 8 damage;
+  steps forward 2 px a swinging step.
+
 HOLDING A GREATSWORD (2026-12-17)
 DECIDED (Martin): the greatswords (his and the knight's) aren't held out in
 front while not swinging; smaller swords and daggers are fine as they are.

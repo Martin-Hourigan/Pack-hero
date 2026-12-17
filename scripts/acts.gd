@@ -523,10 +523,13 @@ const KNIGHT := {
 	"backhand": {"clip": "backhand", "wind": 2, "swing": 5, "rec": 3, "live": [1, 2, 3, 4, 5], "dmg": 40},
 	"overhead": {"clip": "overhead", "wind": 6, "swing": 5, "rec": 3, "live": [4, 5], "lunge": 2.0, "dmg": 80},
 }
-## A short sword: quick, weak, staggers easily.
+## A short sword: quick, weak, staggers easily. One carrying a torch swings
+## that instead `torch odds` of the time (its other hand): it hits less but
+## sets him burning (`burn`).
 const SOLDIER := {"ai": "melee", "humanoid": true, "attacks": ["slash"], "walk": 4.0, "reach": 16.0, "turn": 40.0,
-	"poise": 30, "stagger": 3, "calm": 6,
-	"slash": {"clip": "slash", "wind": 3, "swing": 3, "rec": 2, "live": [1, 2, 3], "dmg": 20, "after": 1}}
+	"poise": 30, "stagger": 3, "calm": 6, "torch odds": 0.5,
+	"slash": {"clip": "slash", "wind": 3, "swing": 3, "rec": 2, "live": [1, 2, 3], "dmg": 20, "after": 1},
+	"torch": {"clip": "torch", "wind": 2, "swing": 3, "rec": 2, "live": [1, 2, 3], "lunge": 2.0, "dmg": 8, "burn": "fire", "blade": "torch", "after": 1}}
 ## Keeps a bit of distance and thrusts: a longer reach than a sword.
 const SPEARMAN := {"ai": "melee", "humanoid": true, "attacks": ["thrust"], "walk": 3.5, "reach": 26.0, "near": 18.0, "turn": 30.0,
 	"poise": 40, "stagger": 3, "calm": 6,
