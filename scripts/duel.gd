@@ -108,6 +108,8 @@ var fixed_light := PackedByteArray()  # the same from the sun and the lights tha
 var lights: Array = []  # {k (Acts.LIGHTS), at}
 var hearths: Array = []  # Rect2s: the campfires, which nobody walks through
 var bodies: Array = []  # the dead: {u, clip (it ends up in), ang (facing), pose, from (its angle), t (s since)}
+var _glows := {}  # what each lantern and torch reached last step (_glow)
+var _looked := []  # where the hero last looked round from (_look)
 var dropped: Array = []  # the lights they dropped: {k (Acts.LIGHTS), from, at, step (when), breaks}
 var message := {}  # words in the middle, fading away: {s, t (s since)} ({} = none)
 var trees: Array = []  # {at, r}: their trunks are in pillars
@@ -928,12 +930,17 @@ func step() -> void:
 			continue
 		if not u.cur.has("struck"):
 			u.cur["struck"] = []
+		var path := []  # (the blade's, worked out once, if anyone's near enough)
 		for v in (foes if u == hero else [hero]):
 			if not v.alive() or v in u.cur["struck"] or current(v).get("safe", false):
 				continue
+			if u.pos.distance_to(v.pos) > BLADE_FAR:
+				continue
 			if u != hero and not u.cur["struck"].is_empty():
 				continue
-			var at: Variant = sweep_contact(u, v)
+			if path.is_empty():
+				path = blade_path(u)
+			var at: Variant = sweep_contact(u, v, path)
 			if at == null:
 				continue
 			u.cur["struck"].append(v)
@@ -1128,6 +1135,8 @@ func _doors() -> void:
 
 ## The squares (solid) and the ways round (paths), after a door changes.
 func _build() -> void:
+	_glows = {}
+	_looked = []
 	var f := float(Acts.FOG)
 	solid.resize(fog_size.x * fog_size.y)
 	for y in fog_size.y:
@@ -1489,14 +1498,40 @@ func _light() -> void:
 	if fixed_light.size() != fog_size.x * fog_size.y:
 		_fixed_light()
 	light = fixed_light.duplicate()
+	var kept := {}
 	for f in foes:
 		if f.alive() and f.pos.distance_to(hero.pos) <= LANTERNS_NEAR:
-			_shine(light, f.pos, Acts.LIGHTS[f.light])
+			_glow(f.pos, Acts.LIGHTS[f.light], kept)
 	for l in dropped:
 		var left := burning(l)
 		if left > 0.0 and hero.pos.distance_to(l["at"]) <= LANTERNS_NEAR:
 			var full: Dictionary = Acts.LIGHTS[lamp(l)]
-			_shine(light, l["at"], {"lit": float(full["lit"]) * left, "dim": float(full["dim"]) * left})
+			_glow(l["at"], {"lit": float(full["lit"]) * left, "dim": float(full["dim"]) * left}, kept)
+	_glows = kept
+
+
+## Light l at p, on `light`: what it reaches is kept (in `kept`) for the next
+## step, so one that stays put is only worked out once.
+func _glow(p: Vector2, l: Dictionary, kept: Dictionary) -> void:
+	var key := [p, float(l["lit"]), float(l["dim"])]
+	if not _glows.has(key):
+		var alone := PackedByteArray()
+		alone.resize(light.size())
+		_shine(alone, p, l)
+		var cells := PackedInt32Array()
+		var dim := float(l["dim"])
+		var a := square(p - Vector2(dim, dim))
+		var b := square(p + Vector2(dim, dim))
+		for y in range(a.y, b.y + 1):
+			for x in range(a.x, b.x + 1):
+				if alone[y * fog_size.x + x] > 0:
+					cells.append(y * fog_size.x + x)
+		_glows[key] = [cells, alone]
+	kept[key] = _glows[key]
+	var full: PackedByteArray = _glows[key][1]
+	for i in _glows[key][0]:
+		if full[i] > light[i]:
+			light[i] = full[i]
 
 
 # ---------------------------------------------------------------- the dead
@@ -1598,6 +1633,11 @@ func can_see(p: Vector2) -> bool:
 ## in a shrub, only so far (and out through it); crouching, not past shrubs
 ## and low walls; no further than LOOK_FAR. They're remembered.
 func _look() -> void:
+	# The same square, nothing opened: he sees what he saw.
+	var from := [square(hero.pos), shrub_at(hero.pos), hero.crouch, room_i]
+	if from == _looked:
+		return
+	_looked = from
 	var n := fog_size.x * fog_size.y
 	sight.resize(n)
 	sight.fill(0)
@@ -1758,6 +1798,9 @@ func guarding(v: Unit) -> Dictionary:
 	return guard_spec()
 
 
+## px: nobody further off than this is checked against a blade (the longest
+## reaches well short of it).
+const BLADE_FAR := 90.0
 ## px towards whoever swung that a blade's touch is judged from.
 const BLOCK_LEAN := 2.0
 
@@ -1815,18 +1858,29 @@ func sweep_hits(u: Unit, v: Unit) -> bool:
 	return sweep_contact(u, v) != null
 
 
-## Where u's blade first touched v this step (null = it didn't).
-func sweep_contact(u: Unit, v: Unit) -> Variant:
+## The ground u's blade went over this step: its hulls for each check.
+func blade_path(u: Unit) -> Array:
+	var out := []
 	var node := String(u.cur.get("blade", "blade"))
 	var a: Dictionary = u.was["pose"]
 	var prev := blade(u, a, u.was["pos"], u.was["ang"], node)
 	for k in range(1, Acts.SWEEP_CHECKS + 1):
 		var t := float(k) / Acts.SWEEP_CHECKS
 		var now := blade(u, RigArt.blend(a, u.pose, t), Vector2(u.was["pos"]).lerp(u.pos, t), lerp_angle(u.was["ang"], u.ang, t), node)
-		var vp: Vector2 = Vector2(v.was["pos"]).lerp(v.pos, t)
 		var hulls := []
 		for i in mini(prev.size(), now.size()):
 			hulls.append(Geometry2D.convex_hull(prev[i] + now[i]))
+		out.append(hulls)
+		prev = now
+	return out
+
+
+## Where u's blade (its path this step) first touched v (null = it didn't).
+func sweep_contact(u: Unit, v: Unit, path := blade_path(u)) -> Variant:
+	for k in range(1, Acts.SWEEP_CHECKS + 1):
+		var t := float(k) / Acts.SWEEP_CHECKS
+		var vp: Vector2 = Vector2(v.was["pos"]).lerp(v.pos, t)
+		var hulls: Array = path[k - 1]
 		for c in v.body(vp, lerp_angle(v.was["ang"], v.ang, t)):
 			var g := RigArt.gap(c[0], hulls)
 			if float(g[0]) <= float(c[1]):
@@ -1840,7 +1894,6 @@ func sweep_contact(u: Unit, v: Unit) -> Variant:
 						sum += q
 						n += 1
 				return sum / maxi(n, 1)
-		prev = now
 	return null
 
 

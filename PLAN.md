@@ -334,6 +334,10 @@ BUILT
   it first touches him right at his side, so a swing he faced could get by.
 - Not changed: the other weapons, the heavy cards, the beetle; OVERHEAD's and
   THRUST's swings (only their wind-ups).
+- The greatsword's LIGHT too (after v0.31), as the knight's: 19, 42, 61, 61, 28
+  degrees a step (was 50, 45, 35, 35, 45), the same arc, the longest in front.
+- What's left of a frame when a step ends goes to the next one (every step
+  used to catch for a frame). A blade is only checked against enemies near it.
 
 HOLDING A GREATSWORD (2026-12-17)
 DECIDED (Martin): the greatswords (his and the knight's) aren't held out in

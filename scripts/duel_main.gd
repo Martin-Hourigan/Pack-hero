@@ -349,6 +349,9 @@ func _process(dt: float) -> void:
 		duel.fx(dt, moving or falling or duel.result != "")
 		if cards and moving:
 			(duel as CardDuel).tick(dt)
+		# What's left of this frame once a step's over goes to the next one, so
+		# a swing (or a walk) doesn't catch at every step.
+		var over := maxf((u + dt / step_t - 1.0) * step_t, 0.0) if u < 1.0 else 0.0
 		u = minf(u + dt / step_t, 1.0)
 		if u >= 1.0 and duel.result == "" and not duel.hero.idle():
 			_step()
@@ -356,6 +359,8 @@ func _process(dt: float) -> void:
 			_wait()
 		elif held == "walk" and duel.result == "" and duel.hero.idle() and u >= 1.0:
 			_steer()
+		if u == 0.0:
+			u = minf(over / step_t, 1.0)
 		_camera(dt)  # after he's moved this frame, so he's drawn where it's centred
 	view.queue_redraw()
 	hud.queue_redraw()
