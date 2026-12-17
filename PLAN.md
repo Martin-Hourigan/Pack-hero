@@ -1516,3 +1516,16 @@ BUILT
 ASSUMED
 - LEAN 0.5: half the way to where the finger is (aimed 90 px off, the view moves 45). PLACEHOLDER.
 - Every tool that shoots (bow, readied darts/bolts, a thrown flame), not only bows.
+
+## QUICKER ENEMY ARROWS; A TORCH HELD TOO HIGH FOR ROOTS AND THORNS (2026-12-18, after v0.37)
+
+DECIDED
+- Enemy arrows were so slow they could be sidestepped trivially: quicker.
+- A torch held sets off only a poison cloud: roots and thorns are too low for it. A torch dropped (its holder dead) can light them. Anyone burning (an enemy, or the druid) standing in them lights them. The poison shot left as it is for now.
+
+BUILT
+- Acts.SHOTS "foe arrow" (speed 64 px a step, was the arrow's 24), the archer's shoot; the druid's and WEAPONS mode's arrows unchanged.
+- The torch rules were already so (CardDuel._burn: a held torch only counts for a poison cloud; flames() has dropped torches); checks added for both.
+
+ASSUMED
+- 64 px a step (from its 140 px, about 2 steps; he walks 4 px a step). PLACEHOLDER.

@@ -480,6 +480,7 @@ const ITEMS := {
 const DAMAGE := {"ice": "#9fd8f0"}  # a type of damage -> the colour of its numbers
 const SHOTS := {
 	"arrow": {"speed": 24.0, "range": 160.0, "r": 1.0, "dmg": 25, "col": "#e8e2d0"},
+	"foe arrow": {"speed": 64.0, "range": 160.0, "r": 1.0, "dmg": 25, "col": "#e8e2d0"},  # (an archer's: too quick to just step out of the way of)
 	"light arrow": {"speed": 24.0, "range": 160.0, "r": 1.0, "dmg": 25, "col": "#e8e2d0", "long": 3.0},
 	"fire arrow": {"speed": 24.0, "range": 160.0, "r": 1.0, "dmg": 20, "burn": "fire", "col": "#d9784a"},
 	"heavy arrow": {"speed": 32.0, "range": 160.0, "r": 1.0, "dmg": 50, "col": "#e8e2d0"},
@@ -557,7 +558,7 @@ const SPEARMAN := {"ai": "melee", "humanoid": true, "attacks": ["thrust"], "walk
 ## again` px away it throws the dagger and goes back to shooting.
 const ARCHER := {"ai": "archer", "humanoid": true, "attacks": ["shoot", "shove", "stab", "throw"], "shove from": 20.0, "draw": 2, "bow again": 70.0, "walk": 3.5, "near": 50.0, "far": 140.0, "turn": 30.0,
 	"poise": 20, "stagger": 3, "calm": 6,
-	"shoot": {"clip": "shoot", "wind": 10, "swing": 1, "rec": 4, "shot": "arrow", "after": 12},
+	"shoot": {"clip": "shoot", "wind": 10, "swing": 1, "rec": 4, "shot": "foe arrow", "after": 12},
 	"shove": {"clip": "shove", "wind": 2, "swing": 2, "rec": 2, "live": [1, 2], "lunge": 4.0, "dmg": 5, "push": 20.0, "drains": 25, "blade": "bow"},
 	"throw": {"clip": "throw", "wind": 2, "swing": 1, "rec": 2, "shot": "thrown dagger"},
 	"stab": {"clip": "stab", "wind": 2, "swing": 2, "rec": 2, "live": [1, 2], "lunge": 3.0, "reach": 18.0, "dmg": 15, "after": 2}}
@@ -663,8 +664,10 @@ const DRUID_NAMES := {"longsword": "BONE SABER", "claymore": "BONE GREATSWORD", 
 ## turn and attack). dmg: to an enemy for each step it moves in it. burn:
 ## the BURNS entry it keeps on enemies in it. None of that touches the
 ## druid, but fire does. Fire (a burning shot over it, someone burning in
-## it, another burning area, a campfire or a torch touching it; a poison
-## cloud: an enemy in it holding a torch, or him with a flame in his hand) sets it alight: it burns for
+## it, another burning area, a campfire, a torch on a wall or dropped on
+## the ground touching it; a poison cloud also: an enemy in it holding a
+## torch, or him with a flame in his hand; roots and thorns are too low
+## for a flame held) sets it alight: it burns for
 ## AREA_FIRE steps, keeping everyone in it on fire, then it's gone; one
 ## with `blast` blows up at once instead, for that much damage.
 const AREAS := {

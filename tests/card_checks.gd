@@ -1042,6 +1042,27 @@ func _open_flames() -> void:
 	d.plan("wait", d.hero.pos)
 	d.step()
 	check(d.blasts.size() == 1, "and poisoned, whoever's holding one goes up")
+	for k in ["roots", "thorns"]:
+		d = room.call("torch")
+		grow.call(d, k, d.foes[0].pos)
+		for i in 3:
+			d.plan("wait", d.hero.pos)
+			d.step()
+		check(not d.areas[0]["fire"], "%s: too low for a torch held to light" % k)
+		d.foes[0].burns["fire"] = 5
+		d.plan("wait", d.hero.pos)
+		d.step()
+		check(d.areas[0]["fire"], "%s: but its holder burning lights them" % k)
+		d = CardDuel.new(1, Acts.DECK, {"area": Rect2(0, 0, 400, 200), "start": Vector2(40, 100),
+			"foes": [{"k": "soldier", "at": Vector2(320, 100), "light": "torch"}, {"k": "soldier", "at": Vector2(380, 180)}]})
+		d.foes[0].hp = 0
+		d.plan("wait", d.hero.pos)
+		d.step()
+		grow.call(d, k, Vector2(d.dropped[0]["at"]) + Vector2(8, 0) if not d.dropped.is_empty() else d.foes[0].pos)
+		for i in 6:
+			d.plan("wait", d.hero.pos)
+			d.step()
+		check(not d.dropped.is_empty() and d.areas[0]["fire"], "%s: a torch dropped (its holder dead) lights them" % k)
 	d = room.call("lantern")
 	d.dropped.append({"k": "lantern", "from": Vector2(100, 50), "at": Vector2(100, 50), "step": d.step_n - 4, "breaks": true})
 	grow.call(d, "thorns", Vector2(110, 50))

@@ -1418,6 +1418,7 @@ func torch_in(u: Unit) -> bool:
 func _burn() -> void:
 	var open := flames() if not areas.is_empty() or foes.any(func(f): return f.burns.has("poison")) else []
 	for a in areas:
+		# (a torch held: too high for roots and thorns, it lights only a poison cloud)
 		if units.any(func(u): return inside(a, u) and u.burns.has("fire")) \
 				or open.any(func(l): return Vector2(a["at"]).distance_to(l["at"]) < radius(a) + float(l["r"])) \
 				or (Acts.AREAS[a["k"]].get("burn", "") == "poison" and units.any(func(u): return torch_in(u) and inside(a, u))):
