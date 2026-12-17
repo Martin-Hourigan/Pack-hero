@@ -331,10 +331,10 @@ const CHANGE := {"swap": 1, "two hands": 1, "one hand": 1, "transform": 1}
 ## with GUARD up, it doesn't lunge).
 const ITEMS := {
 	"longsword": {"name": "LONGSWORD", "hands": 1, "noise": 15, "key": "ls", "nodes": ["ls_hilt", "ls_blade"], "blade": "ls_blade", "does": {
-		"light": {"clip": "ls_light", "wind": 1, "swing": 4, "rec": 2, "live": [1, 2, 3, 4], "lunge": 1.0, "dmg": 30, "st": 20},
+		"light": {"clip": "ls_light", "wind": 2, "swing": 4, "rec": 2, "live": [1, 2, 3, 4], "lunge": 1.0, "dmg": 30, "st": 20},
 		"heavy": {"clip": "ls_heavy", "wind": 3, "swing": 5, "rec": 3, "live": [4, 5], "lunge": 2.0, "dmg": 55, "st": 35},
 	}, "two": {
-		"light": {"clip": "ls2_light", "wind": 1, "swing": 4, "rec": 2, "live": [1, 2, 3, 4], "lunge": 1.0, "dmg": 30, "st": 20},
+		"light": {"clip": "ls2_light", "wind": 2, "swing": 4, "rec": 2, "live": [1, 2, 3, 4], "lunge": 1.0, "dmg": 30, "st": 20},
 		"heavy": {"clip": "ls2_heavy", "wind": 3, "swing": 5, "rec": 3, "live": [4, 5], "lunge": 2.0, "dmg": 55, "st": 35},
 		"block": {"clip": "ls2_block", "block": 180.0, "cut": 0.5, "st": 0},
 	}},
@@ -490,18 +490,18 @@ const KNIGHT := {
 	# he's doing for `stagger` steps; `calm` steps without a hit and it's
 	# back to nothing.
 	"poise": 100, "stagger": 4, "calm": 8,
-	"sweep": {"clip": "sweep", "wind": 3, "swing": 5, "rec": 2, "live": [1, 2, 3, 4, 5], "dmg": 50},
-	"backhand": {"clip": "backhand", "wind": 0, "swing": 5, "rec": 3, "live": [1, 2, 3, 4, 5], "dmg": 40},
-	"overhead": {"clip": "overhead", "wind": 4, "swing": 5, "rec": 3, "live": [4, 5], "lunge": 2.0, "dmg": 80},
+	"sweep": {"clip": "sweep", "wind": 5, "swing": 5, "rec": 2, "live": [1, 2, 3, 4, 5], "dmg": 50},
+	"backhand": {"clip": "backhand", "wind": 2, "swing": 5, "rec": 3, "live": [1, 2, 3, 4, 5], "dmg": 40},
+	"overhead": {"clip": "overhead", "wind": 6, "swing": 5, "rec": 3, "live": [4, 5], "lunge": 2.0, "dmg": 80},
 }
 ## A short sword: quick, weak, staggers easily.
 const SOLDIER := {"ai": "melee", "humanoid": true, "attacks": ["slash"], "walk": 4.0, "reach": 16.0, "turn": 40.0,
 	"poise": 30, "stagger": 3, "calm": 6,
-	"slash": {"clip": "slash", "wind": 2, "swing": 3, "rec": 2, "live": [1, 2, 3], "dmg": 20, "after": 1}}
+	"slash": {"clip": "slash", "wind": 3, "swing": 3, "rec": 2, "live": [1, 2, 3], "dmg": 20, "after": 1}}
 ## Keeps a bit of distance and thrusts: a longer reach than a sword.
 const SPEARMAN := {"ai": "melee", "humanoid": true, "attacks": ["thrust"], "walk": 3.5, "reach": 26.0, "near": 18.0, "turn": 30.0,
 	"poise": 40, "stagger": 3, "calm": 6,
-	"thrust": {"clip": "thrust", "wind": 2, "swing": 2, "rec": 2, "live": [1, 2], "lunge": 2.0, "dmg": 25, "after": 1}}
+	"thrust": {"clip": "thrust", "wind": 3, "swing": 2, "rec": 2, "live": [1, 2], "lunge": 2.0, "dmg": 25, "after": 1}}
 ## Keeps away and shoots arrows (Acts.SHOTS).
 const ARCHER := {"ai": "archer", "humanoid": true, "attacks": ["shoot"], "walk": 3.5, "near": 50.0, "far": 140.0, "turn": 30.0,
 	"poise": 20, "stagger": 3, "calm": 6,
@@ -515,26 +515,32 @@ const FOES := {"knight": KNIGHT, "soldier": SOLDIER, "spearman": SPEARMAN, "arch
 ## A card's kind:
 ## "attack": the HEAVY of the weapon he's holding (or what `does` says it
 ## does), aimed, then used up.
-## "shape": after `steps` he's the beetle (BEETLE).
+## "shape": after `steps` (of the clip `clip`) he's the beetle (BEETLE).
 ## pic: the beetle in [clip, frame], as the card's picture.
-## "hand": a flame in his left hand, any shield away (no GUARD), at once, no
-## steps. Then he throws it (HAND_THROW, the SHOTS entry `throw`) or puts it
-## on his weapon (no steps): coat: the BURNS entry his next melee hit puts
+## "hand": after `steps` (of the clip `clip`) a flame in his left hand, any
+## shield away (no GUARD). Then he throws it (HAND_THROW, the SHOTS entry `throw`) or puts it
+## on his weapon (COAT): coat: the BURNS entry his next melee hit puts
 ## on. Like what's readied, it's lost after CARD_RULES keep seconds.
 ## "ready": his wind-up now (`steps` of the item's clip `clip`), then it's
 ## kept in one of the READY slots to be shot later, with only the last
 ## step(s) of its wind-up (CARD_RULES wind). item, does: the ITEMS entry it
-## shoots; shot: this SHOTS entry instead of its own.
+## shoots; shot: this SHOTS entry instead of its own; cast: its clip and
+## steps when it's shot, instead of the end of the item's.
 ## "area": aimed at a spot; after `steps` of wind-up `area` (AREAS) grows
 ## there.
 ## "shield": he holds `item` in his left hand (so there's GUARD) until it's
 ## stopped `blocks` hits. It's wood: alight, he loses one of them every
-## SHIELD_BURN steps.
+## SHIELD_BURN steps. `steps`: growing it (SUMMON); `stops from` of the way
+## through, it's up, and stops one hit that isn't counted. Grown, it stays up.
 ## "weapon": he holds `item` instead of his own weapon for `swings` swings
 ## (the bow: shots; swinging it takes none).
+## `steps`: growing it in his hand (SUMMON).
 ## throw: its last one, LIGHT or HEAVY, throws it (Acts.SHOTS). hurl: what
 ## THROW, any time, throws it as, and it's used; spin: he turns right round
 ## first, in this many steps. PLACEHOLDER.
+## walk: he can walk while casting it: it goes on a step with each step he
+## walks or waits. Doing anything else stops it. A card is used as soon as
+## it's started, whether or not it's finished.
 ## st: the stamina playing it takes (an attack: what the weapon's takes).
 ## group: what it is, its tag on the card: melee, target (shot at one), area
 ## (aimed at the ground), self (changes him or what he holds), weapon.
@@ -553,23 +559,33 @@ const BLAST_STEPS := 9
 ## The light it throws, in times its own size; full for `full` steps, then
 ## it shrinks away by BLAST_STEPS.
 const BLAST_LIGHT := {"lit": 3.2, "dim": 6.0, "full": 4}
-const HAND_THROW := {"clip": "dg_light", "wind": 2, "swing": 1, "rec": 1, "st": 0}
+## Casting, each with its own clip in the druid's puppet: a flame thrown
+## from his left hand, and an area grown (its wind-up is the card's steps).
+const HAND_THROW := {"clip": "cast_throw", "wind": 3, "swing": 1, "rec": 1, "st": 0}
+## The flame put on his weapon: his hand run along it, on it by the clip's
+## last step, then one step back. (The bow: no clip, his hand's holding it.)
+const COAT := {"clip": "cast_blade", "steps": 2}
+const GROW := {"clip": "cast_grow", "wind": 8, "rec": 2}
+## A weapon card (a shield's the same, its clip its own block): what he held shrinks away in the first `shrink` of it, then
+## the new one grows in his hand. The clip's spread over the card's steps.
+const SUMMON := {"clip": "cast_summon", "shrink": 0.33}
 const CARDS := {
 	"heavy": {"name": "HEAVY", "group": "melee", "rarity": "common", "kind": "attack"},
-	"fire": {"name": "FIRE", "group": "self", "rarity": "common", "kind": "hand", "coat": "fire", "throw": "thrown fire", "st": 10},
-	"poison": {"name": "POISON", "group": "self", "rarity": "common", "kind": "hand", "coat": "poison", "throw": "thrown poison", "st": 10},
+	"fire": {"name": "FIRE", "group": "self", "rarity": "common", "kind": "hand", "walk": true, "clip": "cast_flame", "steps": 6, "coat": "fire", "throw": "thrown fire", "st": 10},
+	"poison": {"name": "POISON", "group": "self", "rarity": "common", "kind": "hand", "walk": true, "clip": "cast_flame", "steps": 6, "coat": "poison", "throw": "thrown poison", "st": 10},
 	"heavy bolt": {"name": "HEAVY BOLT", "group": "target", "kind": "ready", "item": "staff", "does": "heavy bolt", "shot": "druid bolt", "clip": "st_heavy", "steps": 9, "st": 40},
-	"poison darts": {"name": "POISON DARTS", "group": "target", "rarity": "common", "kind": "ready", "item": "crossbow", "does": "poison bolt", "shot": "poison dart", "clip": "xb_reload", "steps": 4, "st": 10},
-	"roots": {"name": "ENTANGLING ROOTS", "group": "area", "rarity": "common", "kind": "area", "area": "roots", "steps": 4, "st": 25},
-	"thorns": {"name": "THORNS", "group": "area", "rarity": "common", "kind": "area", "area": "thorns", "steps": 4, "st": 25},
-	"poison cloud": {"name": "POISON CLOUD", "group": "area", "rarity": "common", "kind": "area", "area": "poison cloud", "steps": 4, "st": 25},
-	"shield": {"name": "OAKEN SHIELD", "group": "self", "rarity": "common", "kind": "shield", "item": "kite shield", "blocks": 5, "st": 0},
-	"greatsword": {"name": "BONE GREATSWORD", "group": "weapon", "rarity": "common", "kind": "weapon", "item": "claymore", "swings": 5, "st": 0, "hurl": "thrown greatsword", "spin": 6},
-	"pike": {"name": "THORN PIKE", "group": "weapon", "rarity": "common", "kind": "weapon", "item": "pike", "swings": 5, "st": 0, "hurl": "thrown pike"},
-	"bow": {"name": "OAKEN BOW", "group": "weapon", "rarity": "common", "kind": "weapon", "item": "druid bow", "swings": 1, "st": 0, "hurl": "thrown bow"},
-	"ice dagger": {"name": "ICE DAGGER", "group": "weapon", "rarity": "common", "kind": "weapon", "item": "ice dagger", "swings": 5, "st": 0, "hurl": "ice dagger",
+	"poison darts": {"name": "POISON DARTS", "group": "target", "rarity": "common", "kind": "ready", "walk": true, "item": "crossbow", "does": "poison bolt", "shot": "poison dart", "clip": "xb_reload", "steps": 6, "st": 10,
+		"cast": {"clip": "cast_darts", "wind": 3, "swing": 1, "rec": 1}},
+	"roots": {"name": "ENTANGLING ROOTS", "group": "area", "rarity": "common", "kind": "area", "area": "roots", "steps": 8, "st": 25},
+	"thorns": {"name": "THORNS", "group": "area", "rarity": "common", "kind": "area", "area": "thorns", "steps": 8, "st": 25},
+	"poison cloud": {"name": "POISON CLOUD", "group": "area", "rarity": "common", "kind": "area", "area": "poison cloud", "steps": 8, "st": 25},
+	"shield": {"name": "OAKEN SHIELD", "group": "self", "rarity": "common", "kind": "shield", "walk": true, "steps": 4, "stops from": 0.5, "item": "kite shield", "blocks": 5, "st": 0},
+	"greatsword": {"name": "BONE GREATSWORD", "group": "weapon", "rarity": "common", "kind": "weapon", "walk": true, "steps": 7, "item": "claymore", "swings": 5, "st": 0, "hurl": "thrown greatsword", "spin": 6},
+	"pike": {"name": "THORN PIKE", "group": "weapon", "rarity": "common", "kind": "weapon", "walk": true, "steps": 5, "item": "pike", "swings": 5, "st": 0, "hurl": "thrown pike"},
+	"bow": {"name": "OAKEN BOW", "group": "weapon", "rarity": "common", "kind": "weapon", "walk": true, "steps": 5, "item": "druid bow", "swings": 1, "st": 0, "hurl": "thrown bow"},
+	"ice dagger": {"name": "ICE DAGGER", "group": "weapon", "rarity": "common", "kind": "weapon", "walk": true, "steps": 3, "item": "ice dagger", "swings": 5, "st": 0, "hurl": "ice dagger",
 		"throw": {"light": "ice dagger", "heavy": "heavy ice dagger"}},
-	"wild shape": {"name": "WILD SHAPE", "group": "self", "kind": "shape", "steps": 3, "st": 25, "pic": ["", 0]},
+	"wild shape": {"name": "WILD SHAPE", "group": "self", "kind": "shape", "clip": "cast_shape", "steps": 8, "st": 25, "pic": ["", 0]},
 	# The beetle's (no rarity: never offered).
 	"heavy snap": {"name": "HEAVY SNAP", "group": "melee", "kind": "attack", "does": "heavy", "pic": ["heavy", 3]},
 	"charge": {"name": "CHARGE", "group": "melee", "kind": "attack", "does": "charge", "pic": ["charge", 4]},
@@ -653,5 +669,5 @@ const RELICS := {
 ## draw: cards a LIGHT that hits draws; wind: steps of wind-up left on a
 ## readied one; hands: what he holds; new hand: LIGHTs that hit until he can
 ## swap his whole hand for `fresh` new cards.
-const CARD_RULES := {"new hand": 7, "fresh": 5, "deal": 3, "most": 5, "readied": 2, "keep": 10.0, "draw": 1, "wind": 1,
+const CARD_RULES := {"new hand": 7, "fresh": 5, "deal": 3, "most": 5, "readied": 2, "keep": 10.0, "draw": 1, "wind": 3,
 	"hands": {"left": ["empty", "empty"], "right": ["longsword", "longsword"]}}

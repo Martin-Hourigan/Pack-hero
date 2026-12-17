@@ -15,7 +15,8 @@ extends RefCounted
 ##   recolor {"#hex": Color}   repaint a colour (the hunter's own colour)
 ##   all   Color               draw everything in one colour (hit flash, dead)
 ##   pose  {node: {pos, rot, part, vis}}  a clip's pose (pose() / blend()), in
-##                             place of the rig's own
+##                             place of the rig's own ("grow": its size,
+##                             with everything under it, 1 = as it is)
 
 const RECHECK_MS := 1000
 
@@ -159,7 +160,7 @@ static func frames(path: String, k: String) -> int:
 	return int(get_rig(path).get("clips", {}).get(k, {}).get("frames", 0))
 
 
-## Part way (t) from pose a to pose b. Parts and visibility switch half way.
+## Part way (t) from pose a to pose b, turning the shorter way round. Parts and visibility switch half way.
 static func blend(a: Dictionary, b: Dictionary, t: float) -> Dictionary:
 	var out := {}
 	for k in b:
@@ -168,9 +169,17 @@ static func blend(a: Dictionary, b: Dictionary, t: float) -> Dictionary:
 			continue
 		var pa: Dictionary = a[k]
 		var pb: Dictionary = b[k]
-		out[k] = {"pos": pa["pos"].lerp(pb["pos"], t), "rot": lerpf(pa["rot"], pb["rot"], t),
+		out[k] = {"pos": pa["pos"].lerp(pb["pos"], t), "rot": lerpf(pa["rot"], _near(pb["rot"], pa["rot"]), t),
 			"part": pb["part"] if t >= 0.5 else pa["part"], "vis": pb["vis"] if t >= 0.5 else pa["vis"]}
+		if pa.has("grow") or pb.has("grow"):
+			out[k]["grow"] = lerpf(pa.get("grow", 1.0), pb.get("grow", 1.0), t)
 	return out
+
+
+## Angle b (degrees), as many whole turns on as puts it within half a turn
+## of a (left alone if it is).
+static func _near(b: float, a: float) -> float:
+	return b if absf(b - a) <= 180.0 else a + wrapf(b - a, -180.0, 180.0)
 
 
 ## A track's value at frame f (keys are frame numbers); def without keys.
@@ -304,7 +313,7 @@ static func _world(name: String, by_name: Dictionary, root: Transform2D, o: Dict
 		var pz: Dictionary = o.get("pose", {}).get(name, {})
 		var pos: Vector2 = pz.get("pos", Vector2(n["pos"][0], n["pos"][1])) + Vector2(o.get("off", {}).get(name, Vector2.ZERO))
 		var rot := deg_to_rad(float(pz.get("rot", n.get("rot", 0.0)))) + float(o.get("rot", {}).get(name, 0.0))
-		var local := Transform2D(rot, pos)
+		var local := Transform2D(rot, Vector2.ONE * float(pz.get("grow", 1.0)), 0.0, pos)
 		var parent = n.get("parent")
 		var base := root if parent == null or not by_name.has(parent) else _world(String(parent), by_name, root, o, xf)
 		t = base * local

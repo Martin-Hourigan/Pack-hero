@@ -683,6 +683,8 @@ func _outlines(d: Duel) -> void:
 		for e in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
 			RigArt.draw(_dark, d.art(u), Transform2D(at[1], Vector2(s, s), 0.0, _px(at[0]) + e), {"pose": at[2], "all": DARK_LINE})
 		RigArt.draw(_dark, d.art(u), Transform2D(at[1], Vector2(s, s), 0.0, _px(at[0])), {"pose": at[2], "all": DARK_FILL})
+	if d is CardDuel:
+		_in_hand(_dark, d)  # (over his outline)
 
 
 func _unit(d: Duel, u: Unit) -> void:
@@ -719,12 +721,11 @@ func _blasts(d: CardDuel) -> void:
 
 ## The flame in his left hand, and what's on his blade.
 func _enchanted(d: CardDuel) -> void:
-	if d.flame.is_empty() and d.coat == "":
-		return
+	_in_hand(self, d)
 	var at := _placed(d.hero)
 	var s := float(d.hero.data()["scale"])
 	var root := Transform2D(at[1], Vector2(s, s), 0.0, _px(at[0]))
-	if d.coat != "":
+	if d.coat != "" and d.cast.get("act", {}).get("hand", "") != "right":
 		var it := d.item("right")
 		var from := RigArt.point(d.art(d.hero), "hand_r", root, {"pose": at[2]})
 		var tip := from
@@ -743,11 +744,43 @@ func _enchanted(d: CardDuel) -> void:
 			if far.distance_to(from) > tip.distance_to(from):
 				tip = far
 		var n := clampi(int(from.distance_to(tip) / 5.0), 2, 6)
+		# Being put on: only as far along as his hand is.
+		var along: float = main.u if _coating(d) else 1.0
 		for i in (n if node != "" else 0):
+			if (i + 1.0) / n > along:
+				break
 			FireArt.tongue(self, _px(from.lerp(tip, (i + 1.0) / n)) + Vector2(0, 2), 0.4, main.world, i, d.coat)
-	if not d.flame.is_empty():
-		var hand := RigArt.point(d.art(d.hero), "hand_l", root, {"pose": at[2]})
-		FireArt.tongue(self, _px(hand) + Vector2(0, 2), 0.5, main.world, 2, CardDuel.data(d.flame)["coat"])
+
+
+## Whether his hand's running along his weapon now, setting it alight.
+func _coating(d: CardDuel) -> bool:
+	return String(d.hero.cur.get("k", "")) == "flame:blade" and int(d.hero.cur["b"]) == int(Acts.COAT["steps"])
+
+
+## The flame in his left hand, or the one he's calling up: small at first,
+## growing till it's called, and again as he draws back to throw it.
+func _in_hand(ci: CanvasItem, d: CardDuel) -> void:
+	var what := ""
+	var big := 0.5
+	var k := String(d.hero.cur.get("k", ""))
+	var b: float = float(d.hero.cur.get("b", 0)) - 1.0 + main.u
+	if not d.cast.is_empty() and CardDuel.data(d.cast["card"])["kind"] == "hand":
+		var t := CardDuel.data(d.cast["card"])
+		var on: float = float(d.cast["b"]) + main.u if d.mid_cast() else b
+		what = t["coat"]
+		big = lerpf(0.25, 0.55, clampf(on / int(t["steps"]), 0.0, 1.0))
+	elif not d.flame.is_empty():
+		what = CardDuel.data(d.flame)["coat"]
+		if k == "flame:throw":
+			big = lerpf(0.5, 1.0, clampf(b / int(Acts.HAND_THROW["wind"]), 0.0, 1.0))
+	elif _coating(d) and main.u < 1.0:
+		what = d.coat
+	if what == "":
+		return
+	var at := _placed(d.hero)
+	var s := float(d.hero.data()["scale"])
+	var hand := RigArt.point(d.art(d.hero), "hand_l", Transform2D(at[1], Vector2(s, s), 0.0, _px(at[0])), {"pose": at[2]})
+	FireArt.tongue(ci, _px(hand) + Vector2(0, 2), big, main.world, 2, what)
 
 
 ## LOCK: a reticle on the enemy locked on to; picking one, the mouse is a

@@ -292,14 +292,14 @@ HERO, KNIGHT)
   blade can't skip past. A swing hits a body once.
 - Only some swing steps hit (the overhead only on its last 2, once the blade
   is low; raised, the blade is drawn short, as seen from above).
-- Knight: SWEEP (wind 3, swing 5, back 2), BACKHAND (only straight after a
-  sweep, 60%; swing 5, back 3), OVERHEAD (wind 4, swing 5 hitting on the
+- Knight: SWEEP (wind 5, swing 5, back 2), BACKHAND (only straight after a
+  sweep, 60%; wind 2, swing 5, back 3), OVERHEAD (wind 6, swing 5 hitting on the
   last 2, back 3; steps forward 2 px a swing step). Chops when you're
   nearly straight ahead and not too close; otherwise sweeps. Turns 25
   degrees a wind-up step toward you, then is locked. Walks 3 px a step.
   600 health; hits 50 / 40 / 80. Greatsword blade 36 px.
 - Hero: 1 MOVE (4 px a step), 2 ROLL (4 steps of 8 px; hits miss on the
-  first 2), LIGHT (wind 1, swing 4), HEAVY (wind 3, swing 5 hitting on
+  first 2), LIGHT (wind 2, swing 4), HEAVY (wind 3, swing 5 hitting on
   the last 2, steps in), 5 FLASK (2, heal 100, 5 steps), SPACE wait a
   step. 200 health, stamina 100 (light 20, heavy 35, roll 25; 4 back a
   step when not attacking, rolling or drinking). A hit pushes you 6 px back
@@ -318,6 +318,78 @@ PLACEHOLDER
 - The knight has no stagger / poise; the hero only the 2 lost steps.
 - The ghosts show the whole swing from his current facing; the wind-up's
   turning can still move it.
+
+SWING SPEEDS (2026-12-17)
+DECIDED (Martin)
+- More wind-up on most attacks.
+- A swing speeds up as it goes: the middle step and the one after are the
+  biggest, the first and last the slowest; it takes as long as before.
+BUILT
+- Degrees a step: knight's SWEEP and BACKHAND 20, 45, 65, 65, 30; soldier's
+  SLASH 54, 107, 54; longsword LIGHT (one or two hands, to try) 27, 68, 68, 27.
+- Wind-up drawn back fast, then slowing to a stop. PLACEHOLDER steps: SWEEP
+  3 to 5, BACKHAND 0 to 2, OVERHEAD 4 to 6, SLASH 2 to 3, THRUST 2 to 3,
+  longsword LIGHT 1 to 2. The archer already had 10.
+- A block is judged 2 px nearer whoever swung than where the blade touched:
+  it first touches him right at his side, so a swing he faced could get by.
+- Not changed: the other weapons, the heavy cards, the beetle; OVERHEAD's and
+  THRUST's swings (only their wind-ups).
+
+HOLDING A GREATSWORD (2026-12-17)
+DECIDED (Martin): the greatswords (his and the knight's) aren't held out in
+front while not swinging; smaller swords and daggers are fine as they are.
+First held upright, then instead: on the shoulder, the blade resting on it
+just above the hilt, angled diagonally behind the head. Flat (its full
+length seen), so it's clear.
+BUILT: the hold in the knight's, druid's and hero's puppets, one-handed or two, in the right hand, the left free. Wind-ups
+lift it off the shoulder; the claymore's swings end back on it, the knight
+goes back to it the step after. GUARD holds it across him as before. Only
+looks: damage, reach and steps are the same. RigArt.blend turns the shorter
+way round. The claymore's drawn over the druid's and hero's head (z 7), which
+is as wide as their shoulders and hid it.
+- Kept for later, not used: the upright hold, as clips (knight "upright",
+  druid and hero "cm_upright", "cm2_upright") with their parts (blade@up...).
+- Not changed: longsword, dagger, pike, bow, soldiers, spearmen.
+
+CASTING (2026-12-17)
+DECIDED (Martin): more wind-up, or casting animation, on most of the spells;
+they flew out too easily. FIRE and POISON: calling the flame up is the slow
+part; the throw was right, so only 1 step more.
+BUILT: clips in the druid's puppet, a frame a step: cast_flame,
+cast_throw, cast_grow, cast_darts, cast_shape. Acts.HAND_THROW, GROW; a "ready" card's `cast`.
+PLACEHOLDER, steps of wind-up: FIRE and POISON called up 0 to 6 (the flame
+grows in his hand meanwhile), then thrown 2 to 3; ROOTS, THORNS, POISON CLOUD 4 to 8; POISON DARTS readied 4 to 6,
+then shot 1 to 3; WILD SHAPE 3 to 8. One more step back after an area. A hit during any of them stops it.
+DECIDED (Martin), after: a quick animation for putting it on a weapon.
+BUILT: cast_blade, Acts.COAT: his hand runs along the blade, alight behind
+it. PLACEHOLDER: 3 steps; the bow has the steps but no clip.
+- Not changed: the beetle's SPIT.
+DECIDED (Martin), after:
+- Summoning a weapon has an animation, and that's its wind-up.
+- A tag on a card lets him move while casting it; he can't do another action
+  without cancelling it.
+- A card's used when its cast starts, not when it succeeds: interrupted or
+  cancelled, it's lost.
+BUILT: cast_summon, Acts.SUMMON: what he held shrinks away, the new one grows
+in his hand (the old one's only lost once it's grown). CARDS `walk` (a boot on
+the card). CardDuel.cast: the cast goes on a step with each step he walks or
+waits; time stands still between, as ever. A pip over him for each step of it.
+MOVE is picked when it starts.
+ASSUMED
+- `walk`: FIRE, POISON, POISON DARTS, the weapons (what ends up in his hands).
+  Held still: ROOTS, THORNS, POISON CLOUD, WILD SHAPE, HEAVY BOLT. Those can't
+  be cancelled, only hit out of.
+- Steps: ICE DAGGER 3, THORN PIKE 5, OAKEN BOW 5, BONE GREATSWORD 7.
+- While casting: no running, no stamina back; GUARD cancels; CROUCH, LOCK and
+  NEW HAND don't. The stamina paid is lost too.
+- Hit while throwing the flame, shooting what's readied or lighting the
+  weapon: still kept (that card's cast was finished).
+DECIDED (Martin), after: the shield's summoned too. Halfway through it starts
+blocking, and can take 1 hit that doesn't come off its limit.
+BUILT: OAKEN SHIELD grows in his left hand as he raises it (4 steps, walking
+allowed). From step 2 it stops one hit from the front, arrows too; a second
+one before it's grown gets through (and the card's lost).
+ASSUMED: grown, GUARD stays up by itself.
 
 HANDS (2026-11-20)
 DECIDED (Martin)

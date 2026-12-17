@@ -342,7 +342,7 @@ func _process(dt: float) -> void:
 		u = minf(u + dt / step_t, 1.0)
 		if u >= 1.0 and duel.result == "" and not duel.hero.idle():
 			_step()
-		elif held == "wait" and duel.result == "" and duel.hero.idle() and clock - waited_at >= HOLD_T:
+		elif held == "wait" and duel.result == "" and duel.hero.idle() and (clock - waited_at >= HOLD_T or (duel.mid_cast() and u >= 1.0)):
 			_wait()
 		elif held == "walk" and duel.result == "" and duel.hero.idle() and u >= 1.0:
 			_steer()
@@ -1228,6 +1228,9 @@ func act(k: String, at: Vector2) -> bool:
 	var ok := duel.plan(k, at)
 	if ok:
 		homing = true
+		if duel.mid_cast() and k.begins_with("card:"):
+			tool = "move"  # (a tap on the ground walks; another tool would stop the cast)
+			aimed = false
 		if not duel.hero.idle():  # (an instant card takes no step)
 			_step()
 	return ok

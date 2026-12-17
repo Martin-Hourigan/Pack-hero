@@ -61,10 +61,25 @@ func _screen() -> void:
 	_tools(d)
 	_stick(d)
 	if d is CardDuel:
+		_casting(d)
 		_cards(d)
 		_offer(d)
 	if d.result != "":
 		_result(d)
+
+
+## Casting something he can walk with: a pip over him for each step of it,
+## lit as they're done.
+func _casting(d: CardDuel) -> void:
+	if not d.mid_cast():
+		return
+	var h := d.hero
+	var p: Vector2 = h.pos if h.was.is_empty() else Vector2(h.was["pos"]).lerp(h.pos, main.u)
+	var n: int = d.cast["act"]["steps"].size()
+	var at := _px(p - main.cam + main.VIEW.position + Vector2(-(n * 4 - 1) / 2.0, -Duel._radius(h) - 12.0))
+	draw_rect(Rect2(at - Vector2.ONE, Vector2(n * 4 + 1, 4)), Pal.BG)
+	for i in n:
+		draw_rect(Rect2(at + Vector2(4 * i, 0), Vector2(3, 2)), LEAF_LIGHT if i <= int(d.cast["b"]) else MOSS)
 
 
 ## Health, stamina and flasks atop the left column; the knight's health
@@ -412,6 +427,7 @@ static func _wrap(s: String, w: float) -> Array:
 
 
 ## Card c (tool id) at p.
+const BOOT := ["###...", "###...", "###...", "####..", "######", "######"]
 func _card_face(d: CardDuel, id: String, c: Dictionary, p: Vector2, size: Vector2, on: bool, num: int) -> void:
 	var r := Rect2(p, size)
 	var t := CardDuel.data(c)
@@ -440,10 +456,15 @@ func _card_face(d: CardDuel, id: String, c: Dictionary, p: Vector2, size: Vector
 	draw_rect(Rect2(pic.position, Vector2(pic.size.x, 1)), col.darkened(0.6))
 	draw_rect(Rect2(pic.position + Vector2(0, pic.size.y - 1), Vector2(pic.size.x, 1)), col.darkened(0.6))
 	_card_icon(d, c, pic)
-	var under := String(t["group"]).to_upper()
-	if t["kind"] in ["attack", "ready", "area", "shape"]:
-		under += " %d" % d.steps_of(id)
+	var under := "%s %d" % [String(t["group"]).to_upper(), d.steps_of(id)]
 	Pal.text(self, r.position + Vector2(5, 59), under, col.darkened(0.6 if no else 0.1))
+	if t.get("walk", false):
+		# Cast while he walks: a boot.
+		var at := Vector2(r.position.x + 9 + ceilf(Pal.width(under)), r.position.y + 58)
+		for y in BOOT.size():
+			for bx in BOOT[y].length():
+				if BOOT[y][bx] == "#":
+					draw_rect(Rect2(at + Vector2(bx, y), Vector2.ONE), LEAF.darkened(0.5) if no else LEAF_LIGHT)
 	if d.cost(id) > 0:
 		var st := str(d.cost(id))
 		Pal.text(self, Vector2(r.end.x - 4 - Pal.width(st), r.position.y + 59), st, LEAF.darkened(0.5) if no else LEAF)

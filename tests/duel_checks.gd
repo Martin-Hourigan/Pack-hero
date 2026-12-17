@@ -76,7 +76,12 @@ func _puppets() -> void:
 				n = int(at["reload"])
 			check(RigArt.frames(art, String(at["clip"])) == n + 1, "the %s's %s clip has a frame a step" % [th, o])
 	var d := Duel.new(1)
-	var poly: PackedVector2Array = d.blade(d.knight, d.rest(d.knight), Vector2.ZERO, 0.0)[0]
+	# All of it, in every step it can hit and on his shoulder.
+	for c in ["sweep", "backhand"]:
+		for i in range(int(Acts.KNIGHT[c]["wind"]), int(Acts.KNIGHT[c]["wind"]) + int(Acts.KNIGHT[c]["swing"]) + 1):
+			check(RigArt.pose(path, c, i)["blade"]["part"] == "blade", "%s: the whole blade at step %d" % [c, i])
+	check(d.rest(d.knight)["blade"]["part"] == "blade", "the knight rests his sword on his shoulder")
+	var poly: PackedVector2Array = d.blade(d.knight, RigArt.pose(path, "sweep", 8.0), Vector2.ZERO, 0.0)[0]
 	var far := 0.0
 	for q in poly:
 		far = maxf(far, q.length())
@@ -210,6 +215,22 @@ func _hero() -> void:
 			check(d.hero.hp < hp, "guarding the wrong way, hit")
 		else:
 			check(d.hero.hp == hp, "guarding toward the swing, no damage", str(hp - d.hero.hp))
+	# From any distance he's hit at, either way round.
+	for k in ["sweep", "backhand"]:
+		for dist in range(16, 46, 2):
+			for away in [false, true]:
+				d = Duel.new(1)
+				d.hero.pos = d.knight.pos + Vector2(-dist, 0)
+				d.knight.ang = PI
+				d.start_attack(k)
+				d.toggle_guard()
+				d.hero.ang = PI if away else 0.0
+				hp = d.hero.hp
+				for i in d.knight.cur["steps"].size():
+					if d.hero.idle():
+						_still(d, 1)
+					d.step()
+				check((d.hero.hp < hp) == away, "a %s from %d px, guarding %s" % [k, dist, "the wrong way: hit" if away else "toward it: blocked"])
 	# An attack drops the guard, but a pike's LIGHT keeps it (and the shield
 	# still blocks mid-thrust). Stamina comes back slower; a roll drops it.
 	d = _armed("kite shield", "longsword")

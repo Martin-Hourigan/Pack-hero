@@ -352,6 +352,11 @@ func toggle_crouch() -> void:
 	_sketches()
 
 
+## Whether he's in the middle of casting something he can walk with.
+func mid_cast() -> bool:
+	return false
+
+
 ## Whether running costs him nothing now: no enemy alive that's after him
 ## or that he can see.
 func free_run() -> bool:
@@ -843,7 +848,7 @@ func step() -> void:
 	var walking := String(hero.cur.get("k", "")) == "move"
 	var running: bool = current(hero).get("run", false)
 	var paid := running and not free_run()
-	var resting := not paid and not String(current(hero).get("ph", "")) in ["wind", "act", "rec", "roll", "drink", "reload"]
+	var resting := not paid and not mid_cast() and not String(current(hero).get("ph", "")) in ["wind", "act", "rec", "roll", "drink", "reload"]
 	for u in units:
 		if u.alive():
 			_do(u)
@@ -885,7 +890,9 @@ func step() -> void:
 			if at == null:
 				continue
 			u.cur["struck"].append(v)
-			if blocks(v, at):
+			# A blade coming round first touches him right at his side: whose
+			# it is settles whether that's in front of him or behind.
+			if blocks(v, at + at.direction_to(u.pos) * BLOCK_LEAN):
 				_blocked(at)
 				var through := roundi(int(st["dmg"]) * float(guarding(v).get("cut", 0.0)))
 				if through > 0:
@@ -1612,6 +1619,10 @@ func guarding(v: Unit) -> Dictionary:
 	if v != hero or not guard or current(v).get("safe", false):
 		return {}
 	return guard_spec()
+
+
+## px towards whoever swung that a blade's touch is judged from.
+const BLOCK_LEAN := 2.0
 
 
 ## Whether v, guarding, stops a hit landing at `at` (within the block's

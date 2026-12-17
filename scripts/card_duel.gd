@@ -22,6 +22,11 @@ extends Duel
 ## and cards, and then the floor's done (floor_done()): the next one is a
 ## new CardDuel with all_cards() and carry().
 ##
+## CASTING: a card's used once it's started (cast), finished or not: hit, or
+## stopped by doing something else, it's lost. One with "walk" leaves him
+## free to walk or wait, and goes on a step with each step he does; the
+## others hold him till they're done.
+##
 ## WILD SHAPE (Acts.BEETLE): for a while he's a beetle, with its own cards;
 ## the druid's are put aside (druid). "turn back" is the tool that ends it.
 
@@ -40,6 +45,11 @@ var blocks_left := 0  # hits it'll still stop
 var shield_burnt := 0  # steps it's been alight since it last lost one
 var flame := {}  # the "hand" card burning in his left hand ({} = none), with "t" like a readied one
 var coat := ""  # the Acts.BURNS entry his next melee hit puts on
+
+## The card he's casting ({} = none): {k (its tool), card}, and if he can walk
+## meanwhile act (the cast, as an action) and b (the step of it he's on);
+## stopped: the shield he's growing has stopped its hit.
+var cast := {}
 
 var druid := {}  # as a beetle: all of the druid's that's put aside (ASIDE) ({} = he's himself)
 var beetle_left := 0  # steps he's a beetle for
@@ -229,7 +239,7 @@ func every_card() -> Array:
 		for k in ASIDE:
 			my[k] = get(k)
 	var out: Array = my["deck"] + my["in_hand"] + my["used"]
-	for c in my["readied"] + [my["weapon"], my["shield"], my["flame"]]:
+	for c in my["readied"] + [my["weapon"], my["shield"], my["flame"], cast.get("card", {})]:
 		if not c.is_empty():
 			out.append(c)
 	return out
@@ -372,6 +382,8 @@ func card_of(k: String) -> Dictionary:
 		for c in in_hand:
 			if int(c["n"]) == int(k.trim_prefix("card:")):
 				return c
+		if cast.get("k", "") == k:
+			return cast["card"]
 	elif k.begins_with("ready:"):
 		return readied[int(k.trim_prefix("ready:"))]
 	elif k.begins_with("offer:"):
@@ -379,6 +391,53 @@ func card_of(k: String) -> Dictionary:
 	elif k.begins_with("flame:"):
 		return flame
 	return {}
+
+
+func mid_cast() -> bool:
+	return cast.has("act")
+
+
+## What he was casting is stopped: its card's used all the same.
+func _lose_cast() -> void:
+	used.append(cast["card"])
+	cast = {}
+
+
+## Whether the shield he's growing is big enough to stop a hit (just one).
+func half_shield() -> bool:
+	if not mid_cast() or data(cast["card"])["kind"] != "shield" or cast.get("stopped", false) or not flame.is_empty():
+		return false
+	return (int(cast["b"]) + 1.0) / cast["act"]["steps"].size() >= float(data(cast["card"])["stops from"])
+
+
+func guarding(v: Unit) -> Dictionary:
+	if v == hero and half_shield():
+		return Acts.ITEMS[data(cast["card"])["item"]]["does"]["block"]
+	return super(v)
+
+
+## GUARD up stops a cast.
+func toggle_guard() -> bool:
+	if half_shield():
+		return false  # (it's up already)
+	if mid_cast() and not guard and not guard_spec().is_empty():
+		_lose_cast()
+	return super()
+
+
+## No running while he casts.
+func toggle_run() -> bool:
+	if mid_cast():
+		wiggle["move"] = 0.4
+		return false
+	return super()
+
+
+## Casting as he walks, or stands: the cast's pose.
+func rest(u: Unit) -> Dictionary:
+	if u == hero and hero != null and mid_cast() and int(cast["b"]) >= 0:
+		return pose_for(u, cast["act"]["steps"][int(cast["b"])], cast["act"])
+	return super(u)
 
 
 ## No GUARD with a flame in his left hand.
@@ -425,7 +484,7 @@ func hero_pose(k: String, f: float, mirror: bool, parts := {}) -> Dictionary:
 	if out["bow_swung"]["vis"]:
 		for n in ["bow", "bow_string", "arrow"]:
 			out[n]["vis"] = false
-	var busy: bool = not flame.is_empty() or (hero != null and hero.cur.get("left hand", false))
+	var busy: bool = not flame.is_empty() or (hero != null and hero.cur.get("left hand", false)) or cast.get("act", {}).get("left hand", false)
 	if busy and Acts.ITEMS[held("left")].get("does", {}).has("block"):
 		for n in Acts.ITEMS[held("left")]["nodes"]:
 			if out.has(n + "_l"):
@@ -488,6 +547,7 @@ func spec(k: String) -> Dictionary:
 	if k.begins_with("ready:"):
 		var s: Dictionary = Acts.ITEMS[t["item"]]["does"][t["does"]].duplicate()
 		s["wind"] = int(Acts.CARD_RULES["wind"])
+		s.merge(t.get("cast", {}), true)
 		s["st"] = 0  # (paid for when it was readied)
 		s.erase("casts")
 		s.erase("loaded")
@@ -508,10 +568,8 @@ func steps_of(k: String) -> int:
 		"attack":
 			var s := spec(k)
 			return int(s["wind"]) + int(s["swing"]) + int(s["rec"])
-		"ready", "area", "shape":
+		"hand", "ready", "area", "shape", "weapon", "shield":
 			return int(t["steps"])
-		"weapon", "shield":
-			return 1
 	return 0
 
 
@@ -528,7 +586,7 @@ func shape(k: String, at: Vector2) -> Dictionary:
 	if k.begins_with("ready:"):
 		return _shot(k, t, at)
 	if k == "flame:blade":
-		return {}
+		return _coating(k)
 	if k == "flame:throw":
 		return _throwing(k, at)
 	match t["kind"]:
@@ -537,19 +595,26 @@ func shape(k: String, at: Vector2) -> Dictionary:
 		"shape":
 			var sh := []
 			for i in int(t["steps"]):
-				sh.append({"ph": "wind"})
+				sh.append({"ph": "wind", "clip": t["clip"], "frame": i + 1})
 			sh[sh.size() - 1]["shape"] = c
 			var turn := _act(k, sh)
 			turn["label"] = t["name"]
 			return turn
+		"hand":
+			var fl := []
+			for i in int(t["steps"]):
+				fl.append({"ph": "wind", "clip": t["clip"], "frame": i + 1, "mirror": true})
+			fl[fl.size() - 1]["flame"] = c
+			var call := _act(k, fl)
+			call["label"] = t["name"]
+			call["left hand"] = true  # (no shield in it meanwhile)
+			return call
 		"ready":
 			return _readying(k, c, t)
 		"area":
 			return _growing(k, c, t, at)
 		"weapon", "shield":
-			var a := _act(k, [{"ph": "change", "change": ["right" if t["kind"] == "weapon" else "left", k]}])
-			a["label"] = t["name"]
-			return a
+			return _summoning(k, t)
 	return {}
 
 
@@ -604,18 +669,36 @@ func power() -> float:
 	return lerpf(1.0, float(Acts.DRAW["times"]), clampf((drawn - 1.0) / float(Acts.DRAW["steps"]), 0.0, 1.0))
 
 
-## Throwing the flame at `at`: the dagger's stab, with the left hand.
+## Throwing the flame at `at`, with the left hand.
 func _throwing(k: String, at: Vector2) -> Dictionary:
 	if target != null:
 		at = target.pos
 	var steps := []
-	for i in int(Acts.HAND_THROW["wind"]):
-		steps.append({"ph": "wind", "clip": Acts.HAND_THROW["clip"], "frame": 1, "mirror": true})
-	steps.append({"ph": "act", "clip": Acts.HAND_THROW["clip"], "frame": 2, "mirror": true, "shoot": data(flame)["throw"]})
-	steps.append({"ph": "rec", "clip": Acts.HAND_THROW["clip"], "frame": 3, "mirror": true})
+	for st in attack_steps(Acts.HAND_THROW):
+		st.erase("track")
+		st["mirror"] = true
+		if st["ph"] == "act":
+			st["shoot"] = data(flame)["throw"]
+		steps.append(st)
 	steps[0]["face"] = (at - hero.pos).angle() if at.distance_to(hero.pos) > 0.5 else hero.ang
 	var a := _act(k, steps)
 	a["label"] = "THROW"
+	a["left hand"] = true  # (no shield in it meanwhile)
+	return a
+
+
+## Putting the flame on his weapon.
+func _coating(k: String) -> Dictionary:
+	var steps := []
+	for i in range(1, int(Acts.COAT["steps"]) + 1):
+		var st := {"ph": "change"}
+		if item_key("right") != "druid bow":
+			st.merge({"clip": Acts.COAT["clip"], "frame": i})
+		steps.append(st)
+	steps[steps.size() - 1]["coat"] = data(flame)["coat"]
+	steps.append({"ph": "change"})
+	var a := _act(k, steps)
+	a["label"] = "BLADE"
 	a["left hand"] = true  # (no shield in it meanwhile)
 	return a
 
@@ -624,8 +707,10 @@ func _throwing(k: String, at: Vector2) -> Dictionary:
 func _readying(k: String, c: Dictionary, t: Dictionary) -> Dictionary:
 	var mirror: bool = int(Acts.ITEMS[t["item"]]["hands"]) == 1
 	var steps := []
-	for i in range(1, int(t["steps"]) + 1):
-		steps.append({"ph": "reload", "clip": t["clip"], "frame": i, "mirror": mirror})
+	var n := int(t["steps"])
+	var last_f := RigArt.frames(art(hero), String(t["clip"])) - 1 if t.has("cast") else n
+	for i in range(1, n + 1):
+		steps.append({"ph": "reload", "clip": t["clip"], "frame": float(last_f * i) / n, "mirror": mirror})
 	var last: Dictionary = steps[steps.size() - 1]
 	last["ready"] = c
 	if t["item"] == "crossbow":
@@ -637,19 +722,61 @@ func _readying(k: String, c: Dictionary, t: Dictionary) -> Dictionary:
 	return a
 
 
-## Growing an area at `at` (as near it as he can): the staff's BOLT clip,
-## its wind-up in `steps` steps.
+## Growing weapon or shield card t in his hand: held at the last step.
+func _summoning(k: String, t: Dictionary) -> Dictionary:
+	var steps := []
+	var n := int(t["steps"])
+	var left: bool = t["kind"] == "shield"
+	var clip := String(Acts.ITEMS[t["item"]]["does"]["block"]["clip"] if left else Acts.SUMMON["clip"])
+	var full := RigArt.frames(art(hero), clip) - 1
+	for i in range(1, n + 1):
+		steps.append({"ph": "wind", "clip": clip, "frame": float(full * i) / n,
+			"mirror": left or t["item"] == "druid bow", "done": float(i) / n})  # (the bow's in his left)
+	steps[n - 1]["change"] = ["left" if left else "right", k]
+	var a := _act(k, steps)
+	a["label"] = t["name"]
+	a["summons"] = t["item"]
+	a["hand"] = "left" if left else "right"
+	return a
+
+
+## Summoning: the old weapon shrinking, then the new one growing.
+func _summon_pose(u: Unit, st: Dictionary, a: Dictionary) -> Dictionary:
+	var done := float(st["done"])
+	var shrink := float(Acts.SUMMON["shrink"])
+	var h := String(a["hand"])
+	var was := [gear[h], grip, up[h]]
+	var big := 1.0 - done / shrink
+	if done >= shrink:
+		if h == "left":
+			gear[h] = [a["summons"], a["summons"]]
+			grip = ""
+		else:
+			_hold_item(a["summons"])
+		up[h] = 0
+		big = (done - shrink) / (1.0 - shrink)
+	var out := super.pose_for(u, st, a)
+	out["hand_l" if h == "left" or item_key("right") == "druid bow" else "hand_r"]["grow"] = maxf(big, 0.05)
+	gear[h] = was[0]
+	grip = was[1]
+	up[h] = was[2]
+	return out
+
+
+## Growing an area at `at` (as near it as he can): GROW's clip, its wind-up
+## in the card's `steps` steps.
 func _growing(k: String, c: Dictionary, t: Dictionary, at: Vector2) -> Dictionary:
 	if target != null:
 		at = target.pos
 	at = spot(at)
 	var wind := int(t["steps"])
-	var full := int(Acts.ITEMS["staff"]["does"]["bolt"]["wind"])
+	var full := int(Acts.GROW["wind"])
 	var steps := []
 	for i in range(1, wind + 1):
-		steps.append({"ph": "wind", "clip": "st_bolt", "frame": roundi(float(full * i) / wind), "mirror": true})
-	steps.append({"ph": "act", "clip": "st_bolt", "frame": full + 1, "mirror": true, "grow": {"k": t["area"], "at": at}, "card": c})
-	steps.append({"ph": "rec", "clip": "st_bolt", "frame": full + 2, "mirror": true})
+		steps.append({"ph": "wind", "clip": Acts.GROW["clip"], "frame": float(full * i) / wind, "mirror": true})
+	steps.append({"ph": "act", "clip": Acts.GROW["clip"], "frame": full + 1, "mirror": true, "grow": {"k": t["area"], "at": at}, "card": c})
+	for i in int(Acts.GROW["rec"]):
+		steps.append({"ph": "rec", "clip": Acts.GROW["clip"], "frame": full + 2 + i, "mirror": true})
 	steps[0]["face"] = (at - hero.pos).angle() if at.distance_to(hero.pos) > 0.5 else hero.ang
 	var a := _act(k, steps)
 	a["label"] = t["name"]
@@ -674,7 +801,9 @@ func _shot(k: String, t: Dictionary, at: Vector2) -> Dictionary:
 	if target != null:
 		at = target.pos
 	var s: Dictionary = Acts.ITEMS[t["item"]]["does"][t["does"]]
-	var steps := attack_steps(s).slice(int(s["wind"]) - int(Acts.CARD_RULES["wind"]))
+	if t.has("cast"):
+		s = s.merged(t["cast"], true)
+	var steps := attack_steps(s).slice(0 if t.has("cast") else int(s["wind"]) - int(Acts.CARD_RULES["wind"]))
 	for st in steps:
 		st.erase("track")
 		st["mirror"] = int(Acts.ITEMS[t["item"]]["hands"]) == 1
@@ -701,6 +830,8 @@ func _parts(a: Dictionary, t: Dictionary) -> void:
 ## An action with "as" (an Acts.ITEMS key) is done holding that instead:
 ## a one-handed item in the left hand.
 func pose_for(u: Unit, st: Dictionary, a: Dictionary) -> Dictionary:
+	if u == hero and a.has("summons") and st.has("done"):
+		return _summon_pose(u, st, a)
 	if u == hero and a.get("threw", false):
 		var empty := super(u, st, a)
 		for n in Acts.ITEMS[item_key("right")]["nodes"] + ["bow_swung"]:
@@ -727,14 +858,27 @@ func cost(k: String) -> int:
 	return super(k) if card_of(k).is_empty() else int(spec(k).get("st", 0))
 
 
+## Anything but walking or waiting stops what he's casting.
 func plan(k: String, at: Vector2) -> bool:
 	if not offer.is_empty():
 		return false
+	if cast.is_empty() or k in ["move", "steer", "wait"]:
+		return _plan(k, at)
+	var was := cast
+	cast = {}
+	if not _plan(k, at):
+		cast = was  # (he can't do that: still casting)
+		return false
+	used.append(was["card"])
+	return true
+
+
+func _plan(k: String, at: Vector2) -> bool:
 	var c := card_of(k)
 	if c.is_empty():
 		if k.begins_with("card:") or k.begins_with("ready:"):
 			return false
-		var ok := super(k, at)
+		var ok := super.plan(k, at)
 		if ok:
 			drawn = 0
 			if draws_bow(k):
@@ -750,14 +894,10 @@ func plan(k: String, at: Vector2) -> bool:
 		wiggle["stamina"] = 0.4
 		return false
 	var t := data(c)
-	if k == "flame:blade":
-		coat = t["coat"]
-		_spend_flame()
-		return true
 	if not k.begins_with("ready:") and not k.begins_with("flame:"):
 		match t["kind"]:
 			"attack":
-				if not super("right:" + String(t.get("does", "heavy")), at):
+				if not super.plan("right:" + String(t.get("does", "heavy")), at):
 					return false
 				_swung()
 				_use(c)
@@ -766,14 +906,6 @@ func plan(k: String, at: Vector2) -> bool:
 				if not flame.is_empty():
 					wiggle["flame"] = 0.4
 					return false
-				stamina -= cost(k)
-				in_hand.erase(c)
-				flame = c
-				flame["t"] = float(Acts.CARD_RULES["keep"])
-				guard = false
-				_light()
-				hero.pose = rest(hero)
-				return true
 			"ready":
 				if _free_slot() < 0:
 					wiggle["readied"] = 0.4
@@ -783,6 +915,15 @@ func plan(k: String, at: Vector2) -> bool:
 	hero.crouch = false
 	hero.cur = shape(k, at)
 	drawing = false
+	if k.begins_with("card:"):
+		in_hand.erase(c)
+		cast = {"k": k, "card": c}
+		if t.get("walk", false):
+			cast["act"] = hero.cur
+			cast["b"] = -1
+			hero.cur = _act(k, [{"ph": "cast"}])
+			hero.cur["label"] = t["name"]
+			run = false
 	if t.get("item", "") == "crossbow":
 		loaded["left0"] = k.begins_with("ready:")  # (how it's drawn)
 	return true
@@ -796,9 +937,10 @@ func _free_slot() -> int:
 	return -1
 
 
-## Card c goes from his hand to the used ones.
+## Card c goes from his hand (or what he was casting) to the used ones.
 func _use(c: Dictionary) -> void:
 	in_hand.erase(c)
+	cast = {}
 	used.append(c)
 
 
@@ -819,18 +961,18 @@ func _change(h: String, what: String) -> void:
 	if c.is_empty():
 		super(h, what)
 		return
+	cast = {}
 	if data(c)["kind"] == "shield":
 		if not shield.is_empty():
 			used.append(shield)
-		in_hand.erase(c)
 		shield = c  # (it's used once it breaks)
 		blocks_left = int(data(c)["blocks"]) + int(boon("blocks", 0))
 		shield_burnt = 0
 		gear["left"] = [data(c)["item"], data(c)["item"]]
+		guard = guard_spec().get("hand", "") == "left"  # (it's up already)
 		return
 	if not weapon.is_empty():
 		used.append(weapon)
-	in_hand.erase(c)
 	weapon = c  # (it's used once its swings are)
 	swings = int(data(c)["swings"])
 	_hold_item(data(c)["item"])
@@ -840,6 +982,14 @@ func step() -> void:
 	if result != "":
 		return
 	var st := current(hero)
+	if mid_cast() and not hero.idle() and String(hero.cur["k"]) != "hurt":
+		# The cast goes on with whatever he's doing; its last step does it.
+		cast["b"] = int(cast["b"]) + 1
+		if int(cast["b"]) == cast["act"]["steps"].size() - 1:
+			var last: Dictionary = cast["act"]["steps"][-1]
+			for e in ["ready", "reload", "flame", "change"]:
+				if last.has(e):
+					st[e] = last[e]
 	blasts = blasts.filter(func(b): return step_n - int(b["step"]) < Acts.BLAST_STEPS)
 	super()
 	if drawing:
@@ -850,13 +1000,27 @@ func step() -> void:
 		else:
 			drawing = false  # hit
 	if st.has("ready"):
-		in_hand.erase(st["ready"])
+		cast = {}
 		st["ready"]["t"] = float(Acts.CARD_RULES["keep"])
 		readied[_free_slot()] = st["ready"]
+	if st.has("coat"):
+		coat = st["coat"]
+		var as_is := hero.pose  # (his hand's still at the tip)
+		_spend_flame()
+		hero.pose = as_is
+	if st.has("flame"):
+		cast = {}
+		flame = st["flame"]
+		flame["t"] = float(Acts.CARD_RULES["keep"])
+		_light()
 	if st.has("grow"):
 		areas.append({"k": st["grow"]["k"], "at": st["grow"]["at"], "left": int(Acts.AREAS[st["grow"]["k"]]["steps"]), "fire": false,
 			"r": area_r(st["grow"]["k"])})
 		_use(st["card"])
+	# Hit: what he was casting is lost.
+	if not cast.is_empty() and (not hero.alive() or String(hero.cur.get("k", "")) == "hurt" or (not mid_cast() and hero.idle())):
+		if not st.has("shape") or not hero.alive():
+			_lose_cast()
 	if st.has("empties"):
 		used.append(readied[int(st["empties"])])
 		readied[int(st["empties"])] = {}
@@ -937,6 +1101,9 @@ func _heal_room() -> void:
 
 func _blocked(at: Vector2) -> void:
 	super(at)
+	if half_shield():
+		cast["stopped"] = true  # (not one of its hits)
+		return
 	if not druid.is_empty():
 		blocks_left -= 1
 	elif not shield.is_empty() and guard_spec().get("hand", "") == "left":
@@ -946,7 +1113,7 @@ func _blocked(at: Vector2) -> void:
 ## dt seconds of time moving: what's readied, and the flame in his hand,
 ## runs out (not one being shot or thrown).
 func tick(dt: float) -> void:
-	if not flame.is_empty() and String(hero.cur.get("k", "")) != "flame:throw":
+	if not flame.is_empty() and not String(hero.cur.get("k", "")).begins_with("flame:"):
 		flame["t"] = float(flame["t"]) - dt
 		if flame["t"] <= 0.0:
 			_spend_flame()

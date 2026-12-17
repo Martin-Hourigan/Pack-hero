@@ -52,10 +52,13 @@ func _play(d: CardDuel, k: String) -> bool:
 	return true
 
 
+## Till he's done (waiting, while he casts something he could walk with).
 func _go(d: CardDuel) -> void:
 	for i in 40:
 		if d.hero.idle():
-			return
+			if not d.mid_cast():
+				return
+			d.plan("wait", d.hero.pos)
 		_one(d)
 
 
@@ -98,7 +101,7 @@ func _run() -> void:
 	d = _with(["shield", "shield"])
 	var shown := func() -> bool: return d.hero.pose["sh_l"]["vis"]
 	check(d.item_key("left") == "empty" and not shown.call() and not d.toggle_guard(), "his left hand's empty: no GUARD")
-	check(_play(d, "card:100") and d.item_key("left") == "kite shield" and shown.call() and d.toggle_guard(), "OAKEN SHIELD: in his left hand, and there's GUARD")
+	check(_play(d, "card:100") and d.item_key("left") == "kite shield" and shown.call() and d.guard, "OAKEN SHIELD: in his left hand, and up")
 	d.hero.ang = (d.knight.pos - d.hero.pos).angle()
 	hp = d.hero.hp
 	d.start_attack("sweep", d.knight)
@@ -112,7 +115,6 @@ func _run() -> void:
 	d.hero.cur = {}
 	_play(d, "card:101")
 	check(d.blocks_left == 5 and d.used.size() == 1, "another one's fresh, the old one's used")
-	d.toggle_guard()
 	for i in 5:
 		d._blocked(d.hero.pos)
 	_play(d, "wait")
@@ -124,8 +126,10 @@ func _run() -> void:
 		d.in_hand = [{"n": 100, "k": "shield"}]
 		d.plan("card:100", d.hero.pos)
 		d.step()
+		while d.mid_cast():
+			d.plan("wait", d.hero.pos)
+			d.step()
 		d.hero.ang = side
-		d.toggle_guard()
 		hp = d.hero.hp
 		d.foes[0].ang = PI
 		d._shoot("arrow", "", d.foes[0])
@@ -191,20 +195,32 @@ func _run() -> void:
 	d.in_hand = [{"n": 100, "k": "fire"}]
 	d.foes[0].pos = d.hero.pos + Vector2(100, 0)
 	check(d.light_at(d.hero.pos) == 0 and not d.spots(d.foes[0]), "at night: dark, not seen from 100 px")
-	d.plan("card:100", d.hero.pos)
+	_play(d, "card:100")
+	d.time = 0.0
+	d.foes[0].pos = d.hero.pos + Vector2(100, 0)
+	d.foes[0].ang = PI
+	d._light()
 	check(d.light_at(d.hero.pos) == 2 and d.light_at(d.hero.pos + Vector2(28, 0)) == 1 and d.spots(d.foes[0]), "a flame in his hand lights him up: seen")
-	d.plan("flame:blade", d.hero.pos)
+	_play(d, "flame:blade")
 	check(d.light_at(d.hero.pos) == 0, "gone with the flame")
 	d.in_hand = [{"n": 101, "k": "poison"}]
-	d.plan("card:101", d.hero.pos)
+	_play(d, "card:101")
 	check(not d.flame.is_empty() and d.light_at(d.hero.pos) == 0, "poison gives no light")
 
 	d = _with(["fire", "shield"])
 	_play(d, "card:101")
 	var n := d.step_n
-	check(d.plan("card:100", d.hero.pos) and d.hero.idle() and d.step_n == n and d.flame.get("k", "") == "fire" and d.coat == "", "FIRE: a flame in his hand, no step")
+	d.plan("card:100", d.hero.pos)
+	for i in int(Acts.CARDS["fire"]["steps"]) - 1:
+		_one(d)
+		check(d.hero.idle() and d.mid_cast(), "free to walk")
+		d.plan("wait", d.hero.pos)
+	check(d.flame.is_empty() and d.in_hand.is_empty() and d.used.is_empty(), "FIRE: still calling it up, the card's out of his hand")
+	_one(d)
+	check(d.hero.idle() and d.step_n == n + int(Acts.CARDS["fire"]["steps"]) and d.flame.get("k", "") == "fire" and d.coat == "" and d.in_hand.is_empty(), "then a flame in his hand")
 	check(not d.toggle_guard() and d.hero.pose.keys().filter(func(k): return String(k).begins_with("sh_")).all(func(k): return not d.hero.pose[k]["vis"]), "the shield's away: no GUARD")
-	check(d.plan("flame:blade", d.hero.pos) and d.hero.idle() and d.coat == "fire" and d.flame.is_empty() and d.used.size() == 1 and not d.shield.is_empty(), "onto the blade, no step")
+	n = d.step_n
+	check(_play(d, "flame:blade") and d.step_n - n == 3 and d.coat == "fire" and d.flame.is_empty() and d.used.size() == 1 and not d.shield.is_empty(), "onto the blade, 3 steps")
 	check(d.toggle_guard() and d.toggle_guard(), "and the shield's back")
 	d.plan("right:light", d.knight.pos)
 	for i in 5:
@@ -240,6 +256,19 @@ func _run() -> void:
 	d._hurt(d.hero, d.knight, 10)
 	_go(d)
 	check(not d.flame.is_empty() and d.shots.is_empty(), "hit while throwing it: it's still in his hand")
+	d = _with(["fire"])
+	d.plan("card:100", d.hero.pos)
+	_one(d)
+	d._hurt(d.hero, d.knight, 10)
+	_go(d)
+	check(d.flame.is_empty() and d.in_hand.is_empty() and d.used.size() == 1 and not d.mid_cast(), "hit while calling it up: no flame, the card's used")
+	d = _with(["fire"])
+	_play(d, "card:100")
+	d.plan("flame:blade", d.hero.pos)
+	_one(d)
+	d._hurt(d.hero, d.knight, 10)
+	_go(d)
+	check(not d.flame.is_empty() and d.coat == "", "hit while putting it on the blade: it's still in his hand")
 	# The dagger's LIGHT steps in.
 	d = _with(["ice dagger"], Vector2(-30, 0))
 	_play(d, "card:100")
@@ -249,6 +278,13 @@ func _run() -> void:
 	check(d.numbers.any(func(e): return e["col"] == Color(Acts.DAMAGE["ice"])) and d.damage_type(d.knight) == "", "its damage is ice")
 	check(d.hero.pos.x - x > 8.0 and d.knight.hp < hp, "the dagger's LIGHT steps in and hits from 30 px", "%.1f" % (d.hero.pos.x - x))
 
+	# Every casting clip has a frame a step.
+	var druid_art := String(Acts.DUEL_UNITS["druid"]["art"])
+	for e in [[Acts.SUMMON["clip"], 6], [Acts.COAT["clip"], int(Acts.COAT["steps"])], [Acts.CARDS["fire"]["clip"], int(Acts.CARDS["fire"]["steps"])], [Acts.HAND_THROW["clip"], int(Acts.HAND_THROW["wind"]) + 1 + int(Acts.HAND_THROW["rec"])],
+			[Acts.GROW["clip"], int(Acts.GROW["wind"]) + 1 + int(Acts.GROW["rec"])],
+			[Acts.CARDS["wild shape"]["clip"], int(Acts.CARDS["wild shape"]["steps"])],
+			[Acts.CARDS["poison darts"]["cast"]["clip"], int(Acts.CARDS["poison darts"]["cast"]["wind"]) + 2]]:
+		check(RigArt.frames(druid_art, e[0]) == e[1] + 1, "%s has a frame a step" % e[0])
 	for k in ["heavy bolt", "poison darts"]:
 		d = _with([k], Vector2(-60, 0))
 		n = d.step_n
@@ -257,9 +293,11 @@ func _run() -> void:
 		var st := d.stamina
 		hp = d.knight.hp
 		d.plan("ready:0", d.knight.pos)
+		for i in int(Acts.CARD_RULES["wind"]):
+			_one(d)
+			check(d.shots.is_empty(), k + ": still casting")
 		_one(d)
-		_one(d)
-		check(d.shots.size() == (3 if k == "poison darts" else 1) and d.stamina >= st and d.readied[0].is_empty() and d.used.size() == 1, k + ": shot in 2 steps, nothing more to pay")
+		check(d.shots.size() == (3 if k == "poison darts" else 1) and d.stamina >= st and d.readied[0].is_empty() and d.used.size() == 1, k + ": then shot, nothing more to pay")
 		for i in 10:
 			_one(d)
 		check(d.knight.hp < hp, k + ": it hits")
@@ -276,13 +314,14 @@ func _run() -> void:
 	_one(d)
 	d._hurt(d.hero, d.knight, 10)
 	_go(d)
-	check(d.in_hand.size() == 1 and d.readied[0].is_empty(), "hit while readying: not readied, the card's still in hand")
+	check(d.in_hand.is_empty() and d.used.size() == 1 and d.readied[0].is_empty(), "hit while readying: not readied, the card's used")
+	_casting()
 
 	for k in ["greatsword", "pike", "ice dagger"]:
 		d = _with([k, "heavy"])
 		n = d.step_n
 		var it: String = Acts.CARDS[k]["item"]
-		check(_play(d, "card:100") and d.step_n - n == 1 and d.item_key("right") == it, k + ": held, 1 step")
+		check(_play(d, "card:100") and d.step_n - n == int(Acts.CARDS[k]["steps"]) and d.item_key("right") == it, k + ": held, once it's grown")
 		check((d.hands().size() == 1) == (k == "greatsword"), k + ": both hands only for the greatsword")
 		check(d.toggle_guard() == (k == "greatsword"), k + ": GUARD only if it blocks")
 		hp = d.knight.hp
@@ -321,11 +360,88 @@ func _run() -> void:
 				played[c["k"]] = true
 		if d.hero.idle():
 			d.hero.cur = d.shape("wait", d.hero.pos)
+		if d.hero.cur.get("label", "") == "WILD SHAPE":
+			d.knight.cur = {"k": "wait", "b": 0, "steps": [{"ph": "wait"}, {"ph": "wait"}]}  # (let him finish)
 		d.step()
 		if d.every_card().size() != every.size():
 			check(false, "cards lost or doubled", "step %d: %d" % [i, d.every_card().size()])
 			return
 	check(every.all(func(k): return played.has(k)) and played.size() > every.size(), "3000 steps of anything: every card played, none lost", str(played.keys()))
+
+
+## Casting: what he can do meanwhile, and what stops it.
+func _casting() -> void:
+	for k in Acts.CARDS:
+		var t: Dictionary = Acts.CARDS[k]
+		if not t.get("walk", false):
+			continue
+		var d := _with([k], Vector2(-100, 0))
+		var from := d.hero.pos
+		d.plan("card:100", from)
+		_one(d)
+		d.toggle_run()
+		check(d.mid_cast() and d.in_hand.is_empty() and not d.run, k + ": started, out of his hand, no running")
+		var n := 1
+		while d.mid_cast() and n < 20:
+			d.plan("steer", from + Vector2(-100, 0))
+			_one(d)
+			n += 1
+		check(n == int(t["steps"]) and d.hero.pos.distance_to(from) > 5.0, k + ": cast as he walks, no slower", "%d, %.1f" % [n, d.hero.pos.distance_to(from)])
+		check(not d.flame.is_empty() or not d.readied[0].is_empty() or not d.weapon.is_empty() or not d.shield.is_empty(), k + ": and he's got it")
+		for what in ["roll", "right:light", "flask", "card:101", "guard"]:
+			d = _with([k, "heavy"], Vector2(-100, 0))
+			d.stamina = 100
+			d.blocks_left = 5
+			d.shield = {"n": 90, "k": "shield"}
+			d.gear["left"] = ["kite shield", "kite shield"]
+			d.plan("card:100", d.hero.pos)
+			_one(d)
+			d.stamina = 100
+			if what == "guard":
+				d.toggle_guard()
+			else:
+				d.plan(what, d.knight.pos)
+			check(not d.mid_cast() and d.used.any(func(c): return c["n"] == 100), "%s: %s stops it, the card's used" % [k, what])
+			_go(d)
+			check(d.flame.is_empty() and d.readied[0].is_empty() and d.weapon.is_empty() and d.item_key("right") == "longsword", k + ": and he hasn't got it")
+		d = _with([k, "heavy"], Vector2(-100, 0))
+		d.plan("card:100", d.hero.pos)
+		_one(d)
+		d.stamina = 0
+		check(not d.plan("card:101", d.knight.pos) and d.mid_cast() and d.in_hand.size() == 1, k + ": too tired for another, still casting")
+	# The shield, half grown: one hit for nothing.
+	for at in [1, 2, 3]:
+		for how in ["front", "behind", "twice", "arrow"]:
+			var d := _with(["shield"], Vector2(-40, 0))
+			d.plan("card:100", d.hero.pos)
+			for i in at:
+				if i > 0:
+					d.plan("wait", d.hero.pos)
+				_one(d)
+			d.hero.ang = PI if how == "behind" else 0.0
+			var hp := d.hero.hp
+			for i in (2 if how == "twice" else 1):
+				if how == "arrow":
+					d._shoot("arrow", "", d.knight)
+					d.shots[-1]["p"] = d.hero.pos + Vector2(12, 0)
+					d.shots[-1]["ang"] = PI
+					d._fly()
+				elif d.blocks(d.hero, d.hero.pos + Vector2(5, 0)):
+					d._blocked(d.hero.pos + Vector2(5, 0))
+				else:
+					d._hurt(d.hero, d.knight, 10)
+			var stops: bool = at >= 2 and how in ["front", "arrow"]
+			check((d.hero.hp == hp) == stops, "the shield at step %d, hit %s: %s" % [at, how, "stopped" if stops else "not"])
+			_go(d)
+			if stops:
+				check(d.blocks_left == 5 and d.guard and not d.shield.is_empty(), "and all 5 hits are left, GUARD up")
+			else:
+				check(d.shield.is_empty() and d.used.size() == 1 and not d.guard, "and it's lost")
+	for k in ["roots", "wild shape"]:
+		var d := _with([k, "heavy"], Vector2(-60, 0))
+		d.plan("card:100", d.knight.pos)
+		_one(d)
+		check(not d.plan("roll", d.knight.pos) and not d.plan("steer", d.knight.pos) and d.in_hand.size() == 1, k + ": held to it, the card's out of his hand")
 
 
 ## Taps on the real screen, from the title.
@@ -346,21 +462,27 @@ func _taps() -> void:
 	tap.call("card:101")
 	check(m.card_stack() == [100, 102, 103, 101] and d.flame.is_empty(), "tap FIRE: to the front, not played yet")
 	tap.call("card:101")
-	check(d.flame.get("k", "") == "fire" and d.step_n == 0 and not m.toggle_buttons().any(func(b): return b[1] == "guard"), "tapped again: in his hand, THROW and BLADE where GUARD was")
+	check(d.mid_cast() and d.flame.is_empty(), "tapped again: calling it up")
+	_go(d)
+	var n := d.step_n
+	check(d.flame.get("k", "") == "fire" and not m.toggle_buttons().any(func(b): return b[1] == "guard"), "in his hand: THROW and BLADE where GUARD was")
 	tap.call("flame:throw")
-	check(m.tool == "flame:throw" and d.step_n == 0, "tap THROW: picked to aim")
+	check(m.tool == "flame:throw" and d.step_n == n, "tap THROW: picked to aim")
 	tap.call("flame:blade")
-	check(d.coat == "fire" and d.step_n == 0 and m.toggle_buttons().any(func(b): return b[1] == "guard"), "tap BLADE: on the weapon, no step, GUARD's back")
+	_go(d)
+	n = d.step_n
+	check(d.coat == "fire" and m.toggle_buttons().any(func(b): return b[1] == "guard"), "tap BLADE: on the weapon, GUARD's back")
 	tap.call("card:100")
 	tap.call("card:100")
-	check(d.item_key("right") == "claymore" and d.step_n == 1, "tap BONE GREATSWORD: held")
+	check(m.tool == "move" and d.mid_cast(), "tap BONE GREATSWORD: growing it, and MOVE's picked")
+	_go(d)
+	check(d.item_key("right") == "claymore" and d.step_n == n + int(Acts.CARDS["greatsword"]["steps"]), "then it's held")
 	tap.call("card:102")
 	check(m.tool == "card:102" and d.in_hand.size() == 2, "tap HEAVY: picked, waiting to be aimed")
 	tap.call("card:103")
 	check(m.tool == "move" and d.in_hand.size() == 2, "tap another: HEAVY isn't picked any more")
 	tap.call("card:103")
-	while not d.hero.idle():
-		d.step()
+	_go(d)
 	tap.call("ready:0")
 	check(m.tool == "ready:0", "readied, and tapped: picked to aim")
 	m.u = 1.0
@@ -444,8 +566,8 @@ func _areas() -> void:
 	check(d.areas.is_empty(), "burnt up")
 	d = _with(["fire"])
 	d.areas.append({"k": "thorns", "at": d.knight.pos, "left": 80, "fire": false})
-	d.plan("card:100", d.hero.pos)
-	d.plan("flame:blade", d.hero.pos)
+	_play(d, "card:100")
+	_play(d, "flame:blade")
 	_play(d, "right:light")
 	check(d.areas[0]["fire"] and d.hero.burns.has("fire"), "FIRE on the blade lights what he's standing in, and the druid too")
 
@@ -472,7 +594,7 @@ func _areas() -> void:
 	_one(d)
 	d._hurt(d.hero, d.knight, 10)
 	_go(d)
-	check(d.areas.is_empty() and d.in_hand.size() == 1, "hit while growing it: nothing grows, the card's still in hand")
+	check(d.areas.is_empty() and d.in_hand.is_empty() and d.used.size() == 1, "hit while growing it: nothing grows, the card's used")
 	check(d.spot(d.hero.pos + Vector2(500, 0)).distance_to(d.hero.pos) <= Acts.AREA_RANGE, "no further than its range")
 
 	# The time limit.
