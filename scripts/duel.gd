@@ -110,6 +110,7 @@ var hearths: Array = []  # Rect2s: the campfires, which nobody walks through
 var bodies: Array = []  # the dead: {u, clip (it ends up in), ang (facing), pose, from (its angle), t (s since)}
 var _glows := {}  # what each lantern and torch reached last step (_glow)
 var _looked := []  # where the hero last looked round from (_look)
+var after := {}  # the swing he's just done that has a swing back: {k, item, step (when it ended)}
 var dropped: Array = []  # the lights they dropped: {k (Acts.LIGHTS), from, at, step (when), breaks}
 var message := {}  # words in the middle, fading away: {s, t (s since)} ({} = none)
 var trees: Array = []  # {at, r}: their trunks are in pillars
@@ -394,6 +395,7 @@ func toggle_run() -> bool:
 			_look()
 			_sketches()
 		if hero.idle():
+			after = {}
 			hero.pose = rest(hero)
 	return true
 
@@ -404,6 +406,7 @@ func toggle_guard() -> bool:
 		wiggle["guard"] = 0.4
 		return false
 	guard = not guard
+	after = {}
 	run = false
 	hero.pose = rest(hero)
 	return true
@@ -635,6 +638,11 @@ func shape(k: String, at: Vector2) -> Dictionary:
 		steps[steps.size() - 1]["reload"] = slot(h)
 		a = _act(k, steps)
 	else:
+		# Straight after the same swing, the swing back.
+		var again: bool = s.has("then") and after == {"k": k, "item": item_key(h), "step": step_n}
+		if again:
+			s = s.duplicate()
+			s["clip"] = s["then"]
 		var steps := attack_steps(s)
 		for st in steps:
 			st.erase("track")
@@ -645,6 +653,7 @@ func shape(k: String, at: Vector2) -> Dictionary:
 				st["unload"] = slot(h)
 		steps[0]["face"] = aim
 		a = _act(k, steps)
+		a["then"] = s.has("then") and not again
 		if it.has("blade"):
 			a["blade"] = String(s["blade"]) if s.has("blade") else node_of(String(it["blade"]), it, h)
 	a["label"] = k.split(":")[1].to_upper()
@@ -972,6 +981,8 @@ func step() -> void:
 			_number(hero.pos + Vector2(0, -10), "+%d" % int(st["heal"]), Pal.INK)
 		u.cur["b"] = int(u.cur["b"]) + 1
 		if int(u.cur["b"]) >= u.cur["steps"].size():
+			if u == hero and u.cur.get("then", false):
+				after = {"k": u.cur["k"], "item": item_key(String(u.cur["k"]).split(":")[0]), "step": step_n}
 			u.cur = {}
 	_fly()
 	_burn()

@@ -29,6 +29,7 @@ func _process(_dt: float) -> bool:
 		_testing()
 		_open_flames()
 		_paces()
+		_combos()
 		_runs()
 		_day()
 		_taps()
@@ -909,6 +910,25 @@ func _paces() -> void:
 	for i in 40:
 		d.step()
 	check(d.hero.pos.x > 430.0 and not d.run, "and on into it, walking", str(d.hero.pos))
+
+
+## LIGHT straight after LIGHT: the swing back.
+func _combos() -> void:
+	var d := _with([], Vector2(60, 0))
+	for it in [["longsword", "ls"], ["claymore", "cm2"]]:
+		d._hold_item(it[0])
+		d.endless_stamina = true
+		var at := d.hero.pos + Vector2(40, 0)
+		var clips := []
+		for i in 3:
+			clips.append(d.shape("right:light", at)["steps"][0]["clip"])
+			_play(d, "right:light")
+		check(clips == [it[1] + "_light", it[1] + "_back", it[1] + "_light"], it[0] + ": one way, then back, then again", str(clips))
+		_play(d, "wait")
+		check(d.shape("right:light", at)["steps"][0]["clip"] == it[1] + "_light", "after a WAIT: the first swing")
+		_play(d, "right:light")
+		_play(d, "wait")
+		check(d.shape("right:light", at)["steps"][0]["clip"] == it[1] + "_light", "a step between: no swing back")
 
 
 ## TESTING: one card, picked from the list, there again once it's used.

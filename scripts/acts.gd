@@ -346,7 +346,8 @@ const CHANGE := {"swap": 1, "two hands": 1, "one hand": 1, "transform": 1}
 ## item's menu held in two hands. trick: what TRANSFORM turns it into.
 ## noise: how loud it is (the hero's noise is what he holds added up).
 ## split: the hands its halves go in (an item of two one-handed ones).
-## An attack: clip, wind, swing, rec (steps), live (swing steps that hit),
+## An attack: clip, then (the clip of its swing back, done when it's used
+## again straight after), wind, swing, rec (steps), live (swing steps that hit),
 ## dmg, st (stamina), lunge (px a swing step). shot: SHOTS entry, fired on
 ## the first swing step. casts: a limit (spells). loaded: needs loading
 ## first (a crossbow). reload: steps. An item's backstab: added to its BACKSTAB's
@@ -356,10 +357,10 @@ const CHANGE := {"swap": 1, "two hands": 1, "one hand": 1, "transform": 1}
 ## with GUARD up, it doesn't lunge).
 const ITEMS := {
 	"longsword": {"name": "LONGSWORD", "hands": 1, "noise": 15, "key": "ls", "nodes": ["ls_hilt", "ls_blade"], "blade": "ls_blade", "does": {
-		"light": {"clip": "ls_light", "wind": 2, "swing": 4, "rec": 2, "live": [1, 2, 3, 4], "lunge": 2.5, "dmg": 30, "st": 20},
+		"light": {"clip": "ls_light", "then": "ls_back", "wind": 2, "swing": 4, "rec": 2, "live": [1, 2, 3, 4], "lunge": 2.5, "dmg": 30, "st": 20},
 		"heavy": {"clip": "ls_heavy", "wind": 3, "swing": 5, "rec": 3, "live": [4, 5], "lunge": 3.5, "dmg": 55, "st": 35},
 	}, "two": {
-		"light": {"clip": "ls2_light", "wind": 2, "swing": 4, "rec": 2, "live": [1, 2, 3, 4], "lunge": 2.5, "dmg": 30, "st": 20},
+		"light": {"clip": "ls2_light", "then": "ls2_back", "wind": 2, "swing": 4, "rec": 2, "live": [1, 2, 3, 4], "lunge": 2.5, "dmg": 30, "st": 20},
 		"heavy": {"clip": "ls2_heavy", "wind": 3, "swing": 5, "rec": 3, "live": [4, 5], "lunge": 3.5, "dmg": 55, "st": 35},
 		"block": {"clip": "ls2_block", "block": 180.0, "cut": 0.5, "st": 0},
 	}},
@@ -370,10 +371,10 @@ const ITEMS := {
 	}},
 	# One-handed: about 1.5x the stamina and 0.7x the damage of two-handed.
 	"claymore": {"name": "CLAYMORE", "hands": 1, "noise": 30, "key": "cm", "nodes": ["cm_hilt", "cm_blade"], "blade": "cm_blade", "does": {
-		"light": {"clip": "cm_light", "wind": 2, "swing": 5, "rec": 2, "live": [1, 2, 3, 4, 5], "lunge": 2.5, "dmg": 35, "st": 45},
+		"light": {"clip": "cm_light", "then": "cm_back", "wind": 2, "swing": 5, "rec": 2, "live": [1, 2, 3, 4, 5], "lunge": 2.5, "dmg": 35, "st": 45},
 		"heavy": {"clip": "cm_heavy", "wind": 3, "swing": 5, "rec": 3, "live": [4, 5], "lunge": 3.5, "dmg": 63, "st": 68},
 	}, "two": {
-		"light": {"clip": "cm2_light", "wind": 2, "swing": 5, "rec": 2, "live": [1, 2, 3, 4, 5], "lunge": 2.5, "dmg": 50, "st": 30},
+		"light": {"clip": "cm2_light", "then": "cm2_back", "wind": 2, "swing": 5, "rec": 2, "live": [1, 2, 3, 4, 5], "lunge": 2.5, "dmg": 50, "st": 30},
 		"heavy": {"clip": "cm2_heavy", "wind": 3, "swing": 5, "rec": 3, "live": [4, 5], "lunge": 3.5, "dmg": 90, "st": 45},
 		"block": {"clip": "cm2_block", "block": 180.0, "cut": 0.5, "st": 0},
 	}},

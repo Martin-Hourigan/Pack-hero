@@ -339,6 +339,21 @@ BUILT
 - What's left of a frame when a step ends goes to the next one (every step
   used to catch for a frame). A blade is only checked against enemies near it.
 
+THE SABER'S HOLD, SWINGS BACK (2026-12-17, after v0.32)
+DECIDED (Martin)
+- The saber's held diagonally across in front of him, edge out, so its
+  first swing goes left to right. The other weapons' holds stay.
+- LIGHT straight after LIGHT is the opposite swing back.
+BUILT
+- The saber and the greatsword (one or two hands; WEAPONS' longsword and
+  claymore share them). Then it starts again from the first. Any step
+  between (even a WAIT), GUARD or another weapon: the first swing again.
+- The saber's first swing ends with it out to the right; the next step it's
+  back across him. The greatsword ends on the shoulder both ways.
+ASSUMED
+- The swing back has the same damage, stamina and steps. The thrusts (pike,
+  dagger), the bow and the beetle have none.
+
 HOLDING A GREATSWORD (2026-12-17)
 DECIDED (Martin): the greatswords (his and the knight's) aren't held out in
 front while not swinging; smaller swords and daggers are fine as they are.
