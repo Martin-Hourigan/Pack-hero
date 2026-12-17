@@ -41,6 +41,9 @@ func _process(_dt: float) -> bool:
 
 
 ## The hero by the knight, who stands still, with these cards in his hand.
+const OWN := "stone dagger"  # (what the druid holds of his own)
+
+
 func _with(hand: Array, off := Vector2(-18, 0)) -> CardDuel:
 	var d := CardDuel.new(1)
 	d.in_hand = []
@@ -99,7 +102,7 @@ func _run() -> void:
 
 	d = _with(["heavy"])
 	hp = d.knight.hp
-	check(_play(d, "card:100") and d.in_hand.is_empty() and hp - d.knight.hp == 55, "HEAVY: the longsword's, then it's used, no card drawn", str(hp - d.knight.hp))
+	check(_play(d, "card:100") and d.in_hand.is_empty() and hp - d.knight.hp == 24, "HEAVY: the stone dagger's, then it's used, no card drawn", str(hp - d.knight.hp))
 	check(not d.plan("card:100", d.knight.pos), "a used card can't be played")
 
 	# The shield's a card.
@@ -322,7 +325,7 @@ func _run() -> void:
 	check(d.in_hand.is_empty() and d.used.size() == 1 and d.readied[0].is_empty(), "hit while readying: not readied, the card's used")
 	_casting()
 
-	for k in ["greatsword", "pike", "ice dagger"]:
+	for k in ["greatsword", "saber", "pike", "ice dagger"]:
 		d = _with([k, "heavy"])
 		n = d.step_n
 		var it: String = Acts.CARDS[k]["item"]
@@ -338,8 +341,8 @@ func _run() -> void:
 			d.stamina = 100
 			d.hero.pos = d.knight.pos + Vector2(-100, 0)
 			check(d.item_key("right") == it and _play(d, "right:light"), k + ": swing %d" % (i + 2))
-		check(d.item_key("right") == "longsword" and d.hands().size() == 2 and d.weapon.is_empty() \
-			and d.used.any(func(c): return c["k"] == k), k + ": after 5 swings the longsword's back")
+		check(d.item_key("right") == OWN and d.hands().size() == 2 and d.weapon.is_empty() \
+			and d.used.any(func(c): return c["k"] == k), k + ": after 5 swings his own weapon's back")
 	d = _with(["pike", "ice dagger"])
 	_play(d, "card:100")
 	_play(d, "card:101")
@@ -408,7 +411,7 @@ func _casting() -> void:
 				d.plan(what, d.knight.pos)
 			check(not d.mid_cast() and d.used.any(func(c): return c["n"] == 100), "%s: %s stops it, the card's used" % [k, what])
 			_go(d)
-			check(d.flame.is_empty() and d.readied[0].is_empty() and d.weapon.is_empty() and d.item_key("right") == "longsword", k + ": and he hasn't got it")
+			check(d.flame.is_empty() and d.readied[0].is_empty() and d.weapon.is_empty() and d.item_key("right") == OWN, k + ": and he hasn't got it")
 		d = _with([k, "heavy"], Vector2(-100, 0))
 		d.plan("card:100", d.hero.pos)
 		_one(d)
@@ -647,8 +650,8 @@ func _throw() -> void:
 			if d.hero.cur.get("threw", false):
 				empty = d.hero.pose.keys().filter(func(k): return String(k).begins_with("dg_")).all(func(k): return not d.hero.pose[k]["vis"])
 		check(d.knight.hp < hp and empty, how + ", its last: thrown, and it hits from 70 px, his hand empty", str(hp - d.knight.hp))
-		check(d.item_key("right") == "longsword" and d.used.any(func(c): return c["k"] == "ice dagger") and d.coat == "", "his own weapon back, the card's used")
-		check(d.in_hand.size() == (n + 1 if how == "right:light" else n - 1), "a LIGHT thrown draws a card, a HEAVY doesn't", str(d.in_hand.size()))
+		check(d.item_key("right") == OWN and d.used.any(func(c): return c["k"] == "ice dagger") and d.coat == "", "his own weapon back, the card's used")
+		check(d.in_hand.size() == (n if how == "right:light" else n - 1) and d.light_hits == (1 if how == "right:light" else 0), "a LIGHT thrown draws no card (but counts), a HEAVY neither", str(d.in_hand.size()))
 	var d := _with(["pike"])
 	_play(d, "card:100")
 	d.swings = 1
@@ -668,7 +671,7 @@ func _throw() -> void:
 func _hurl() -> void:
 	var d := _with([])
 	check(not d.plan("right:throw", d.knight.pos), "his own weapon isn't thrown")
-	for k in ["greatsword", "pike", "ice dagger", "bow"]:
+	for k in ["greatsword", "saber", "pike", "ice dagger", "bow"]:
 		var sp: Dictionary = Acts.SHOTS[Acts.CARDS[k]["hurl"]]
 		for far in [false, true]:
 			d = _with([k], Vector2(-float(sp["range"]) - (50.0 if far else -5.0), 0))
@@ -685,7 +688,7 @@ func _hurl() -> void:
 				turned += absf(angle_difference(ang, d.hero.ang))
 				ang = d.hero.ang
 			check(hp - d.knight.hp == (0 if far else (20 if k == "bow" else int(s["dmg"]))), k + (": too far" if far else ": thrown, a LIGHT's damage"), str(hp - d.knight.hp))
-			check(d.item_key("right") == "longsword" and d.used.size() == 1 and d.in_hand.size() == n, "it's used, no card drawn")
+			check(d.item_key("right") == OWN and d.used.size() == 1 and d.in_hand.size() == n, "it's used, no card drawn")
 			check((turned > 6.0) == (k == "greatsword") and absf(ang) < 0.01, "only the greatsword's spun round first", "%.1f" % turned)
 	d = _with(["greatsword"], Vector2(-40, 0))
 	_play(d, "card:100")
@@ -720,8 +723,20 @@ func _bow() -> void:
 		for i in 12:
 			_one(d)
 		did.append(hp - d.knight.hp)
-		check(d.item_key("right") == "longsword" and d.used.size() == 1 and d.in_hand.size() == 1 and d.light_hits == 1 and d.hero.idle(), "one shot and it's gone, his own weapon back; it hit, so a card's drawn")
+		check(d.item_key("right") == OWN and d.used.size() == 1 and d.in_hand.size() == 0 and d.light_hits == 1 and d.hero.idle(), "one shot and it's gone, his own weapon back; it hit, but shot: no card drawn")
 	check(did[0] == 50 and did[1] == 50 and did[2] > 50 and did[2] < 100 and did[3] == 100, "harder the longer, up to twice, where it's aimed by then", str(did))
+	# LIGHT BOW: two shots, then it's gone.
+	var lb := _with(["light bow"], Vector2(-60, 0))
+	_play(lb, "card:100")
+	check(lb.item_key("right") == "light bow" and lb.swings == 2 and lb.draws_bow("right:light"), "LIGHT BOW: in both hands, two shots")
+	for shot in 2:
+		lb.stamina = 100
+		var hp := lb.knight.hp
+		_play(lb, "right:light")
+		for i in 12:
+			_one(lb)
+		check(hp - lb.knight.hp == int(Acts.SHOTS["light arrow"]["dmg"]) and lb.in_hand.is_empty(), "LIGHT BOW: shot %d hits, no card drawn" % (shot + 1), str(hp - lb.knight.hp))
+		check(lb.item_key("right") == ("light bow" if shot == 0 else OWN), "still held after the first, gone after the second")
 	var d := _with(["bow", "heavy"], Vector2(-60, 0))
 	_play(d, "card:100")
 	d.drawing = true
@@ -1424,7 +1439,7 @@ func _beetle() -> void:
 	# Back.
 	check(_play(d, "turn back") and d.hero.kind == "druid" and d.druid.is_empty(), "TURN BACK: the druid")
 	check(d.hero.extra == 0, "the temporary health's gone")
-	check(left.all(func(c): return c in d.in_hand) and d.in_hand.size() == 3 and _all(d) == had + 1 and d.item_key("right") == "longsword", "with his own hand and weapon")
+	check(left.all(func(c): return c in d.in_hand) and d.in_hand.size() == 3 and _all(d) == had + 1 and d.item_key("right") == OWN, "with his own hand and weapon")
 	check(not d.plan("turn back", d.hero.pos), "nothing to turn back from now")
 	d.in_hand = [{"n": 950, "k": "wild shape"}]
 	d.stamina = 100

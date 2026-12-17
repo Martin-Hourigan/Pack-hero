@@ -391,6 +391,12 @@ const ITEMS := {
 		"light": {"clip": "bow_heavy", "wind": 9, "swing": 1, "rec": 3, "shot": "heavy arrow", "st": 30},
 		"heavy": {"clip": "qs_heavy", "wind": 2, "swing": 4, "rec": 2, "live": [1, 2, 3, 4], "dmg": 40, "st": 30, "push": 20.0, "back": 12.0},
 	}},
+	# A lighter one: two shots, each lighter and quicker to draw.
+	"light bow": {"name": "LIGHT BOW", "hands": 2, "noise": 5, "key": "bow", "nodes": ["bow", "bow_string", "arrow"], "blade": "bow_swung",
+		"look": {"bow": "light_bow", "bow_swung": "light_bow_swung", "arrow": "light_arrow"}, "does": {
+		"light": {"clip": "bow_shot", "wind": 7, "swing": 1, "rec": 3, "shot": "light arrow", "st": 15},
+		"heavy": {"clip": "qs_heavy", "wind": 2, "swing": 4, "rec": 2, "live": [1, 2, 3, 4], "dmg": 40, "st": 30, "push": 20.0, "back": 12.0},
+	}},
 	# The farthest reach: slower to draw, harder hits.
 	"greatbow": {"name": "GREATBOW", "hands": 2, "noise": 20, "key": "gb", "nodes": ["gb", "gb_string", "gb_arrow"], "does": {
 		"arrow": {"clip": "gb_shot", "wind": 12, "swing": 1, "rec": 3, "shot": "great arrow", "st": 25},
@@ -444,6 +450,13 @@ const ITEMS := {
 		"light": {"clip": "dg_light", "wind": 1, "swing": 1, "rec": 1, "live": [1], "lunge": 12.0, "dmg": 12, "st": 10},
 		"heavy": {"clip": "dg_heavy", "wind": 2, "swing": 2, "rec": 2, "live": [1, 2], "lunge": 2.0, "dmg": 24, "st": 20},
 	}},
+	# The druid's own, what he starts with: the dagger in stone, its LIGHT a
+	# short step in.
+	"stone dagger": {"name": "STONE DAGGER", "hands": 1, "noise": 5, "key": "dg", "nodes": ["dg_hilt", "dg_blade"], "blade": "dg_blade", "backstab": 1.0,
+		"look": {"dg_hilt_r": "stone_hilt", "dg_blade_r": "stone_blade"}, "does": {
+		"light": {"clip": "dg_light", "wind": 1, "swing": 1, "rec": 1, "live": [1], "lunge": 4.0, "dmg": 12, "st": 10},
+		"heavy": {"clip": "dg_heavy", "wind": 2, "swing": 2, "rec": 2, "live": [1, 2], "lunge": 2.0, "dmg": 24, "st": 20},
+	}},
 	# The beetle's (BEETLE): blade "jaws" is both of them, "front" all of it
 	# (CardDuel blade()). Its block is the wing cases up, from any side.
 	"beetle jaws": {"name": "JAWS", "hands": 2, "noise": 15, "key": "", "nodes": [], "blade": "jaws", "does": {
@@ -460,12 +473,14 @@ const ITEMS := {
 }
 
 ## What flies: speed (px a step), range (px it goes before it's gone), r
-## (px across the middle), dmg, burn (BURNS entry put on what it hits), col.
+## (px across the middle), dmg, burn (BURNS entry put on what it hits), col,
+## long (px, as drawn flying: an arrow's 5 unless said).
 ## Ranges: staff spells 100, crossbow 120, bow 160, greatbow 240 (the
 ## farthest).
 const DAMAGE := {"ice": "#9fd8f0"}  # a type of damage -> the colour of its numbers
 const SHOTS := {
 	"arrow": {"speed": 24.0, "range": 160.0, "r": 1.0, "dmg": 25, "col": "#e8e2d0"},
+	"light arrow": {"speed": 24.0, "range": 160.0, "r": 1.0, "dmg": 25, "col": "#e8e2d0", "long": 3.0},
 	"fire arrow": {"speed": 24.0, "range": 160.0, "r": 1.0, "dmg": 20, "burn": "fire", "col": "#d9784a"},
 	"heavy arrow": {"speed": 32.0, "range": 160.0, "r": 1.0, "dmg": 50, "col": "#e8e2d0"},
 	"great arrow": {"speed": 30.0, "range": 240.0, "r": 1.0, "dmg": 40, "col": "#e8e2d0"},
@@ -481,6 +496,7 @@ const SHOTS := {
 	# dmg: as its LIGHT. long: px it's drawn; straight: point first, not
 	# end over end; grip: the colour of its other end.
 	"thrown greatsword": {"speed": 14.0, "range": 45.0, "r": 4.0, "dmg": 50, "col": "#e6dcbc", "grip": "#6b4a2f", "long": 20.0, "thrown": true},
+	"thrown saber": {"speed": 18.0, "range": 90.0, "r": 2.0, "dmg": 30, "col": "#e6dcbc", "grip": "#6b4a2f", "long": 14.0, "thrown": true},
 	"thrown pike": {"speed": 22.0, "range": 110.0, "r": 1.5, "dmg": 25, "col": "#e6dcbc", "grip": "#6b4a2f", "long": 22.0, "straight": true, "thrown": true},
 	"thrown bow": {"speed": 16.0, "range": 60.0, "r": 2.0, "dmg": 20, "col": "#8a6540", "grip": "#6b4a2f", "long": 14.0, "thrown": true},
 	# The flame from his hand.
@@ -620,8 +636,10 @@ const CARDS := {
 	"poison cloud": {"name": "POISON CLOUD", "group": "area", "rarity": "common", "kind": "area", "area": "poison cloud", "steps": 8, "st": 25},
 	"shield": {"name": "OAKEN SHIELD", "group": "self", "rarity": "common", "kind": "shield", "walk": true, "steps": 4, "stops from": 0.5, "item": "kite shield", "blocks": 5, "st": 0},
 	"greatsword": {"name": "BONE GREATSWORD", "group": "weapon", "rarity": "common", "kind": "weapon", "walk": true, "steps": 7, "item": "claymore", "swings": 5, "st": 0, "hurl": "thrown greatsword", "spin": 6},
+	"saber": {"name": "BONE SABER", "group": "weapon", "rarity": "common", "kind": "weapon", "walk": true, "steps": 5, "item": "longsword", "swings": 5, "st": 0, "hurl": "thrown saber"},
 	"pike": {"name": "THORN PIKE", "group": "weapon", "rarity": "common", "kind": "weapon", "walk": true, "steps": 5, "item": "pike", "swings": 5, "st": 0, "hurl": "thrown pike"},
 	"bow": {"name": "OAKEN BOW", "group": "weapon", "rarity": "common", "kind": "weapon", "walk": true, "steps": 5, "item": "druid bow", "swings": 1, "st": 0, "hurl": "thrown bow"},
+	"light bow": {"name": "LIGHT BOW", "group": "weapon", "rarity": "common", "kind": "weapon", "walk": true, "steps": 5, "item": "light bow", "swings": 2, "st": 0, "hurl": "thrown bow"},
 	"ice dagger": {"name": "ICE DAGGER", "group": "weapon", "rarity": "common", "kind": "weapon", "walk": true, "steps": 3, "item": "ice dagger", "swings": 5, "st": 0, "hurl": "ice dagger",
 		"throw": {"light": "ice dagger", "heavy": "heavy ice dagger"}},
 	"wild shape": {"name": "WILD SHAPE", "group": "self", "kind": "shape", "clip": "cast_shape", "steps": 8, "st": 25, "pic": ["", 0]},
@@ -710,4 +728,4 @@ const RELICS := {
 ## readied one; hands: what he holds; new hand: LIGHTs that hit until he can
 ## swap his whole hand for `fresh` new cards.
 const CARD_RULES := {"new hand": 7, "fresh": 5, "deal": 3, "most": 5, "readied": 2, "keep": 10.0, "draw": 1, "wind": 3,
-	"hands": {"left": ["empty", "empty"], "right": ["longsword", "longsword"]}}
+	"hands": {"left": ["empty", "empty"], "right": ["stone dagger", "stone dagger"]}}

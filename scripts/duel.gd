@@ -447,6 +447,8 @@ func hero_pose(k: String, f: float, mirror: bool, parts := {}) -> Dictionary:
 	for h in hands():
 		var it := item(h)
 		look.merge(it.get("look", {}))
+		if k == "drink" and h == "left" and int(it["hands"]) == 1:
+			continue  # (put away: that hand's got the flask)
 		for n in it["nodes"]:
 			shown[node_of(n, it, h)] = true
 	for th in Acts.ITEMS:
@@ -595,7 +597,7 @@ func shape(k: String, at: Vector2) -> Dictionary:
 				return {}
 			var steps := []
 			for i in int(Acts.HERO["drink"]):
-				steps.append({"ph": "drink"})
+				steps.append({"ph": "drink", "clip": "drink", "frame": i + 1})
 			steps[steps.size() - 1]["heal"] = int(Acts.HERO["heal"])
 			return _act(k, steps)
 		"wait":
@@ -1045,8 +1047,8 @@ func _do(u: Unit) -> void:
 		_walk(u, st["to"])
 	if lunge(u, st) != 0.0:
 		_walk(u, u.pos + Vector2.from_angle(u.ang) * lunge(u, st))
-	if u == hero and target != null and not st.has("clip"):
-		u.ang = (target.pos - u.pos).angle()  # walking, waiting...: facing it
+	if u == hero and target != null and (not st.has("clip") or st["ph"] == "drink"):
+		u.ang = (target.pos - u.pos).angle()  # walking, waiting, drinking...: facing it
 	u.pose = pose_for(u, st, u.cur)
 
 

@@ -354,6 +354,17 @@ ASSUMED
 - The swing back has the same damage, stamina and steps. The thrusts (pike,
   dagger), the bow and the beetle have none.
 
+DRINKING A FLASK (2026-12-17, after v0.34)
+DECIDED (Martin): drinking a flask has an animation.
+BUILT: clip "drink" in the druid's and hero's puppets, one frame a step of
+the 5: the left hand to the hip (the flask out), up, at the mouth, tipped
+up, down again (the heal, as before, on the last). Part "flask" on hand_l.
+ASSUMED
+- The left hand drinks; what's in it alone (dagger, shield...) is put away
+  for it, and so is a flame in it; a two-handed weapon stays in the right.
+- Locked on, he still turns to face it while drinking (as before).
+PLACEHOLDER: the flask's look: a round bottle the red of the HUD's flasks.
+
 SOLDIERS' SWORDS, TORCHES IN HAND, THE CAMPFIRE (2026-12-17, after v0.33)
 DECIDED (Martin)
 - Soldiers hold their swords the way the saber is held now.
@@ -1455,3 +1466,27 @@ let back inside the ring.
   - GUARD: the wing cases up, stops all of a hit or shot from any side, 3 times; back to 3 the next time he changes.
   - It keeps ROLL (a quick scuttle), CROUCH and FLASK. No BACKSTAB.
 - Open: which cards are the special ones that stay, and their keyword (EVERGREEN suggested).
+
+## STONE DAGGER TO START, LIGHT BOW, NO CARD FROM AFAR (2026-12-18, after v0.34)
+
+DECIDED
+- The druid starts with a little stone dagger instead of the saber (the saber was too strong to start with), its LIGHT a shorter step in than the ice dagger's, so there's more reason to get another weapon.
+- A LIGHT BOW: a weapon card with 2 shots instead of the oaken bow's 1. Its arrow shorter (on the string and flying).
+- Ranged LIGHTs (a bow shot, a dagger thrown) don't draw a card when they hit.
+- The saber stays, as a weapon card (BONE SABER).
+
+BUILT
+- Acts.ITEMS "stone dagger" (the dagger, grey stone blade, leather-bound hilt: druid puppet parts stone_hilt, stone_blade); Acts.CARD_RULES hands right is now it.
+- Acts.ITEMS "light bow" + Acts.CARDS "light bow" (swings 2, thrown like the oaken bow); puppet parts light_bow, light_bow_swung (paler, thinner, no leaves). CardDuel.is_bow() for both bows.
+- CardDuel._light_hit(draws): shots and throws pass false.
+- Acts.CARDS "saber" (item longsword, 5 swings, thrown as Acts.SHOTS "thrown saber").
+- Light arrow: puppet part light_arrow (7.5 px, the arrow's 11) as the light bow's look; Acts.SHOTS "light arrow" (the arrow's numbers) with long 3 (flying arrows were all 5 px; SHOTS long now sets it).
+
+ASSUMED
+- Stone dagger: the dagger's numbers (LIGHT 12, HEAVY 24, BACKSTAB as a dagger's); LIGHT lunge 4 px (ice dagger 12). Reach against a soldier is about 16 px.
+- Light bow: LIGHT shoots the plain arrow (25, the WEAPONS bow's quick draw: 7 steps), can still be held drawn for more; HEAVY the same swing as the oaken bow; 5 steps to summon; common.
+- A ranged LIGHT that hits still counts toward NEW HAND; it only draws no card.
+- BONE SABER card: like the other weapon cards (5 steps to grow, 5 swings, common), its swings the saber's as before; thrown: LIGHT's damage (30), 90 px, end over end.
+
+PLACEHOLDER
+- The stone dagger's and the light bow's looks.

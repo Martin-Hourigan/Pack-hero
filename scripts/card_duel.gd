@@ -402,10 +402,10 @@ func new_hand() -> bool:
 	return true
 
 
-## A LIGHT of his has hit.
-func _light_hit() -> void:
+## A LIGHT of his has hit (draws: a card for it).
+func _light_hit(draws := true) -> void:
 	light_hits = mini(light_hits + 1, int(Acts.CARD_RULES["new hand"]))
-	for i in int(Acts.CARD_RULES["draw"]):
+	for i in int(Acts.CARD_RULES["draw"]) if draws else 0:
 		draw_card()
 
 
@@ -517,7 +517,7 @@ func hero_pose(k: String, f: float, mirror: bool, parts := {}) -> Dictionary:
 		return _beetle_pose(k, f)
 	var out := super(k, f, mirror, parts)
 	# The bow swung: gripped by its end.
-	out["bow_swung"]["vis"] = item_key("right") == "druid bow" and k.begins_with("qs_")
+	out["bow_swung"]["vis"] = is_bow(item_key("right")) and k.begins_with("qs_")
 	if out["bow_swung"]["vis"]:
 		for n in ["bow", "bow_string", "arrow"]:
 			out[n]["vis"] = false
@@ -666,7 +666,13 @@ func _spin(a: Dictionary) -> void:
 
 ## Whether tool k shoots the bow he's holding (which can be held drawn).
 func draws_bow(k: String) -> bool:
-	return k == "right:light" and item_key("right") == "druid bow"
+	return k == "right:light" and is_bow(item_key("right"))
+
+
+## Whether item th is one of the druid's bows (held in his left, shot with
+## LIGHT, swung with HEAVY).
+static func is_bow(th: String) -> bool:
+	return th in ["druid bow", "light bow"]
 
 
 ## The step he shoots on.
@@ -724,7 +730,7 @@ func _coating(k: String) -> Dictionary:
 	var steps := []
 	for i in range(1, int(Acts.COAT["steps"]) + 1):
 		var st := {"ph": "change"}
-		if item_key("right") != "druid bow":
+		if not is_bow(item_key("right")):
 			st.merge({"clip": Acts.COAT["clip"], "frame": i})
 		steps.append(st)
 	steps[steps.size() - 1]["coat"] = data(flame)["coat"]
@@ -763,7 +769,7 @@ func _summoning(k: String, t: Dictionary) -> Dictionary:
 	var full := RigArt.frames(art(hero), clip) - 1
 	for i in range(1, n + 1):
 		steps.append({"ph": "wind", "clip": clip, "frame": float(full * i) / n,
-			"mirror": left or t["item"] == "druid bow", "done": float(i) / n})  # (the bow's in his left)
+			"mirror": left or is_bow(t["item"]), "done": float(i) / n})  # (the bow's in his left)
 	steps[n - 1]["change"] = ["left" if left else "right", k]
 	var a := _act(k, steps)
 	a["label"] = t["name"]
@@ -788,7 +794,7 @@ func _summon_pose(u: Unit, st: Dictionary, a: Dictionary) -> Dictionary:
 		up[h] = 0
 		big = (done - shrink) / (1.0 - shrink)
 	var out := super.pose_for(u, st, a)
-	out["hand_l" if h == "left" or item_key("right") == "druid bow" else "hand_r"]["grow"] = maxf(big, 0.05)
+	out["hand_l" if h == "left" or is_bow(item_key("right")) else "hand_r"]["grow"] = maxf(big, 0.05)
 	gear[h] = was[0]
 	grip = was[1]
 	up[h] = was[2]
@@ -977,7 +983,7 @@ func _use(c: Dictionary) -> void:
 
 ## A swing of the weapon card's (the bow's only go when it's shot).
 func _swung() -> void:
-	if not weapon.is_empty() and item_key("right") != "druid bow":
+	if not weapon.is_empty() and not is_bow(item_key("right")):
 		swings -= 1
 
 
@@ -1206,13 +1212,13 @@ func _shoot(k: String, unload: String, u: Unit = null) -> void:
 		swings -= 1
 		s["coat"] = coat  # (what's on it goes with the arrow)
 		coat = ""
-		s["draws"] = true
+		s["light"] = true
 	if s["by"] == hero and Acts.SHOTS[k].get("flame", false):
 		_spend_flame()
 	if s["by"] == hero and Acts.SHOTS[k].get("thrown", false):
 		s["coat"] = coat
 		coat = ""
-		s["draws"] = hero.cur["k"] == "right:light"
+		s["light"] = hero.cur["k"] == "right:light"
 		hero.cur["threw"] = true
 		swings = 0
 		hero.pose = pose_for(hero, current(hero), hero.cur)
@@ -1262,8 +1268,8 @@ func _hurt(v: Unit, by: Unit, d: int) -> void:
 		# The weapon he threw: the same as a hit with it in his hand.
 		if flying["coat"] != "":
 			v.burns[flying["coat"]] = int(Acts.BURNS[flying["coat"]]["steps"])
-		if flying["draws"]:
-			_light_hit()
+		if flying.get("light", false):
+			_light_hit(false)  # (from afar: it draws no card)
 		return
 	if by != hero or _not_blade:
 		return

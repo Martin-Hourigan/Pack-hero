@@ -871,8 +871,8 @@ func _in_hand(ci: CanvasItem, d: CardDuel) -> void:
 			big = lerpf(0.5, 1.0, clampf(b / int(Acts.HAND_THROW["wind"]), 0.0, 1.0))
 	elif _coating(d) and main.u < 1.0:
 		what = d.coat
-	if what == "":
-		return
+	if what == "" or k == "flask":
+		return  # (not while that hand's got the flask)
 	var at := _placed(d.hero)
 	var s := float(d.hero.data()["scale"])
 	var hand := RigArt.point(d.art(d.hero), "hand_l", Transform2D(at[1], Vector2(s, s), 0.0, _px(at[0])), {"pose": at[2]})
@@ -951,7 +951,7 @@ func _shots(d: Duel) -> void:
 		else:
 			if s.get("coat", "") != "":
 				FireArt.tongue(self, _px(p - f * 3.0) + Vector2(0, 3), 0.6, main.world, 3, s["coat"])
-			draw_line(_px(p - f * 5.0), _px(p), col)
+			draw_line(_px(p - f * float(sp.get("long", 5.0))), _px(p), col)
 
 
 ## Where a shot would go from the hero aimed `ang`: a mark where it'll be
