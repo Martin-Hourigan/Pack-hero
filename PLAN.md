@@ -1501,3 +1501,18 @@ BUILT
 
 ASSUMED
 - The second finger is the way (one finger on the ground still walks with WALK HOLD). Once it's lifted, his next step brings the view back, as any action does.
+
+FIXED (v0.36 test)
+- He kept walking during the two-finger look: it's looking OR moving now. While the second finger's down he takes no new steps (the one he's in finishes); lift it with the first still down and he walks on.
+
+## THE VIEW LEANS TOWARD A SHOT BEING AIMED (2026-12-18, after v0.36)
+
+DECIDED
+- Aiming a ranged attack (a bow shot...), the view scrolls over toward where it's aimed: the further, the more; aimed close, hardly at all.
+
+BUILT
+- duel_main.gd `lean` / LEAN / _aimed_shot(): while a shot's aimed (the bow held drawn; or a tool that shoots picked and aimed: tapped on the phone, the mouse over the view on PC), the view leans toward the aim, LEAN of the way (as far as the shot's range), eased in and out at the scroll-back rate. Kept apart from the drag (pan) and still never so far the hero's off the view.
+
+ASSUMED
+- LEAN 0.5: half the way to where the finger is (aimed 90 px off, the view moves 45). PLACEHOLDER.
+- Every tool that shoots (bow, readied darts/bolts, a thrown flame), not only bows.

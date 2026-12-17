@@ -128,6 +128,11 @@ var looking := false  # a second finger's down (or the right button): it drags t
 ## How fast it scrolls back (the gap shrinks this much a second, eased).
 ## PLACEHOLDER.
 const HOME_RATE := 5.0
+## Aiming a shot, the view leans toward where it's aimed: LEAN of the way
+## there (as far as the shot goes), so aimed close it hardly moves.
+## PLACEHOLDER.
+const LEAN := 0.5
+var lean := Vector2.ZERO  # how far it leans now (px)
 var pressed_at := Vector2.INF  # a press on the view, until it's let go
 var dragged := false  # that press has become a drag
 var touch := false  # taps: aim, then tap again to do it
@@ -323,6 +328,7 @@ func begin() -> void:
 	chosen = -1
 	held = ""
 	pan = Vector2.ZERO
+	lean = Vector2.ZERO
 
 
 func _process(dt: float) -> void:
@@ -360,8 +366,8 @@ func _process(dt: float) -> void:
 			_step()
 		elif held == "wait" and duel.result == "" and duel.hero.idle() and (clock - waited_at >= HOLD_T or (duel.mid_cast() and u >= 1.0)):
 			_wait()
-		elif held == "walk" and duel.result == "" and duel.hero.idle() and u >= 1.0:
-			_steer()
+		elif held == "walk" and duel.result == "" and duel.hero.idle() and u >= 1.0 and not looking:
+			_steer()  # (not while a second finger's looking around)
 		if u == 0.0:
 			u = minf(over / step_t, 1.0)
 		_camera(dt)  # after he's moved this frame, so he's drawn where it's centred
@@ -387,11 +393,28 @@ func _camera(dt: float) -> void:
 			c[i] = a.position[i] + (a.size[i] - VIEW.size[i]) / 2.0
 		else:
 			c[i] = clampf(c[i], a.position[i], a.end[i] - VIEW.size[i])
-	var want := (c + pan).clamp(p - VIEW.size + Vector2(8, 8), p - Vector2(8, 8))
+	var keep := func(x: Vector2) -> Vector2: return x.clamp(p - VIEW.size + Vector2(8, 8), p - Vector2(8, 8))
+	var want: Vector2 = keep.call(c + pan)
 	pan = want - c
-	cam = want.round()
+	# Leaning toward the aim (where the finger is, without the lean).
+	var to := Vector2.ZERO
+	var shot := _aimed_shot()
+	if shot != "":
+		var off := hover - VIEW.position + cam - lean - p
+		to = off.limit_length(float(Acts.SHOTS[shot]["range"])) * LEAN
+	lean = lean.lerp(to, 1.0 - exp(-dt * HOME_RATE))
+	cam = Vector2(keep.call(want + lean)).round()
 	var sh: float = duel.shake_amt
 	view.position = VIEW.position - cam + Vector2(round(randf_range(-sh, sh)), round(randf_range(-sh, sh)))
+
+
+## The shot being aimed now ("" = none): the bow held drawn, or (picked,
+## the hero free) a tool that shoots, aimed (on the phone, once tapped).
+func _aimed_shot() -> String:
+	if held != "draw" and (not duel.hero.idle() or picking or (touch and not aimed) or (not touch and not VIEW.has_point(hover))):
+		return ""
+	var sp: Dictionary = duel.spec(tool)
+	return String(sp.get("shot", ""))
 
 
 ## Screen point p in the world.
@@ -486,6 +509,7 @@ func next_floor() -> void:
 	chosen = -1
 	held = ""
 	pan = Vector2.ZERO
+	lean = Vector2.ZERO
 
 
 ## The game moves into a FineScreen, the font text on top of it finer.
