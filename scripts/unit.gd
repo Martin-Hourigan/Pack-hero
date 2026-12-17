@@ -13,6 +13,7 @@ var pos := Vector2.ZERO
 var ang := 0.0
 var hp := 1
 var max_hp := 1
+var endless := false  # TESTING: it loses no health
 var extra := 0  # temporary health: lost before its own
 var taken := 0  # damage since its last stagger
 var bleed_hits := 0  # bleeding hits toward the next bleed
@@ -41,6 +42,11 @@ var patrol: Array = []  # points it walks round instead (none: it stands)
 var patrol_i := 0  # the point it's going to
 var waited := 0  # steps it's waited at that point
 var crouch := false  # CROUCH: low (slower walking; hidden behind low walls and shrubs)
+var light := "lantern"  # an enemy: what it carries (Acts.LIGHTS)
+var holds := false  # an enemy: it never leaves its post to come for the hero
+var arm := ""  # an archer: "dagger" while it's fighting with that
+var hit_way := INF  # the way (angle) the last hit on it came
+var fallen := false  # dead, and it's become one of Duel's bodies
 var sketch := {}  # an enemy: {pos, ang, pose} where the hero last saw it ({}: none)
 
 
@@ -60,6 +66,8 @@ func alive() -> bool:
 
 ## Loses d health, the temporary first.
 func lose(d: int) -> void:
+	if endless:
+		return
 	var off := mini(extra, d)
 	extra -= off
 	hp -= d - off

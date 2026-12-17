@@ -104,6 +104,10 @@ var duel: Duel
 var day_t := float(Acts.DAY["start"])
 var day_runs := true
 var cards := true  # the mode: with cards, or with weapons
+var testing := false  # TESTING: with cards, any one of them picked from a list
+var picked := {"druid": "heavy", "beetle": "heavy snap"}  # the ones picked last
+var endless := {"health": false, "stamina": false}  # TESTING: SETTINGS' ENDLESS
+var pick_open := false  # that list's open
 var mode := "title"  # title, gear, duel
 var gear := {"left": Array(Acts.HANDS["left"]).duplicate(), "right": Array(Acts.HANDS["right"]).duplicate()}
 var flags := {}
@@ -296,7 +300,12 @@ func begin() -> void:
 		m = m.duplicate()
 		m["sun"] = flags["sun"]  # dev: the map outside
 	if cards:
-		duel = CardDuel.new(int(flags.get("seed", "0")), Acts.DECK, m, int(flags.get("room", "0")), memory_cards)
+		duel = CardDuel.new(int(flags.get("seed", "0")), Acts.DECK, m, int(flags.get("room", "0")), memory_cards,
+			{"testing": true, "picked": picked} if testing else {})
+		pick_open = false
+		_endless()
+		if testing:
+			front = 0  # (its card: one tap plays it)
 	else:
 		duel = Duel.new(int(flags.get("seed", "0")), gear, m, int(flags.get("room", "0")), memory)
 	if day_runs:
@@ -326,8 +335,9 @@ func _process(dt: float) -> void:
 	if not touch:
 		Input.mouse_mode = Input.MOUSE_MODE_HIDDEN if mode == "duel" and picking else Input.MOUSE_MODE_VISIBLE
 	if mode == "duel" and not settings_open:
+		var falling := duel.settling()  # (the dead still fall, and the words fade, with a reward waiting)
 		var moving := duel.result == "" and (u < 1.0 or not duel.hero.idle() or held == "wait")  # time's passing for everyone
-		if moving or duel.result != "":
+		if moving or falling or duel.result != "":
 			world += dt
 		if day_runs and moving:
 			day_t = fposmod(day_t + dt / float(Acts.DAY["length"]), 1.0)
@@ -336,7 +346,7 @@ func _process(dt: float) -> void:
 			tool = tool.split(":")[0] + ":light"  # no BACKSTAB now
 		if ":" in tool and duel.spec(tool).is_empty():
 			tool = "right:light" if cards else "move"  # its item's been put away or changed (or the card's used)
-		duel.fx(dt, moving or duel.result != "")
+		duel.fx(dt, moving or falling or duel.result != "")
 		if cards and moving:
 			(duel as CardDuel).tick(dt)
 		u = minf(u + dt / step_t, 1.0)
@@ -418,6 +428,8 @@ func offering() -> bool:
 ## label].
 func offer_buttons() -> Array:
 	var out := []
+	if duel.settling():
+		return out  # (once everyone's down)
 	var n := (duel as CardDuel).offer.size()
 	var w := CARD_AT.size.x - 8.0
 	var x := VIEW.position.x + roundf((VIEW.size.x - n * w - (n - 1) * 3.0) / 2.0)
@@ -431,6 +443,8 @@ func offer_buttons() -> Array:
 ## A card in the chest (or SKIP) tapped: a card twice, to take it.
 func _offer_tap(id: String) -> void:
 	var d: CardDuel = duel
+	if d.settling():
+		return
 	if id == "skip":
 		d.skip()
 	elif id.begins_with("offer:"):
@@ -454,6 +468,7 @@ func next_floor() -> void:
 	var d: CardDuel = duel
 	memory_cards = {}
 	duel = CardDuel.new(int(flags.get("seed", "0")), d.all_cards(), d.map, 0, memory_cards, d.carry())
+	_endless()
 	duel.time = day_t
 	tool = "move"
 	u = 1.0
@@ -518,8 +533,11 @@ const SET_W := 268.0  # and how wide they all are
 func settings_buttons() -> Array:
 	var out := [[Rect2(8, 192, 64, 18), "back", "BACK" if not show_keys() else "ESC BACK"]]
 	var y := 30.0
-	for row in [["FONT", "font", FONT_SHOWS, 4], ["WORLD NUMBERS", "nums", NUM_SHOWS, 2],
-			["KEY LETTERS", "keys", KEY_SHOWS, 3], ["WALK", "walk", WALKS, 3]]:
+	var rows := [["FONT", "font", FONT_SHOWS, 4], ["WORLD NUMBERS", "nums", NUM_SHOWS, 2],
+			["KEY LETTERS", "keys", KEY_SHOWS, 3], ["WALK", "walk", WALKS, 3]]
+	if testing and mode == "duel":
+		rows.append(["ENDLESS", "endless", [["health", "HEALTH"], ["stamina", "STAMINA"]], 2])  # (each on or off)
+	for row in rows:
 		out.append([Rect2(12, y, 88, 16), "head:" + row[1], row[0]])
 		var per: int = row[3]
 		var w := floorf((SET_W - 3.0 * (per - 1)) / per)
@@ -530,8 +548,21 @@ func settings_buttons() -> Array:
 	return out
 
 
+## TESTING: ENDLESS health and stamina, as they're set.
+func _endless() -> void:
+	var d: CardDuel = duel
+	d.hero.endless = testing and endless["health"]
+	d.endless_stamina = testing and endless["stamina"]
+	if d.hero.endless:
+		d.hero.hp = d.hero.max_hp
+	if d.endless_stamina:
+		d.stamina = d.stamina_max
+
+
 ## Whether choice id is the one made.
 func set_on(id: String) -> bool:
+	if id.begins_with("endless:"):
+		return endless[id.trim_prefix("endless:")]
 	return id in ["font:" + font_k, "nums:" + nums, "keys:" + keys, "walk:" + walk]
 
 
@@ -545,6 +576,10 @@ func open_settings() -> void:
 func _settings_tap(id: String) -> void:
 	if id == "back":
 		settings_open = false
+	elif id.begins_with("endless:"):
+		var e := id.trim_prefix("endless:")
+		endless[e] = not endless[e]
+		_endless()
 	elif id.begins_with("font:"):
 		_set_font(id.trim_prefix("font:"))
 	elif id.begins_with("nums:"):
@@ -595,7 +630,7 @@ func _steer() -> void:
 			var far := push.length() >= STICK_RUN
 			if not far:
 				stick_tired = false
-				duel.run = false
+				duel.run = duel.run and duel.easy
 			elif not duel.run and not stick_tired:
 				stick_tired = not duel.toggle_run()
 	var was_running: bool = duel.run
@@ -608,7 +643,7 @@ func _steer() -> void:
 ## Let go of a held MOVE.
 func _let_go_walk() -> void:
 	if walk == "auto":
-		duel.run = false
+		duel.run = duel.easy
 		stick_tired = false
 
 
@@ -706,7 +741,8 @@ func buttons() -> Array:
 			out.append([CARD_PLACES["right:throw"], "right:throw", "THROW" if not show_keys() else "V THROW"])
 		if not (duel as CardDuel).druid.is_empty():
 			out.append([CARD_PLACES["right:throw"], "turn back", "TURN BACK" if not show_keys() else "V TURN BACK"])
-		out.append([CARD_PLACES["new hand"], "new hand", "NEW HAND" if not show_keys() else "N NEW HAND"])
+		if not testing:
+			out.append([CARD_PLACES["new hand"], "new hand", "NEW HAND" if not show_keys() else "N NEW HAND"])
 		out.append([CARD_PLACES["back"], "back", "<"])
 		out.append([SETTINGS_AT, "settings", "SETTINGS"])
 		return out
@@ -740,13 +776,46 @@ func card_buttons() -> Array:
 	var gap := minf(CARD_STEP, 4.0 * CARD_STEP / maxi(stack.size() - 1, 1))
 	for i in stack.size():
 		var h := CARD_AT.size.y if i == stack.size() - 1 else gap
-		out.append([Rect2(CARD_AT.position + Vector2(0, gap * i), Vector2(CARD_AT.size.x, h)), "card:%d" % stack[i]])
+		out.append([Rect2(CARD_AT.position + Vector2(0, gap * i + (PICK_H + 4.0 if testing else 0.0)), Vector2(CARD_AT.size.x, h)), "card:%d" % stack[i]])
 	for i in d.readied.size():
 		out.append([Rect2(READY_AT.position + Vector2((READY_AT.size.x + 2) * i, 0), READY_AT.size), "ready:%d" % i])
 	if not d.flame.is_empty():
 		for t in FLAME_PLACES:
 			out.append([t[3], t[1], t[2] if not show_keys() else "%s %s" % [t[0], t[2]]])
 	return out
+
+
+## TESTING: the button over his card that opens the list of them all, and
+## (open) the list, down the view beside it: [rect, id, label].
+const PICK_H := 14.0
+func pick_buttons() -> Array:
+	if not testing or not cards:
+		return []
+	var d: CardDuel = duel
+	var out := [[Rect2(CARD_AT.position, Vector2(CARD_AT.size.x, PICK_H)), "pick", "CARDS"]]
+	if pick_open:
+		var ks := d.pickable()
+		var w := 96.0
+		var rows := 14
+		for i in ks.size():
+			out.append([Rect2(VIEW.end.x - 2.0 - (w + 2.0) * (i / rows + 1), 4.0 + (PICK_H - 1.0) * (i % rows), w, PICK_H - 2.0),
+				"pick:" + ks[i], Acts.CARDS[ks[i]]["name"]])
+	return out
+
+
+## A tap at p with TESTING's list there: whether it was for that.
+func _pick_tap(p: Vector2) -> bool:
+	var id := _hit(pick_buttons(), p)
+	var was := pick_open
+	pick_open = id == "pick" and not was
+	if id.begins_with("pick:"):
+		var d: CardDuel = duel
+		d.pick(id.trim_prefix("pick:"))
+		picked = d.picked
+		front = 0
+		tool = "card:0" if d.aimed_card("card:0") else "move"
+		aimed = false
+	return id != "" or was
 
 
 ## His cards (their n), back to front: the one you brought to the front, or
@@ -933,10 +1002,11 @@ func gear_hit(p: Vector2) -> String:
 ## and R still work).
 func title_buttons() -> Array:
 	var out := [[Rect2(122, 76, 140, 30), "cards", "CARDS"],
-		[Rect2(147, 114, 90, 16), "weapons", "WEAPONS"]]
+		[Rect2(147, 112, 90, 16), "testing", "TESTING"],
+		[Rect2(147, 130, 90, 16), "weapons", "WEAPONS"]]
 	if not OS.has_feature("mobile"):
-		out.append([Rect2(147, 136, 90, 16), "raptor", "THE RAPTOR"])
-	out.append([Rect2(147, 158, 90, 16), "settings", "SETTINGS"])
+		out.append([Rect2(147, 148, 90, 16), "raptor", "THE RAPTOR"])
+	out.append([Rect2(147, 166, 90, 16), "settings", "SETTINGS"])
 	out.append([Rect2(256, 190, 124, 20), "update", update_label()])
 	return out
 
@@ -956,8 +1026,9 @@ func _set_day(p: Vector2) -> void:
 
 
 ## Off the title: into the card fight, or the weapons' gear screen.
-func _start(with_cards: bool) -> void:
+func _start(with_cards: bool, to_test := false) -> void:
 	cards = with_cards
+	testing = to_test
 	if cards:
 		begin()
 	else:
@@ -978,6 +1049,8 @@ func _press(p: Vector2) -> void:
 				_to_raptor()
 			"cards":
 				_start(true)
+			"testing":
+				_start(true, true)
 			"weapons":
 				_start(false)
 		return
@@ -1009,6 +1082,8 @@ func _press(p: Vector2) -> void:
 		return
 	if duel.result != "":
 		begin()
+		return
+	if _pick_tap(p):
 		return
 	if menu != "":
 		var m := _hit(menu_buttons(), p)
@@ -1139,6 +1214,8 @@ func _key(k: int, echo: bool) -> void:
 	if k == KEY_ESCAPE and not echo:
 		if menu != "":
 			menu = ""
+		elif pick_open:
+			pick_open = false
 		else:
 			_to_title()
 		return

@@ -226,6 +226,7 @@ func _draw() -> void:
 	_openings(d)
 	_person_shadows(d)
 	_flames(d)
+	_bodies(d)
 	if d is CardDuel:
 		_areas(d)
 	_ghosts(d)
@@ -399,16 +400,91 @@ func _flames(d: Duel) -> void:
 		if d.fog_at(q.x, q.y) == 0:
 			continue
 		if l["k"] == "campfire":
-			for o in [Vector2(-4, 0), Vector2(4, 0), Vector2(0, -4), Vector2(0, 4), Vector2(-3, -3), Vector2(3, -3), Vector2(-3, 3), Vector2(3, 3)]:
-				draw_rect(Rect2(at + o, Vector2.ONE), Pal.DIM)
-			draw_rect(Rect2(at.x - 2, at.y, 5, 1), WOOD)
-			draw_rect(Rect2(at.x, at.y - 2, 1, 5), WOOD)
-			FireArt.tongue(self, at + Vector2(-1, 1), 0.5, main.world, 1)
-			FireArt.tongue(self, at + Vector2(0, 2), 1.0, main.world, 2)
+			_campfire(at)
 		else:
 			draw_rect(Rect2(at.x, at.y, 1, 3), WOOD)
 			draw_rect(Rect2(at.x - 1, at.y - 2, 3, 2), FLAME)
 			draw_rect(Rect2(at.x, at.y - 2 - flick, 1, 1), FLAME_HOT)
+
+
+## A campfire at `at`: a ring of stones round ash and logs, burning.
+const STONES := [Color("#8d877b"), Color("#746e64"), Color("#9c968a"), Color("#67625a")]
+func _campfire(at: Vector2) -> void:
+	draw_circle(at, 7.0, FireArt.ASH)
+	for i in 12:
+		if i % 2 == 0:
+			_stone(at, i)
+	for s in [[Vector2(-5, 2), Vector2(5, -2)], [Vector2(-4, -3), Vector2(4, 3)], [Vector2(0, 5), Vector2(1, -4)]]:
+		draw_line(at + s[0], at + s[1], WOOD.darkened(0.25), 2.0)
+		draw_rect(Rect2(at + s[0] - Vector2(0.5, 0.5), Vector2(2, 2)), Color("#c79a63"))
+	for i in 5:
+		draw_rect(Rect2(_px(at + Vector2.from_angle(i * 2.4) * 3.0), Vector2.ONE), FireArt.RED.lerp(FireArt.ORANGE, 0.5 + 0.5 * sin(main.world * 5.0 + i)))
+	FireArt.tongue(self, at + Vector2(-3, 1), 0.5, main.world, 1)
+	FireArt.tongue(self, at + Vector2(3, 1), 0.5, main.world, 3)
+	FireArt.tongue(self, at + Vector2(0, 2), 1.0, main.world, 2)
+	for i in 12:
+		if i % 2 == 1 or i in [2, 4]:
+			_stone(at, i)  # (the near ones are in front of the flames)
+
+
+func _stone(at: Vector2, i: int) -> void:
+	var p := _px(at + Vector2.from_angle(TAU * i / 12.0) * 7.5)
+	var col: Color = STONES[i % 4]
+	var w := 4.0 if i % 3 == 0 else 3.0
+	draw_rect(Rect2(p - Vector2(2, 1), Vector2(w, 3)), col.darkened(0.45))
+	draw_rect(Rect2(p - Vector2(2, 2), Vector2(w, 3)), col)
+	draw_rect(Rect2(p - Vector2(2, 2), Vector2(w - 1, 1)), col.lightened(0.25))
+
+
+## The dead, lying where they fell (seen), and the lights they dropped.
+const DEAD_SHADE := 0.3
+func _bodies(d: Duel) -> void:
+	for b in d.bodies:
+		var f: Unit = b["u"]
+		if not d.can_see(f.pos):
+			continue
+		var at := _lying(d, b)
+		RigArt.draw(self, d.art(f), at[0], {"pose": at[1], "shade": DEAD_SHADE * at[2]})
+		if f.burns.has("fire"):
+			FireArt.body(self, _px(f.pos), Duel._radius(f) + 2.0, float(f.burns["fire"]) / float(Acts.BURNS["fire"]["steps"]), main.world, d.units.find(f) * 5)
+	for i in d.dropped.size():
+		var l: Dictionary = d.dropped[i]
+		if not d.can_see(l["at"]):
+			continue
+		var t := clampf(float(d.bodies[i]["t"]) / float(Acts.FALL["over"]), 0.0, 1.0)
+		var left := d.burning(l)
+		_lamp(_px(Vector2(l["from"]).lerp(l["at"], t)), d.lamp(l), left, i)
+
+
+## Body b now: [where it's drawn, its pose, how far over it is (0 to 1)].
+func _lying(d: Duel, b: Dictionary) -> Array:
+	var f: Unit = b["u"]
+	var t := clampf(float(b["t"]) / Duel.fall_time(b), 0.0, 1.0)
+	t = 1.0 - (1.0 - t) * (1.0 - t) if b["clip"] == "fallen" else t * t
+	var s := float(f.data()["scale"])
+	return [Transform2D(lerp_angle(float(b["from"]), float(b["ang"]), t), Vector2(s, s), 0.0, _px(f.pos)),
+		RigArt.blend(b["pose"], RigArt.pose(d.art(f), b["clip"], 0.0), t), t]
+
+
+## What an enemy carries, at p: a lantern, or a torch; `left` (1 to 0) of it
+## still to burn.
+func _lamp(p: Vector2, k: String, left: float, key: int) -> void:
+	if k == "torch":
+		draw_rect(Rect2(p, Vector2(1, 4)), WOOD)
+		if left > 0.0:
+			FireArt.tongue(self, p + Vector2(0, 1), lerpf(0.34, 0.5, left), main.world, key)
+		return
+	if k == "spill":
+		# A broken lantern: burning oil, then only the bits of it.
+		draw_circle(p, 4.0, Color(FireArt.ASH, 0.6))
+		for o in [Vector2(-3, 1), Vector2(2, 2), Vector2(1, -2)]:
+			draw_rect(Rect2(p + o, Vector2.ONE), Pal.DIM)
+		draw_rect(Rect2(p, Vector2(2, 1)), Pal.DARK.lightened(0.15))
+		for i in 4:
+			FireArt.tongue(self, p + [Vector2(-4, 0), Vector2(4, 0), Vector2(0, -1), Vector2(1, 4)][i], (0.8 if i == 2 else 0.55) * left, main.world, key + i)
+		return
+	draw_rect(Rect2(p, Vector2(2, 2)), FLAME.lerp(Pal.DARK, 1.0 - left))
+	draw_rect(Rect2(p, Vector2.ONE), FLAME_HOT.lerp(Pal.DIM, 1.0 - left))
 
 
 ## Never seen: blank. Seen before but not now: greyed. In sight: darker
@@ -514,16 +590,17 @@ func _cones(d: Duel) -> void:
 				_dots(f.pos + w * (r + 2.0), f.pos + w * (r + 18.0), Pal.DIM)
 
 
-## SOUND (crouching or running): how far the hero's noise goes, dotted
-## rings where it's low, medium and loud from.
+## SOUND (crouching, running, or with an enemy in sight that hasn't spotted
+## him): how far the hero's noise goes as he walks, dotted rings where it's
+## low, medium and loud from.
 func _noise(d: Duel) -> void:
-	if not d.hero.crouch and not d.run:
+	if not d.hero.crouch and not d.run and not d.foes.any(func(f): return d.hidden_from(f) and d.sees(f)):
 		return
 	var h := d.hero
 	var p := h.pos
 	if not h.was.is_empty() and main.u < 1.0:
 		p = Vector2(h.was["pos"]).lerp(h.pos, main.u)
-	var n := d.noise(d.run)
+	var n := d.noise(d.run, true)
 	for i in 3:
 		var r := n - i * Acts.NOISE_BAND
 		if r <= Duel._radius(h):
@@ -559,13 +636,13 @@ func _ghost(d: Duel, k: Unit) -> void:
 		var col := Pal.DARK
 		if e["live"]:
 			col = Pal.DANGER if int(e["n"]) == first else Pal.DANGER.darkened(0.35)
-		for poly in d.blade(k, e["pose"], e["pos"], e["ang"]):
+		for poly in d.blade(k, e["pose"], e["pos"], e["ang"], e["blade"]):
 			_outline(poly, col)
 	var labels := []
 	for e in tr:
 		if not e["live"]:
 			continue
-		var polys := d.blade(k, e["pose"], e["pos"], e["ang"])
+		var polys := d.blade(k, e["pose"], e["pos"], e["ang"], e["blade"])
 		if polys.is_empty():
 			continue
 		var tip := _far(polys[0], e["pos"])
@@ -683,6 +760,12 @@ func _outlines(d: Duel) -> void:
 		for e in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
 			RigArt.draw(_dark, d.art(u), Transform2D(at[1], Vector2(s, s), 0.0, _px(at[0]) + e), {"pose": at[2], "all": DARK_LINE})
 		RigArt.draw(_dark, d.art(u), Transform2D(at[1], Vector2(s, s), 0.0, _px(at[0])), {"pose": at[2], "all": DARK_FILL})
+	for b in d.bodies:
+		if d.can_see(b["u"].pos):
+			var at := _lying(d, b)
+			for o in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
+				RigArt.draw(_dark, d.art(b["u"]), (at[0] as Transform2D).translated(o), {"pose": at[1], "all": DARK_LINE.darkened(0.4)})
+			RigArt.draw(_dark, d.art(b["u"]), at[0], {"pose": at[1], "all": DARK_FILL})
 	if d is CardDuel:
 		_in_hand(_dark, d)  # (over his outline)
 
@@ -698,10 +781,8 @@ func _unit(d: Duel, u: Unit) -> void:
 		o["all"] = Color.WHITE
 	RigArt.draw(self, d.art(u), Transform2D(a, Vector2(s, s), 0.0, _px(p)), o)
 	if u.side == "enemy":
-		# Its lantern, at its side.
-		var l := _px(p + Vector2.from_angle(a + PI / 2.0) * (Duel._radius(u) + 1.5))
-		draw_rect(Rect2(l, Vector2(2, 2)), FLAME)
-		draw_rect(Rect2(l, Vector2.ONE), FLAME_HOT)
+		# Its light, at its side.
+		_lamp(_px(p + Vector2.from_angle(a + PI / 2.0) * (Duel._radius(u) + 1.5)), u.light, 1.0, d.units.find(u))
 
 
 ## Blasts, where he can see, and how far each is heard (a ring going out).

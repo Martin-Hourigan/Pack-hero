@@ -14,6 +14,7 @@ extends RefCounted
 ##   only  [node, ...]         draw just these
 ##   recolor {"#hex": Color}   repaint a colour (the hunter's own colour)
 ##   all   Color               draw everything in one colour (hit flash, dead)
+##   shade 0..1                draw everything this much darker
 ##   pose  {node: {pos, rot, part, vis}}  a clip's pose (pose() / blend()), in
 ##                             place of the rig's own ("grow": its size,
 ##                             with everything under it, 1 = as it is)
@@ -83,7 +84,7 @@ static func _layout(rig: Dictionary, root: Transform2D, o: Dictionary) -> Array:
 	var out := []
 	for n in order:
 		var name := String(n["name"])
-		if _hidden(name, by_name, hide) or not o.get("pose", {}).get(name, {}).get("vis", true):
+		if _hidden(name, by_name, hide, o.get("pose", {})) or not o.get("pose", {}).get(name, {}).get("vis", true):
 			continue
 		if not only.is_empty() and not name in only:
 			continue
@@ -292,10 +293,11 @@ static func gap(p: Vector2, polys: Array) -> Array:
 	return [best, at]
 
 
-static func _hidden(name: String, by_name: Dictionary, hide: Dictionary) -> bool:
+## One the rig hides is still shown by a pose that says so.
+static func _hidden(name: String, by_name: Dictionary, hide: Dictionary, pose := {}) -> bool:
 	var n = by_name.get(name)
 	while n != null:
-		if hide.has(n["name"]) or not n.get("vis", true):
+		if hide.has(n["name"]) or (not n.get("vis", true) and not pose.get(n["name"], {}).get("vis", false)):
 			return true
 		var par = n.get("parent")
 		n = by_name.get(par) if par != null else null
@@ -406,5 +408,7 @@ static func _colour(sh: Dictionary, o: Dictionary) -> Color:
 		col = rc[hex]
 	if o.has("all") and String(sh.get("mode", "fill")) != "cut":
 		col = o["all"]
+	if o.has("shade"):
+		col = col.darkened(float(o["shade"]))
 	col.a *= float(sh.get("op", 1.0))
 	return col

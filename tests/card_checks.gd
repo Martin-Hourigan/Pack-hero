@@ -26,6 +26,9 @@ func _process(_dt: float) -> bool:
 		_new_hand()
 		_chests()
 		_floors()
+		_testing()
+		_open_flames()
+		_paces()
 		_runs()
 		_day()
 		_taps()
@@ -510,7 +513,7 @@ func _taps() -> void:
 	check(m.world > still[0] and d.sparks[-1] != still[1] and d.numbers[-1] != still[2], "and so do they")
 	m.u = 1.0
 	m._to_title()
-	m._press(Vector2(192, 122))
+	m._press(Vector2(192, 138))
 	check(m.mode == "gear" and not m.cards, "the smaller button: the weapons' gear screen")
 	m.begin()
 	check(not m.duel is CardDuel and m.card_buttons().is_empty(), "and the game as it was")
@@ -854,6 +857,8 @@ func _chests() -> void:
 	m.u = 1.0
 	m._step()
 	check(m.offering() and m.held == "", "on the screen: the room's cards, nothing held any more")
+	check(m.offer_buttons().is_empty(), "but not till they're all down")
+	_settle(m)
 	var at: Vector2 = Rect2(m.offer_buttons()[2][0]).get_center()
 	var had := d.in_hand.size()
 	m._press(at)
@@ -861,6 +866,140 @@ func _chests() -> void:
 	m._press(at)
 	check(d.in_hand.size() == had + 1 and m.card_stack()[-1] == d.in_hand[-1]["n"], "again: taken, in front of his hand")
 	m.free()
+
+
+## Till everyone's down and the words have gone.
+func _settle(m) -> void:
+	for i in 100:
+		if not m.duel.settling():
+			return
+		m._process(0.05)
+
+
+## Running where it's cleared, walking into where it isn't.
+func _paces() -> void:
+	var d := CardDuel.new(1, Acts.DECK, Acts.MAP)
+	d.step()
+	check(not d.run, "the first room: walking")
+	d.hero.pos = Vector2(300, 100)
+	_clear(d, 0)
+	check(d.run, "cleared: running")
+	d.skip()
+	d.toggle_run()
+	d.step()
+	check(not d.run, "told to walk, he walks")
+	d.toggle_crouch()
+	d.step()
+	check(not d.run, "crouching: no running")
+	d.toggle_crouch()
+	d.step()
+	check(d.run, "up again: running")
+	d.plan("move", Vector2(440, 100))
+	var slow := 0.0
+	for i in 40:
+		d.step()
+		if not d.run:
+			slow = d.hero.pos.x
+			break
+	check(slow > 359.0 and slow < 372.0 and not d.doors[0]["open"], "walking again a few steps before the next door", str(slow))
+	d.step()
+	check(is_equal_approx(d.hero.pos.x, slow + 4.0), "the same walk, slower", str(d.hero.pos.x))
+	for f in d.foes:
+		f.pos = Vector2(820, 600) if d.homes[d.foes.find(f)] == 1 else f.pos
+	for i in 40:
+		d.step()
+	check(d.hero.pos.x > 430.0 and not d.run, "and on into it, walking", str(d.hero.pos))
+
+
+## TESTING: one card, picked from the list, there again once it's used.
+func _testing() -> void:
+	var m = load("res://scenes/duel.tscn").instantiate()
+	root.add_child(m)
+	m._start(true, true)
+	var d: CardDuel = m.duel
+	check(d.in_hand.size() == 1 and d.deck.is_empty(), "TESTING: one card, no deck")
+	var tap := func(id: String):
+		for b in m.pick_buttons():
+			if b[1] == id:
+				m._press(Rect2(b[0]).get_center())
+	tap.call("pick")
+	check(m.pick_buttons().size() == 1 + d.pickable().size() and "roots" in d.pickable() and not "spit" in d.pickable(), "its list: all the druid's")
+	tap.call("pick:roots")
+	check(not m.pick_open and d.in_hand[0]["k"] == "roots" and m.tool == "card:0", "one picked: it's his, ready to aim")
+	for i in 2:
+		d.stamina = 100
+		d.plan("card:0", d.hero.pos + Vector2(30, 0))
+		_go(d)
+	check(d.areas.size() == 2 and d.in_hand.size() == 1 and d.used.is_empty(), "used twice, and still there")
+	d.pick("wild shape")
+	d.stamina = 100
+	d.plan("card:0", d.hero.pos)
+	_go(d)
+	check(not d.druid.is_empty() and d.in_hand[0]["k"] == "heavy snap" and "spit" in d.pickable(), "the beetle: its own list")
+	d.plan("turn back", d.hero.pos)
+	_go(d)
+	check(d.in_hand.size() == 1 and d.in_hand[0]["k"] == "wild shape", "and back")
+	m.open_settings()
+	for b in m.settings_buttons():
+		if String(b[1]).begins_with("endless:"):
+			m._settings_tap(b[1])
+	m.settings_open = false
+	d._hurt(d.hero, d.foes[0], 50)
+	d.stamina = 10
+	d.step()
+	check(d.hero.hp == d.hero.max_hp and d.stamina == d.stamina_max, "SETTINGS: endless health and stamina")
+	_clear(d, 0)
+	check(d.offer.is_empty(), "a room cleared: no cards offered")
+	m.free()
+
+
+## Open flames and what's grown; aiming it, locked on.
+func _open_flames() -> void:
+	var room := func(light: String) -> CardDuel:
+		var d := CardDuel.new(1, Acts.DECK, {"area": Rect2(0, 0, 400, 200), "start": Vector2(40, 100),
+			"lights": [{"k": "campfire", "at": Vector2(200, 100)}],
+			"foes": [{"k": "soldier", "at": Vector2(320, 100), "light": light}]})
+		d.foes[0].cur = d._act("stagger", range(60).map(func(_i): return {"ph": "stagger"}))
+		return d
+	var grow := func(d: CardDuel, k: String, at: Vector2):
+		d.areas.append({"k": k, "at": at, "left": 40, "fire": false})
+		d.plan("wait", d.hero.pos)
+		d.step()
+	for k in ["roots", "thorns"]:
+		var d: CardDuel = room.call("lantern")
+		grow.call(d, k, Vector2(180, 100))
+		check(d.areas[0]["fire"], "a campfire lights %s" % k)
+	var d: CardDuel = room.call("lantern")
+	grow.call(d, "poison cloud", Vector2(220, 100))
+	check(d.blasts.size() == 1, "and blows up a poison cloud")
+	check(not d._in_arena(d.hero, Vector2(206, 100)), "nobody walks through it")
+	d = room.call("lantern")
+	grow.call(d, "poison cloud", d.foes[0].pos)
+	check(d.blasts.is_empty() and d.foes[0].burns.has("poison"), "a lantern doesn't light a poison cloud")
+	d = room.call("torch")
+	grow.call(d, "poison cloud", d.foes[0].pos)
+	check(d.blasts.size() >= 1, "a torch held in it does")
+	d = room.call("torch")
+	d.foes[0].hp = 1000
+	d.foes[0].burns["poison"] = 5
+	d.plan("wait", d.hero.pos)
+	d.step()
+	check(d.blasts.size() == 1, "and poisoned, whoever's holding one goes up")
+	d = room.call("lantern")
+	d.dropped.append({"k": "lantern", "from": Vector2(100, 50), "at": Vector2(100, 50), "step": d.step_n - 4, "breaks": true})
+	grow.call(d, "thorns", Vector2(110, 50))
+	check(d.areas[0]["fire"], "a lantern breaking lights thorns")
+	d = room.call("lantern")
+	d.flame = {"n": 9, "k": "fire", "t": 10.0}
+	grow.call(d, "poison cloud", d.hero.pos)
+	check(d.blasts.size() == 1 and d.hero.hp < d.hero.max_hp, "a flame in his hand sets off a poison cloud he's in")
+	d = _with(["roots"], Vector2(-60, 0))
+	d.target = d.knight
+	check(not d.auto_aims("card:100") and d.auto_aims("right:light"), "locked on: areas aren't aimed at it, a swing is")
+	var at := d.hero.pos + Vector2(0, 30)
+	d.plan("card:100", at)
+	_go(d)
+	check(Vector2(d.areas[0]["at"]).distance_to(at) < 2.5, "it grows where it's aimed", str(d.areas[0]["at"]))
 
 
 ## Kills the enemies that started in area i.
@@ -884,6 +1023,7 @@ func _floors() -> void:
 	d.step()
 	check(d.offer.is_empty(), "only once")
 	_clear(d, 1)
+	check(d.message["s"] == "ELITE SLAIN", "the elite room: says so")
 	check(d.offer.size() == 1 and d.offer[0]["relic"] and d.offer[0]["must"] and d.rewards.size() == 1, "the elite room: a relic, then cards")
 	var r: String = d.offer[0]["k"]
 	check(Acts.RELICS[r]["rarity"] in ["common", "uncommon"], "a common or uncommon one", r)
@@ -979,6 +1119,9 @@ func _floors() -> void:
 	m.held = "wait"
 	m.u = 1.0
 	m._step()
+	check(m.duel.message["s"] == "BOSS SLAIN" and m.offer_buttons().is_empty(), "the boss dead: the words first")
+	_settle(m)
+	check(m.duel.message.is_empty(), "which fade away")
 	check(m.offering() and m.offer_buttons().size() == 4, "on the screen: three relics and SKIP")
 	for t in 2:
 		var at: Vector2 = Rect2(m.offer_buttons()[0][0]).get_center()
@@ -1019,7 +1162,7 @@ func _runs() -> void:
 	var d := CardDuel.new(1)
 	var quiet := d.noise()
 	d.hero.cur = d._act("move", [{"ph": "move", "to": d.hero.pos, "run": true}])
-	check(d.noise() == quiet + float(Acts.HERO["run_noise"]), "running: louder", "%s %s" % [quiet, d.noise()])
+	check(d.noise() == quiet + float(Acts.HERO["walk_noise"]) + float(Acts.HERO["run_noise"]), "running: louder", "%s %s" % [quiet, d.noise()])
 	d.hero.cur = {}
 	d.toggle_crouch()
 	d.toggle_run()

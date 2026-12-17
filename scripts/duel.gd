@@ -58,6 +58,7 @@ var shots: Array = []  # {k, p, from, ang, left (px it can still go), by}
 var gone: Array = []  # shots that ended this step (drawn for one more step)
 var target: Unit = null  # LOCK: the enemy locked on to (null = none)
 var guard := false  # GUARD: the hero's block is up
+var easy := false  # somewhere cleared, so he runs unless told not to (CardDuel _pace)
 var run := false  # RUN: he runs where he'd walk (not crouching, GUARD down), until he's out of stamina
 
 # Effects (the view draws them; they don't change play).
@@ -73,7 +74,7 @@ var wiggle := {}  # HUD thing -> seconds left (a stamina bar that's too low)
 const KNIGHT_ROOM := {"area": Acts.ARENA, "start": Vector2(110, 92),
 	"foes": [{"k": "knight", "at": Vector2(270, 92), "a": PI, "aware": true}]}
 ## What a fog square is.
-enum {OPEN, WALL, PILLAR, DOOR, LOW, SHRUB}
+enum {OPEN, WALL, PILLAR, DOOR, LOW, SHRUB, HEARTH}
 ## The square of ground tree t's trunk takes up.
 static func trunk(t: Dictionary) -> Rect2:
 	return Rect2(Vector2(t["at"]) - Vector2.ONE * Acts.TRUNK / 2.0, Vector2.ONE * Acts.TRUNK)
@@ -82,7 +83,7 @@ static func trunk(t: Dictionary) -> Rect2:
 ## What stops sight, a body, a shot (bits of the kinds of square).
 const SIGHT_STOPS := (1 << WALL) | (1 << PILLAR) | (1 << DOOR)
 const CROUCH_SIGHT_STOPS := SIGHT_STOPS | (1 << SHRUB) | (1 << LOW)
-const WALK_STOPS := (1 << WALL) | (1 << PILLAR) | (1 << DOOR) | (1 << LOW)
+const WALK_STOPS := (1 << WALL) | (1 << PILLAR) | (1 << DOOR) | (1 << LOW) | (1 << HEARTH)
 const SHOT_STOPS := (1 << WALL) | (1 << PILLAR) | (1 << DOOR)
 const SOUND_STOPS := (1 << WALL) | (1 << DOOR)
 const LANTERNS_NEAR := 320.0
@@ -101,10 +102,14 @@ var boss_area := Rect2()  # (none: empty)
 var memory := {}  # room_i -> PackedByteArray: the squares (Acts.FOG) seen
 var sight := PackedByteArray()  # the squares seen now
 var fog_size := Vector2i.ZERO  # squares across, down
-var solid := PackedByteArray()  # each square: OPEN, WALL, PILLAR, DOOR (closed), LOW, SHRUB
+var solid := PackedByteArray()  # each square: OPEN, WALL, PILLAR, DOOR (closed), LOW, SHRUB, HEARTH (a campfire)
 var light := PackedByteArray()  # each square: 0 dark, 1 dim, 2 lit (now)
 var fixed_light := PackedByteArray()  # the same from the sun and the lights that stay put
 var lights: Array = []  # {k (Acts.LIGHTS), at}
+var hearths: Array = []  # Rect2s: the campfires, which nobody walks through
+var bodies: Array = []  # the dead: {u, clip (it ends up in), ang (facing), pose, from (its angle), t (s since)}
+var dropped: Array = []  # the lights they dropped: {k (Acts.LIGHTS), from, at, step (when), breaks}
+var message := {}  # words in the middle, fading away: {s, t (s since)} ({} = none)
 var trees: Array = []  # {at, r}: their trunks are in pillars
 var day: Daylight = null  # the sun over the map (null: a map without one)
 var time := 0.0  # the time of day (0 midnight, 0.5 noon), set from outside
@@ -137,6 +142,10 @@ func _init(seed_ := 0, gear_ := Acts.HANDS, map_: Dictionary = KNIGHT_ROOM, firs
 	shrubs = map.get("shrubs", [])
 	low_walls = map.get("low walls", [])
 	lights = map.get("lights", [])
+	for l in lights:
+		var w := float(Acts.LIGHTS[l["k"]].get("solid", 0.0))
+		if w > 0.0:
+			hearths.append(Rect2(Vector2(l["at"]) - Vector2(w, w) / 2.0, Vector2(w, w)))
 	for dr in map.get("doors", []):
 		doors.append({"rect": dr["rect"], "open": false, "boss": dr.get("boss", false), "shut": false})
 	if map.has("boss"):
@@ -147,6 +156,8 @@ func _init(seed_ := 0, gear_ := Acts.HANDS, map_: Dictionary = KNIGHT_ROOM, firs
 		var e := add_foe(String(f["k"]), f["at"], float(f.get("a", PI)))
 		e.aware = f.get("aware", false)
 		e.patrol = f.get("patrol", [])
+		e.light = f.get("light", e.light)
+		e.holds = f.get("holds", false)
 	fog_size = Vector2i(ceili(area.size.x / Acts.FOG), ceili(area.size.y / Acts.FOG))
 	if not memory.has(room_i) or memory[room_i].size() != fog_size.x * fog_size.y:
 		var m := PackedByteArray()
@@ -204,7 +215,7 @@ func art(u: Unit) -> String:
 func rest(u: Unit) -> Dictionary:
 	if u == hero or (hero == null and u.kind == hero_kind()):
 		return hero_pose("", 0.0, false)
-	return RigArt.pose(art(u), "", 0.0)
+	return RigArt.pose(art(u), "" if u.arm == "" else u.arm + "_hold", 0.0)
 
 
 # ---------------------------------------------------------------- gear
@@ -511,8 +522,9 @@ static func attack_steps(a: Dictionary) -> Array:
 			if (i - wind) in a.get("live", []):
 				st["live"] = true
 				st["dmg"] = int(a["dmg"])
-				if a.has("push"):
-					st["push"] = a["push"]
+				for e in ["push", "drains"]:
+					if a.has(e):
+						st[e] = a[e]
 		if st["ph"] == "rec" and a.has("back"):
 			st["fwd"] = -float(a["back"])
 			st["safe"] = true
@@ -719,16 +731,46 @@ func _choose_melee(u: Unit) -> void:
 		_walk_to(u, d - float(f["reach"]) + 1.0)
 
 
-## Between `near` and `far` of the hero: shoot; else get there.
+## Between `near` and `far` of the hero: shoot; else get there. Too close:
+## shove him off with the bow, then it's the dagger till he's away again.
+## One that holds its post stays there, and waits for him to come in sight.
 func _choose_archer(u: Unit) -> void:
 	var f := foe_data(u)
 	var d := u.pos.distance_to(hero.pos)
-	if d < float(f["near"]):
+	var open := los(u.pos, hero.pos, SHOT_STOPS)
+	if u.last == "shove":
+		u.last = ""
+		_take_up(u, "dagger")
+	elif u.arm == "dagger":
+		if open and d >= float(f["bow again"]):
+			start_attack("throw", u)
+			u.cur["steps"][-1]["arm"] = ""
+		elif d >= float(f["bow again"]) or (u.holds and not open):
+			_take_up(u, "")
+		elif d <= float(f["stab"]["reach"]):
+			start_attack("stab", u)
+		else:
+			_walk_to(u, d - float(f["stab"]["reach"]) + 1.0)
+	elif open and d <= float(f["shove from"]):
+		start_attack("shove", u)
+	elif u.holds and (not open or d > float(f["far"])):
+		if u.pos.distance_to(u.post) <= 0.5 or not _stroll(u, u.post, float(f["walk"])):
+			u.cur = _act("wait", [{"ph": "wait", "track": true}])
+	elif d < float(f["near"]) and not u.holds:
 		_walk_to(u, -float(f["walk"]))
-	elif d > float(f["far"]) or not los(u.pos, hero.pos, SHOT_STOPS):
+	elif d > float(f["far"]) or not open:
 		_walk_to(u, maxf(d - float(f["far"]) + 1.0, float(f["walk"])))
 	else:
-		start_attack(String(f["attacks"][0]), u)
+		start_attack("shoot", u)
+
+
+## Archer u puts away what it's holding and takes up `arm` ("" = its bow).
+func _take_up(u: Unit, arm: String) -> void:
+	var steps := []
+	for i in int(foe_data(u)["draw"]):
+		steps.append({"ph": "change"})
+	steps[steps.size() - 1]["arm"] = arm
+	u.cur = _act("draw", steps)
 
 
 ## An enemy that hasn't spotted the hero: having heard him, it turns to
@@ -737,6 +779,8 @@ func _choose_archer(u: Unit) -> void:
 func _idle(u: Unit) -> void:
 	var calm := float(foe_data(u)["walk"]) * Acts.CALM_WALK
 	if u.heard != Vector2.INF:
+		if u.holds:
+			u.inspect = false  # (it only turns to it)
 		var there := u.pos.distance_to(u.heard) <= 2.0
 		if u.inspect and not there and u.pausing > 0:
 			u.pausing -= 1  # first it turns and looks
@@ -812,7 +856,10 @@ func stagger(u: Unit = null) -> void:
 func start_attack(k: String, u: Unit = null) -> void:
 	if u == null:
 		u = knight
-	u.cur = _act(k, attack_steps(foe_data(u)[k]))
+	var a: Dictionary = foe_data(u)[k]
+	u.cur = _act(k, attack_steps(a))
+	if a.has("blade"):
+		u.cur["blade"] = a["blade"]
 	u.last = k
 
 
@@ -897,6 +944,11 @@ func step() -> void:
 				var through := roundi(int(st["dmg"]) * float(guarding(v).get("cut", 0.0)))
 				if through > 0:
 					_chip(v, through)
+				if st.has("drains") and v == hero:
+					stamina = maxi(stamina - int(st["drains"]), 0)
+					wiggle["stamina"] = 0.4
+				if st.has("push") and v.alive():
+					_walk(v, v.pos + (v.pos - u.pos).normalized() * float(st["push"]))  # (a block doesn't hold him there)
 			else:
 				_hurt(v, u, roundi(int(st["dmg"]) * (hit_times(v) if u == hero else 1.0)))
 				if st.has("push") and v.alive():
@@ -926,6 +978,7 @@ func step() -> void:
 			wiggle["stamina"] = 0.4
 	# A walk stops when an enemy starts an attack: you choose again.
 	foe_started = foe_starts
+	_fall_over()
 	if walking and foe_starts and String(hero.cur.get("k", "")) == "move":
 		hero.cur = {}
 	_light()
@@ -959,6 +1012,8 @@ func _do(u: Unit) -> void:
 		u.pose = rest(u)
 		return
 	var st := current(u)
+	if st.has("arm"):
+		u.arm = st["arm"]
 	if st.has("face"):
 		u.ang = float(st["face"]) if u == hero else turned(u, u.ang, float(st["face"]))
 	if st.get("track", false) and u != hero:
@@ -1017,7 +1072,7 @@ func fits(r: float, p: Vector2) -> bool:
 	for i in 8:
 		if not on_floor(p + Vector2.from_angle(i * PI / 4.0) * r):
 			return false
-	for pl in pillars + low_walls:
+	for pl in pillars + low_walls + hearths:
 		if Rect2(pl).grow(r).has_point(p):
 			return false
 	for dr in doors:
@@ -1091,6 +1146,9 @@ func _build() -> void:
 				for sh in shrubs:
 					if Rect2(sh).has_point(c):
 						t = SHRUB
+				for he in hearths:
+					if Rect2(he).has_point(c):
+						t = HEARTH
 				for dr in doors:
 					if not dr["open"] and Rect2(dr["rect"]).has_point(c):
 						t = DOOR
@@ -1210,9 +1268,10 @@ func los(a: Vector2, b: Vector2, stops := SIGHT_STOPS, skip := []) -> bool:
 	return true
 
 
-## SOUND: how loud the hero is (what he holds added up; halved crouching;
-## more running, or if `running`).
-func noise(running := false) -> float:
+## SOUND: how loud the hero is (what he holds added up; his steps too, more
+## running; crouching, half of what he holds and no steps). walking,
+## running: as if he were.
+func noise(running := false, walking := false) -> float:
 	var n := 0.0
 	var counted := []
 	for h in ["left", "right"]:
@@ -1220,9 +1279,14 @@ func noise(running := false) -> float:
 		if not k in counted:
 			counted.append(k)
 			n += float(Acts.ITEMS[k].get("noise", 0))
-	if running or current(hero).get("run", false):
+	if hero.crouch:
+		return n / 2.0
+	running = running or current(hero).get("run", false)
+	if running or walking or String(current(hero).get("ph", "")) in ["move", "roll"]:
+		n += float(Acts.HERO["walk_noise"])
+	if running:
 		n += float(Acts.HERO["run_noise"]) * boon("quiet", 1.0)
-	return n / 2.0 if hero.crouch else n
+	return n
 
 
 ## How noise n sounds d px away: "loud", "medium", "low" or "" (not heard).
@@ -1419,15 +1483,86 @@ func _fixed_light() -> void:
 		_shine(fixed_light, l["at"], Acts.LIGHTS[l["k"]])
 
 
-## Light now: the fixed light and every enemy's lantern (only near the
-## hero, where it can matter: LANTERNS_NEAR px).
+## Light now: the fixed light, every enemy's lantern (or torch) and the
+## ones dropped (only near the hero, where it can matter: LANTERNS_NEAR px).
 func _light() -> void:
 	if fixed_light.size() != fog_size.x * fog_size.y:
 		_fixed_light()
 	light = fixed_light.duplicate()
 	for f in foes:
 		if f.alive() and f.pos.distance_to(hero.pos) <= LANTERNS_NEAR:
-			_shine(light, f.pos, Acts.LIGHTS["lantern"])
+			_shine(light, f.pos, Acts.LIGHTS[f.light])
+	for l in dropped:
+		var left := burning(l)
+		if left > 0.0 and hero.pos.distance_to(l["at"]) <= LANTERNS_NEAR:
+			var full: Dictionary = Acts.LIGHTS[lamp(l)]
+			_shine(light, l["at"], {"lit": float(full["lit"]) * left, "dim": float(full["dim"]) * left})
+
+
+# ---------------------------------------------------------------- the dead
+
+## How much of dropped light l is left: 1 to 0.
+func burning(l: Dictionary) -> float:
+	var t := step_n - int(l["step"])
+	if l["k"] == "torch":
+		return clampf(1.0 - float(t - int(Acts.DROPPED["full"])) / float(Acts.DROPPED["fade"]), 0.0, 1.0)
+	if lamp(l) == "spill":
+		return clampf(float(int(Acts.DROPPED["lands"]) + int(Acts.DROPPED["spill"]) - t) / 6.0, 0.0, 1.0)
+	return 1.0
+
+
+## What dropped light l is now (Acts.LIGHTS): a lantern that's broken is its
+## burning oil.
+func lamp(l: Dictionary) -> String:
+	return "spill" if l.get("breaks", false) and step_n - int(l["step"]) >= int(Acts.DROPPED["lands"]) else String(l["k"])
+
+
+## Every enemy that's died falls, away from what hit it (from behind, on its
+## face; now and then it just crumples), and drops its light beside it.
+func _fall_over() -> void:
+	for i in foes.size():
+		var f: Unit = foes[i]
+		if f.alive() or f.fallen:
+			continue
+		f.fallen = true
+		var way := f.hit_way if f.hit_way != INF else f.ang + PI
+		var clip := "fallen"
+		var ang := f.ang
+		if not foe_data(f).get("pieces", false):
+			clip = "fallen_front" if cos(angle_difference(f.ang, way)) > 0.0 else "fallen_back"
+			if (step_n + i) % 3 == 0:
+				clip = "fallen_side"
+			# The way with room to lie down.
+			for off in [0.0, 0.6, -0.6, 1.2, -1.2, 1.9, -1.9, PI]:
+				if [6.0, 12.0, 18.0].all(func(far): return _bare(f.pos + Vector2.from_angle(way + off) * far)):
+					way += off
+					break
+			ang = way if clip == "fallen_front" else way + PI
+		bodies.append({"u": f, "clip": clip, "ang": ang, "pose": f.pose, "from": f.ang, "t": 0.0})
+		var side := f.pos + Vector2.from_angle(f.ang + PI / 2.0) * (_radius(f) + 1.5)
+		var to := side + Vector2.from_angle(f.ang + PI / 2.0 + 0.5) * 6.0
+		dropped.append({"k": f.light, "from": side, "at": to if _bare(to) else f.pos, "step": step_n,
+			"breaks": f.light == "lantern" and rng.randf() < float(Acts.DROPPED["breaks"])})
+
+
+## Whether there's nothing but floor at p.
+func _bare(p: Vector2) -> bool:
+	return open_at(p) and not (low_walls + hearths).any(func(r): return Rect2(r).has_point(p))
+
+
+## s a body takes to fall.
+static func fall_time(b: Dictionary) -> float:
+	return float(Acts.FALL["pieces" if b["clip"] == "fallen" else "over"])
+
+
+## Whether someone's still falling, or there are words in the middle: what
+## a cleared room gives waits for that.
+func settling() -> bool:
+	return not message.is_empty() or bodies.any(func(b): return b["t"] < fall_time(b) + float(Acts.FALL["then"]))
+
+
+func _say(s: String) -> void:
+	message = {"s": s, "t": 0.0}
 
 
 ## Adds a light at p to `into`: lit near, dim further, not past what
@@ -1588,6 +1723,8 @@ func _hurt(v: Unit, by: Unit, d: int) -> void:
 		d = roundi(d * hard)
 	v.lose(d)
 	v.flash = 1.0
+	if by != v and v.pos.distance_to(by.pos) > 0.1:
+		v.hit_way = (v.pos - by.pos).angle()
 	var col := Pal.DANGER if v == hero else Pal.INK
 	if damage_type(by) != "":
 		col = Color(Acts.DAMAGE[damage_type(by)])
@@ -1837,8 +1974,9 @@ func _burn() -> void:
 	for u in units:
 		for k in u.burns.keys():
 			var b: Dictionary = Acts.BURNS[k]
-			u.lose(int(b["dmg"]))
-			_number(u.pos + Vector2(rng.randf_range(-4, 4), -12), str(int(b["dmg"])), Color(b["col"]))
+			if u.alive():  # (a body just burns out)
+				u.lose(int(b["dmg"]))
+				_number(u.pos + Vector2(rng.randf_range(-4, 4), -12), str(int(b["dmg"])), Color(b["col"]))
 			u.burns[k] = int(u.burns[k]) - 1
 			if int(u.burns[k]) <= 0:
 				u.burns.erase(k)
@@ -1867,8 +2005,14 @@ func fx(dt: float, moving := true) -> void:
 			wiggle.erase(k)
 	for u in units:
 		u.flash = maxf(u.flash - dt * 4.0, 0.0)
+	if not message.is_empty():
+		message["t"] = float(message["t"]) + dt
+		if message["t"] >= float(Acts.SLAIN["in"]) + float(Acts.SLAIN["stay"]) + float(Acts.SLAIN["out"]):
+			message = {}
 	if not moving:
 		return
+	for b in bodies:
+		b["t"] = float(b["t"]) + dt
 	for list in [numbers, sparks]:
 		for e in list:
 			e["life"] = float(e["life"]) - dt

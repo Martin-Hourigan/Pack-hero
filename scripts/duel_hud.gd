@@ -63,7 +63,9 @@ func _screen() -> void:
 	if d is CardDuel:
 		_casting(d)
 		_cards(d)
+		_picker(d)
 		_offer(d)
+	_message(d)
 	if d.result != "":
 		_result(d)
 
@@ -345,6 +347,8 @@ func _cards(d: CardDuel) -> void:
 	card_y = now_y
 	now_y = {}
 	card_t = main.clock
+	if d.testing:
+		return
 	Pal.text(self, Vector2(304, 184), "DECK %d" % d.deck.size(), Pal.DIM)
 	var s := "USED %d" % d.used.size()
 	Pal.text(self, Vector2(380 - Pal.width(s), 184), s, Pal.DIM)
@@ -372,7 +376,7 @@ func _gem(p: Vector2, col: Color, sc: float) -> void:
 ## What's offered (a chest, a room cleared, the elite room, the boss): the
 ## cards or relics, and SKIP.
 func _offer(d: CardDuel) -> void:
-	if d.offer.is_empty():
+	if d.offer.is_empty() or d.settling():
 		return
 	var v: Rect2 = main.VIEW
 	draw_rect(v, Color(0, 0, 0, 0.7))
@@ -533,11 +537,44 @@ func _button(r: Rect2, label: String, col: Color, picked := false, under := "") 
 func _result(d: Duel) -> void:
 	var r: Rect2 = main.VIEW
 	draw_rect(Rect2(r.position.x, 80, r.size.x, 40), Color(0, 0, 0, 0.85))
-	var s: String = "THE KNIGHT FALLS" if d.result == "win" else "YOU FALL"
+	var s: String = Acts.SLAIN["boss"] if d.result == "win" else "YOU FALL"
 	var w := Pal.width(s, 2)
 	var mid := r.get_center().x
 	Pal.text(self, Vector2(mid - w / 2.0, 88), s, Pal.INK if d.result == "win" else Pal.DANGER, 2)
 	Pal.text(self, Vector2(mid - Pal.width("SPACE") / 2.0, 104), "SPACE", Pal.DIM)
+
+
+## Words in the middle of the view, over the fight: up, a while, and away.
+func _message(d: Duel) -> void:
+	if d.message.is_empty():
+		return
+	var t := float(d.message["t"])
+	var a := minf(t / float(Acts.SLAIN["in"]), 1.0)
+	a = minf(a, (float(Acts.SLAIN["in"]) + float(Acts.SLAIN["stay"]) + float(Acts.SLAIN["out"]) - t) / float(Acts.SLAIN["out"]))
+	a = clampf(a, 0.0, 1.0)
+	var r: Rect2 = main.VIEW
+	for i in 4:  # (soft at its top and bottom)
+		draw_rect(Rect2(r.position.x, 84 + i * 2, r.size.x, 36 - i * 4), Color(0, 0, 0, 0.3 * a))
+	var s := String(d.message["s"])
+	var big := 2 if Pal.width(s, 2) <= r.size.x - 8 else 1
+	Pal.text(self, Vector2(r.get_center().x - Pal.width(s, big) / 2.0, 102 - 5 * big), s, Color(Pal.INK, a), big)
+
+
+## TESTING: the card he has, its list of the others when it's open.
+func _picker(d: CardDuel) -> void:
+	if not d.testing:
+		return
+	for b in main.pick_buttons():
+		var id: String = b[1]
+		var r: Rect2 = b[0]
+		if id == "pick":
+			_button(r, b[2], LEAF_LIGHT if main.pick_open else Pal.INK, main.pick_open)
+			for i in 3:
+				draw_rect(Rect2(r.end.x - 9 + i, r.get_center().y - 1 + i, 5 - 2 * i, 1), LEAF)
+			continue
+		var k := id.trim_prefix("pick:")
+		var col: Color = GROUP_COL[Acts.CARDS[k]["group"]]
+		_button(r, b[2], col.lightened(0.3) if k == d.picked[d.hero_kind()] else col, k == d.picked[d.hero_kind()])
 
 
 const ICON_W := 48.0  # px an item's picture on its gear screen line

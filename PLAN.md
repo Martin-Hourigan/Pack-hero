@@ -351,6 +351,63 @@ is as wide as their shoulders and hid it.
   druid and hero "cm_upright", "cm2_upright") with their parts (blade@up...).
 - Not changed: longsword, dagger, pike, bow, soldiers, spearmen.
 
+THE DEAD, FLAMES, SNEAKING, ARCHERS, TESTING (2026-12-17, after v0.30)
+DECIDED (Martin)
+- Words in the middle that fade away, not over the card select: BOSS
+  SLAIN, ELITE SLAIN (the elite room).
+- A testing mode: no deck or hand, a drop-down to pick any card from.
+- Locked on, areas are still aimed by hand; only shots and swings centre
+  on who's locked.
+- Sneaking is harder: walking upright in the dark was nearly silent.
+- The dead fall over, in a couple of shapes, and don't vanish; the knight
+  was an empty suit of armor, and falls to pieces. They drop their light.
+- The campfire lights what's grown over it, and looks made: a ring of
+  stones. Lanterns light nothing; someone holding an open torch who's
+  poisoned, or in a poison cloud, sets it off.
+- At least one more enemy in each room but the boss's.
+- A little room in the first area with an arrow slit: you walk round.
+- Archers shove you off with the bow when you're close, then draw a dagger.
+- Sword swings step forward more.
+BUILT: Duel.bodies, dropped, message, settling(), _fall_over();
+CardDuel.flames(), pick(); clips fallen_back / _front / _side, fallen (the
+knight), shove, stab, dagger_hold in the enemies' puppets. TESTING is on
+the title. The card select waits until everyone's down and the words have
+gone.
+- A shove blocked drains stamina (and still pushes you). The archer keeps
+  the bow in its other hand with the dagger out; once you've backed off it
+  throws the dagger and shoots again.
+- A flame in the druid's hand sets off poison he's in.
+- Half of dropped lanterns stay lit; half break on landing and burn for a
+  second, lighting poison, roots or thorns, then go out.
+- TESTING has normal health and stamina; ENDLESS for either is in SETTINGS
+  while you're in it.
+- A room cleared, you run by default; going into a new one you're walking
+  again, a couple of steps from the door (CardDuel._pace: from the start
+  of its passage). Told to walk, you walk till the next such change.
+ASSUMED
+- The torches by the doors and dropped torches light what's grown too.
+  Two soldiers (first and third areas) carry torches; the rest lanterns.
+- The campfire can't be walked through.
+- The way they fall: from the front, on their back; from behind, on their
+  face; one in three crumples.
+- A lantern that breaks or not is a coin toss, each time; torches don't
+  break, they burn out after a while.
+- The archer always has another dagger.
+- The archer in the little room never leaves it.
+- TESTING: the whole map as it is, enemies as normal;
+  rooms give relics but no cards; a beetle picks from the beetle's cards.
+- The SOUND rings also show upright while an enemy in sight hasn't
+  spotted you.
+PLACEHOLDER
+- Steps: 45 px of noise on what he holds (60 with the saber), running 45
+  more; crouching none (the saber: 7.5).
+- A dropped torch burns 200 steps, then dies down over 100; a broken
+  lantern 14 (about a second). A shove blocked: 25 stamina. The dagger
+  thrown: 12 damage, 110 px.
+- LIGHT steps 10 px with the saber (was 4), 12.5 with the greatsword (was
+  5); HEAVY 17.5 (was 10).
+- Shove: within 20 px, 5 damage, 20 px; stab 15; the bow again at 70 px.
+
 CASTING (2026-12-17)
 DECIDED (Martin): more wind-up, or casting animation, on most of the spells;
 they flew out too easily. FIRE and POISON: calling the flame up is the slow
@@ -1303,7 +1360,7 @@ DECIDED (Martin): with no enemies around (a room cleared) running costs no
 stamina. BUILT: free when no enemy alive is after him or in his sight
 (stamina comes back meanwhile).
 DECIDED (Martin): running is louder. BUILT: it adds 60 px to how far he's
-heard (PLACEHOLDER; the druid's own noise is 15), shown by the SOUND rings
+heard (PLACEHOLDER; the druid walking is 60), shown by the SOUND rings
 while RUN is on. Martin: relics (trinkets) could change sound, among all
 sorts of other effects.
 DECIDED (Martin): a sound is first a turn and look, then investigate.

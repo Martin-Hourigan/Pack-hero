@@ -79,7 +79,8 @@ const ARENA := Rect2(12, 12, 360, 158)
 ## lit only by its lights (else it's all lit); sun: an Acts.SUNS key
 ## instead (outside); lights: {k (Acts.LIGHTS), at}. foes: {k (Acts.FOES), at, a (facing; left if
 ## not said), patrol (points it walks round, waiting at each; none: it
-## stands at its post)}.
+## stands at its post), light (what it carries: LIGHTS; a lantern if not
+## said), holds (it never leaves its post to come for him)}.
 ## DAYLIGHT (daylight.gd): outside: which areas have no roof (the rest do);
 ## trees: {at (the trunk's middle), r (the canopy's)}: the trunk blocks like
 ## a pillar, the canopy only throws shade; skylights: Rect2s, holes in the
@@ -95,16 +96,20 @@ const MAP := {
 		{"rect": Rect2(376, 460, 8, 40), "boss": true}],
 	"boss": 3,
 	"starts": [Vector2(-136, 100), Vector2(444, 100), Vector2(630, 344), Vector2(340, 480)],
-	"pillars": [Rect2(600, 100, 40, 60), Rect2(520, 460, 36, 36), Rect2(700, 380, 36, 80)],
+	# The last six: the archer's little room in the first area, its arrow slit
+	# (a low wall) in the west side, its way in on the east.
+	"pillars": [Rect2(600, 100, 40, 60), Rect2(520, 460, 36, 36), Rect2(700, 380, 36, 80),
+		Rect2(284, 132, 48, 4), Rect2(284, 176, 48, 4), Rect2(284, 136, 4, 12), Rect2(284, 160, 4, 16),
+		Rect2(328, 136, 4, 8), Rect2(328, 168, 4, 8)],
 	"shrubs": [Rect2(140, 40, 32, 32), Rect2(500, 180, 32, 32), Rect2(460, 560, 32, 32)],
-	"low walls": [Rect2(20, 108, 8, 40), Rect2(100, 92, 8, 40), Rect2(180, 128, 8, 40), Rect2(680, 60, 8, 40), Rect2(580, 360, 8, 40), Rect2(760, 500, 40, 8)],
+	"low walls": [Rect2(20, 108, 8, 40), Rect2(100, 92, 8, 40), Rect2(180, 128, 8, 40), Rect2(284, 148, 4, 12), Rect2(680, 60, 8, 40), Rect2(580, 360, 8, 40), Rect2(760, 500, 40, 8)],
 	"outside": [0],
 	# Trees along the top of the first area: shade most of the way to the
 	# first enemies.
 	"trees": [{"at": Vector2(-96, 44), "r": 24.0}, {"at": Vector2(-48, 160), "r": 26.0}, {"at": Vector2(12, 42), "r": 26.0},
 		{"at": Vector2(46, 46), "r": 26.0}, {"at": Vector2(80, 44), "r": 26.0}, {"at": Vector2(118, 46), "r": 27.0},
 		{"at": Vector2(112, 160), "r": 26.0}, {"at": Vector2(184, 42), "r": 26.0}, {"at": Vector2(216, 36), "r": 24.0},
-		{"at": Vector2(312, 164), "r": 22.0}],
+		{"at": Vector2(300, 30), "r": 22.0}],
 	"skylights": [Rect2(484, 56, 56, 48), Rect2(660, 188, 48, 36), Rect2(560, 530, 64, 48), Rect2(140, 448, 80, 64)],
 	"windows": [{"at": Vector2(360, 80), "len": 40, "side": "west", "doorway": true},
 		{"at": Vector2(420, 176), "len": 40, "side": "west"}, {"at": Vector2(840, 24), "len": 36, "side": "east"},
@@ -120,13 +125,16 @@ const MAP := {
 		{"k": "torch", "at": Vector2(404, 454)}, {"k": "torch", "at": Vector2(404, 506)},
 		{"k": "campfire", "at": Vector2(700, 140)}],
 	"elite": 1,
-	"foes": [{"k": "soldier", "at": Vector2(250, 70)}, {"k": "soldier", "at": Vector2(270, 140)},
+	"foes": [{"k": "soldier", "at": Vector2(250, 70), "light": "torch"}, {"k": "soldier", "at": Vector2(270, 140)},
 		{"k": "soldier", "at": Vector2(720, 80)}, {"k": "spearman", "at": Vector2(740, 200)},
 		{"k": "archer", "at": Vector2(810, 140)},
-		{"k": "soldier", "at": Vector2(600, 400), "patrol": [Vector2(600, 400), Vector2(460, 400), Vector2(460, 520)]},
+		{"k": "soldier", "at": Vector2(600, 400), "light": "torch", "patrol": [Vector2(600, 400), Vector2(460, 400), Vector2(460, 520)]},
 		{"k": "soldier", "at": Vector2(640, 570), "patrol": [Vector2(640, 570), Vector2(480, 600)]},
 		{"k": "spearman", "at": Vector2(780, 550)}, {"k": "archer", "at": Vector2(820, 360)},
-		{"k": "knight", "at": Vector2(260, 480), "a": 0.0}],
+		{"k": "knight", "at": Vector2(260, 480), "a": 0.0},
+		{"k": "archer", "at": Vector2(296, 154), "holds": true},
+		{"k": "soldier", "at": Vector2(700, 210), "a": -PI / 2.0},
+		{"k": "soldier", "at": Vector2(440, 480), "a": 0.0}],
 }
 ## An enemy comes for the hero once it sees him within this (px; or once
 ## hit). PLACEHOLDER.
@@ -167,7 +175,8 @@ const SHRUB_SIGHT := 40.0
 ## Crouching, they block your sight like a wall. PLACEHOLDER.
 const LOW_SHADOW := 8.0
 ## SOUND: the hero doing anything but waiting makes noise (his items' noise
-## added up, halved crouching; running adds HERO "run_noise") that reaches
+## added up; walking adds HERO "walk_noise", running "run_noise" too;
+## crouching, his steps make none and the rest is halved) that reaches
 ## that many px. The outer
 ## NOISE_BAND px of it are low (an enemy turns to it), the next NOISE_BAND
 ## in medium (it walks over to look, at CALM_WALK), anything nearer loud
@@ -181,13 +190,28 @@ const FOG := 4
 
 ## LIGHT: each square is lit, dim or dark. A light: lit within `lit` px,
 ## dim out to `dim` px; walls, pillars and closed doors throw shadows.
-## Every enemy carries a lantern. PLACEHOLDER.
+## Every enemy carries a lantern, or the light its MAP foes entry says.
+## flame: it's an open flame, this many px round: what's grown or poisoned
+## that it touches catches fire (card_duel.gd _burn). solid: nobody walks
+## through it, a square this many px across. PLACEHOLDER.
 const LIGHTS := {
-	"torch": {"lit": 24.0, "dim": 56.0},
-	"campfire": {"lit": 40.0, "dim": 88.0},
+	"torch": {"lit": 24.0, "dim": 56.0, "flame": 3.0},
+	"campfire": {"lit": 40.0, "dim": 88.0, "flame": 7.0, "solid": 12.0},
 	"lantern": {"lit": 12.0, "dim": 32.0},
+	"spill": {"lit": 18.0, "dim": 44.0, "flame": 6.0},  # a lantern's, broken
 	"flame": {"lit": 16.0, "dim": 40.0},  # the one in the druid's hand
 }
+## A dead enemy's light, dropped. A lantern: `breaks` of them (of 1) break
+## when they land (`lands` steps), a spill of burning oil (an open flame)
+## for `spill` steps, then it's out; the rest burn on for good. A torch
+## burns for `full` steps, then dies down over `fade` more. PLACEHOLDER.
+const DROPPED := {"breaks": 0.5, "lands": 4, "spill": 14, "full": 200, "fade": 100}
+## s an enemy takes to fall over, and one that falls to pieces; s more
+## before a cleared room's reward comes up. PLACEHOLDER.
+const FALL := {"over": 0.35, "pieces": 0.6, "then": 0.35}
+## The words in the middle when the elite room's cleared, or the boss is
+## dead: s they take to come up, stay and fade away. PLACEHOLDER.
+const SLAIN := {"elite": "ELITE SLAIN", "boss": "BOSS SLAIN", "in": 0.25, "stay": 1.4, "out": 0.8}
 ## Outside, the sun: all lit, but walls, pillars and closed doors throw a
 ## shadow (dim) `len` px long away from where it is (`from`, degrees: 0 =
 ## east, 90 = south). Overhead, no shadows (trees will, later).
@@ -273,7 +297,8 @@ const HERO := {
 	# sight it's free (and stamina comes back). PLACEHOLDER.
 	"run": 8.0,
 	"run_st": 4,
-	"run_noise": 60.0,  # px running adds to how far he's heard (SOUND)
+	"walk_noise": 45.0,  # px walking or rolling adds to how far he's heard (SOUND); crouching, nothing
+	"run_noise": 45.0,  # and running, on top of that
 	"stamina": 100,
 	"stamina_back": 4,  # a step, when not attacking, rolling or drinking
 	"guard_back": 2,  # instead, while GUARD is on
@@ -331,11 +356,11 @@ const CHANGE := {"swap": 1, "two hands": 1, "one hand": 1, "transform": 1}
 ## with GUARD up, it doesn't lunge).
 const ITEMS := {
 	"longsword": {"name": "LONGSWORD", "hands": 1, "noise": 15, "key": "ls", "nodes": ["ls_hilt", "ls_blade"], "blade": "ls_blade", "does": {
-		"light": {"clip": "ls_light", "wind": 2, "swing": 4, "rec": 2, "live": [1, 2, 3, 4], "lunge": 1.0, "dmg": 30, "st": 20},
-		"heavy": {"clip": "ls_heavy", "wind": 3, "swing": 5, "rec": 3, "live": [4, 5], "lunge": 2.0, "dmg": 55, "st": 35},
+		"light": {"clip": "ls_light", "wind": 2, "swing": 4, "rec": 2, "live": [1, 2, 3, 4], "lunge": 2.5, "dmg": 30, "st": 20},
+		"heavy": {"clip": "ls_heavy", "wind": 3, "swing": 5, "rec": 3, "live": [4, 5], "lunge": 3.5, "dmg": 55, "st": 35},
 	}, "two": {
-		"light": {"clip": "ls2_light", "wind": 2, "swing": 4, "rec": 2, "live": [1, 2, 3, 4], "lunge": 1.0, "dmg": 30, "st": 20},
-		"heavy": {"clip": "ls2_heavy", "wind": 3, "swing": 5, "rec": 3, "live": [4, 5], "lunge": 2.0, "dmg": 55, "st": 35},
+		"light": {"clip": "ls2_light", "wind": 2, "swing": 4, "rec": 2, "live": [1, 2, 3, 4], "lunge": 2.5, "dmg": 30, "st": 20},
+		"heavy": {"clip": "ls2_heavy", "wind": 3, "swing": 5, "rec": 3, "live": [4, 5], "lunge": 3.5, "dmg": 55, "st": 35},
 		"block": {"clip": "ls2_block", "block": 180.0, "cut": 0.5, "st": 0},
 	}},
 	# Nothing in that hand (the card mode's left one, until there's a card).
@@ -345,11 +370,11 @@ const ITEMS := {
 	}},
 	# One-handed: about 1.5x the stamina and 0.7x the damage of two-handed.
 	"claymore": {"name": "CLAYMORE", "hands": 1, "noise": 30, "key": "cm", "nodes": ["cm_hilt", "cm_blade"], "blade": "cm_blade", "does": {
-		"light": {"clip": "cm_light", "wind": 2, "swing": 5, "rec": 2, "live": [1, 2, 3, 4, 5], "lunge": 1.0, "dmg": 35, "st": 45},
-		"heavy": {"clip": "cm_heavy", "wind": 3, "swing": 5, "rec": 3, "live": [4, 5], "lunge": 2.0, "dmg": 63, "st": 68},
+		"light": {"clip": "cm_light", "wind": 2, "swing": 5, "rec": 2, "live": [1, 2, 3, 4, 5], "lunge": 2.5, "dmg": 35, "st": 45},
+		"heavy": {"clip": "cm_heavy", "wind": 3, "swing": 5, "rec": 3, "live": [4, 5], "lunge": 3.5, "dmg": 63, "st": 68},
 	}, "two": {
-		"light": {"clip": "cm2_light", "wind": 2, "swing": 5, "rec": 2, "live": [1, 2, 3, 4, 5], "lunge": 1.0, "dmg": 50, "st": 30},
-		"heavy": {"clip": "cm2_heavy", "wind": 3, "swing": 5, "rec": 3, "live": [4, 5], "lunge": 2.0, "dmg": 90, "st": 45},
+		"light": {"clip": "cm2_light", "wind": 2, "swing": 5, "rec": 2, "live": [1, 2, 3, 4, 5], "lunge": 2.5, "dmg": 50, "st": 30},
+		"heavy": {"clip": "cm2_heavy", "wind": 3, "swing": 5, "rec": 3, "live": [4, 5], "lunge": 3.5, "dmg": 90, "st": 45},
 		"block": {"clip": "cm2_block", "block": 180.0, "cut": 0.5, "st": 0},
 	}},
 	"bow": {"name": "BOW", "hands": 2, "noise": 5, "key": "bow", "nodes": ["bow", "bow_string", "arrow"], "does": {
@@ -408,8 +433,8 @@ const ITEMS := {
 		"heavy": {"clip": "pk_heavy", "wind": 2, "swing": 3, "rec": 2, "live": [2, 3], "lunge": 3.0, "dmg": 50, "st": 30},
 	}},
 	"shortsword": {"name": "SHORTSWORD", "hands": 1, "noise": 15, "key": "ss", "nodes": ["ss_hilt", "ss_blade"], "blade": "ss_blade", "does": {
-		"light": {"clip": "ss_light", "wind": 1, "swing": 2, "rec": 1, "live": [1, 2], "lunge": 2.0, "dmg": 18, "st": 12},
-		"heavy": {"clip": "ss_heavy", "wind": 2, "swing": 3, "rec": 2, "live": [1, 2, 3], "dmg": 35, "st": 25},
+		"light": {"clip": "ss_light", "wind": 1, "swing": 2, "rec": 1, "live": [1, 2], "lunge": 4.0, "dmg": 18, "st": 12},
+		"heavy": {"clip": "ss_heavy", "wind": 2, "swing": 3, "rec": 2, "live": [1, 2, 3], "lunge": 3.0, "dmg": 35, "st": 25},
 	}},
 	# Quiet and quick, its LIGHT a long step in; its BACKSTAB does the most.
 	# The dagger again, made of ice (the card mode's).
@@ -450,6 +475,7 @@ const SHOTS := {
 	# thrown: the weapon itself, end over end (what's on the blade goes too).
 	# type: what kind of damage it does (DAMAGE): only looks so far.
 	"ice dagger": {"speed": 18.0, "range": 110.0, "r": 1.5, "dmg": 12, "type": "ice", "col": "#9fd8f0", "thrown": true},
+	"thrown dagger": {"speed": 18.0, "range": 110.0, "r": 1.0, "dmg": 12, "col": "#d8d2c0", "grip": "#5a4632", "long": 8.0, "thrown": true},
 	"heavy ice dagger": {"speed": 22.0, "range": 130.0, "r": 1.5, "dmg": 24, "type": "ice", "col": "#9fd8f0", "thrown": true},
 	# dmg: as its LIGHT. long: px it's drawn; straight: point first, not
 	# end over end; grip: the colour of its other end.
@@ -477,9 +503,11 @@ const BURNS := {
 ## shoot). attacks: the ones it picks from. turn: degrees it turns at most
 ## in a step (walking, winding up, everything). poise / stagger / calm: as the knight's.
 ## low: true for one that's always low, as if crouching (a dog, a rat).
-## An attack's `after`: steps it waits once it's done.
+## An attack's `after`: steps it waits once it's done. pieces: dead, it
+## falls to pieces (its clip "fallen"); the rest fall over ("fallen_back",
+## "_front", "_side").
 const KNIGHT := {
-	"ai": "knight", "attacks": ["sweep", "backhand", "overhead"], "humanoid": true, "no backstab": true,
+	"ai": "knight", "attacks": ["sweep", "backhand", "overhead"], "humanoid": true, "no backstab": true, "pieces": true,
 	"walk": 3.0,  # px a step
 	"reach": 40.0,  # px from him to the hero: he attacks from here
 	"turn": 25.0,  # degrees he turns at most in a step
@@ -502,10 +530,17 @@ const SOLDIER := {"ai": "melee", "humanoid": true, "attacks": ["slash"], "walk":
 const SPEARMAN := {"ai": "melee", "humanoid": true, "attacks": ["thrust"], "walk": 3.5, "reach": 26.0, "near": 18.0, "turn": 30.0,
 	"poise": 40, "stagger": 3, "calm": 6,
 	"thrust": {"clip": "thrust", "wind": 3, "swing": 2, "rec": 2, "live": [1, 2], "lunge": 2.0, "dmg": 25, "after": 1}}
-## Keeps away and shoots arrows (Acts.SHOTS).
-const ARCHER := {"ai": "archer", "humanoid": true, "attacks": ["shoot"], "walk": 3.5, "near": 50.0, "far": 140.0, "turn": 30.0,
+## Keeps away and shoots arrows (Acts.SHOTS). The hero within `shove from`
+## px: it shoves him off with the bow (`push` px; blocked, it takes
+## `drains` of his stamina instead of health), then draws a dagger (`draw`
+## steps), the bow in its other hand, and fights with that. Once he's `bow
+## again` px away it throws the dagger and goes back to shooting.
+const ARCHER := {"ai": "archer", "humanoid": true, "attacks": ["shoot", "shove", "stab", "throw"], "shove from": 20.0, "draw": 2, "bow again": 70.0, "walk": 3.5, "near": 50.0, "far": 140.0, "turn": 30.0,
 	"poise": 20, "stagger": 3, "calm": 6,
-	"shoot": {"clip": "shoot", "wind": 10, "swing": 1, "rec": 4, "shot": "arrow", "after": 12}}
+	"shoot": {"clip": "shoot", "wind": 10, "swing": 1, "rec": 4, "shot": "arrow", "after": 12},
+	"shove": {"clip": "shove", "wind": 2, "swing": 2, "rec": 2, "live": [1, 2], "lunge": 4.0, "dmg": 5, "push": 20.0, "drains": 25, "blade": "bow"},
+	"throw": {"clip": "throw", "wind": 2, "swing": 1, "rec": 2, "shot": "thrown dagger"},
+	"stab": {"clip": "stab", "wind": 2, "swing": 2, "rec": 2, "live": [1, 2], "lunge": 3.0, "reach": 18.0, "dmg": 15, "after": 2}}
 const FOES := {"knight": KNIGHT, "soldier": SOLDIER, "spearman": SPEARMAN, "archer": ARCHER}
 
 
@@ -606,7 +641,8 @@ const DRUID_NAMES := {"longsword": "BONE SABER", "claymore": "BONE GREATSWORD", 
 ## turn and attack). dmg: to an enemy for each step it moves in it. burn:
 ## the BURNS entry it keeps on enemies in it. None of that touches the
 ## druid, but fire does. Fire (a burning shot over it, someone burning in
-## it, or another burning area touching it) sets it alight: it burns for
+## it, another burning area, a campfire or a torch touching it; a poison
+## cloud: an enemy in it holding a torch, or him with a flame in his hand) sets it alight: it burns for
 ## AREA_FIRE steps, keeping everyone in it on fire, then it's gone; one
 ## with `blast` blows up at once instead, for that much damage.
 const AREAS := {

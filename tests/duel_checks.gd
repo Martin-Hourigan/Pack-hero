@@ -246,7 +246,7 @@ func _hero() -> void:
 	var p0 := d.hero.pos
 	d.plan("right:light", d.knight.pos)
 	_until_free(d)
-	check(is_equal_approx(d.hero.pos.distance_to(p0), 4.0), "a longsword LIGHT steps 4 px forward", str(d.hero.pos - p0))
+	check(is_equal_approx(d.hero.pos.distance_to(p0), 10.0), "a longsword LIGHT steps 10 px forward", str(d.hero.pos - p0))
 	d = _armed("kite shield", "pike")
 	p0 = d.hero.pos
 	d.plan("right:light", d.knight.pos)
@@ -381,6 +381,73 @@ func _foes() -> void:
 		_still(d, 1)
 		d.step()
 	check(d.foes[0].pos.distance_to(d.hero.pos) > 20.0 + 6.0 * 0.5, "an archer backs away from you")
+	# Up close it shoves you off, then it's the dagger; away again, the bow.
+	d = _room(["archer"])
+	var ar: Unit = d.foes[0]
+	ar.pos = Vector2(280, 92)
+	d.hero.pos = Vector2(266, 92)
+	hp = d.hero.hp
+	var off := 0.0
+	for i in 14:
+		_still(d, 1)
+		d.step()
+		off = maxf(off, d.hero.pos.distance_to(ar.pos))
+	check(d.hero.hp < hp and off > 30.0, "an archer shoves you away", "%s %s" % [hp - d.hero.hp, off])
+	check(ar.arm == "dagger" and not d.blade(ar, ar.pose, ar.pos, ar.ang).is_empty(), "and draws a dagger")
+	hp = d.hero.hp
+	for i in 20:
+		_still(d, 1)
+		d.step()
+	check(d.hero.hp < hp, "which it stabs you with")
+	d.hero.pos = ar.pos - Vector2(120, 0)
+	for i in 12:
+		_still(d, 1)
+		d.step()
+	check(ar.arm == "", "you're off again: its bow")
+	ar.arm = "dagger"
+	ar.cur = {}
+	ar.last = ""
+	d.hero.pos = ar.pos - Vector2(90, 0)
+	var flew := false
+	for i in 8:
+		_still(d, 1)
+		d.step()
+		flew = flew or d.shots.any(func(s): return s["k"] == "thrown dagger")
+	check(flew and ar.arm == "", "having thrown the dagger")
+	# A shove blocked: no health, but stamina, and he's still pushed.
+	d = _room(["archer"])
+	ar = d.foes[0]
+	ar.pos = Vector2(280, 92)
+	d.hero.pos = Vector2(266, 92)
+	d.hero.ang = 0.0
+	d.toggle_guard()
+	for i in 5:
+		_still(d, 1)
+		d.step()
+	check(d.hero.hp == d.hero.max_hp and d.stamina <= d.stamina_max - 25 + 5 * int(Acts.HERO["guard_back"]) and d.hero.pos.x < 250.0,
+		"a shove blocked: it takes stamina", "%s %s" % [d.stamina, d.hero.pos])
+	# Dead: it falls, away from the blow, and drops its light, which burns on.
+	d = _room(["soldier", "soldier"])
+	var s1: Unit = d.foes[0]
+	s1.pos = Vector2(250, 92)
+	s1.ang = PI
+	_still_foe(s1, 30)
+	d.hero.pos = Vector2(232, 92)
+	s1.hp = 1
+	d.plan("right:light", s1.pos)
+	_until_free(d)
+	check(d.bodies.size() == 1 and d.bodies[0]["u"] == s1 and d.dropped.size() == 1, "a dead enemy: a body, and its lantern dropped")
+	check(d.burning(d.dropped[0]) == 1.0 and d.settling(), "still burning, while it falls")
+	d.fx(2.0)
+	check(not d.settling(), "and then it's down")
+	var lamp: Dictionary = d.dropped[0]
+	lamp["breaks"] = false
+	d.step_n += 400
+	check(d.burning(lamp) == 1.0, "a lantern that doesn't break burns on")
+	lamp["breaks"] = true
+	check(d.burning(lamp) == 0.0, "one that did is out")
+	lamp["step"] = d.step_n - int(Acts.DROPPED["lands"])
+	check(d.burning(lamp) == 1.0 and d.lamp(lamp) == "spill", "after burning where it broke")
 	# Enemies don't hurt each other: an archer shooting past a soldier.
 	d = _room(["soldier", "archer"])
 	d.foes[0].pos = Vector2(240, 40)
@@ -476,6 +543,28 @@ func _rooms() -> void:
 	check(d.doors[0]["open"], "walking into a door opens it")
 	check(d.hero.pos.distance_to(to) < 1.0, "and on through", str(d.hero.pos))
 	check(d.can_see(Vector2(a2.position.x + 60, 60)), "through the open door, seen")
+	# The archer's little room: it shoots out of the slit, and stays in.
+	var slit: Unit = d.foes.filter(func(f): return f.holds)[0]
+	check(d.route(d.hero, slit.pos + Vector2(12, 0)).size() > 1, "the archer's little room: in, by going round")
+	slit.cur = {}
+	slit.aware = true
+	var shot := 0
+	d.hero.pos = Vector2(220, 154)
+	for i in 30:
+		_still(d, 1)
+		d.step()
+		shot = maxi(shot, d.shots.filter(func(s): return s["by"] == slit and s["p"].x < 280.0).size())
+	check(shot > 0, "it shoots out of its slit")
+	d.hero.hp = d.hero.max_hp
+	d.hero.pos = Vector2(220, 60)
+	for i in 30:
+		_still(d, 1)
+		d.step()
+	check(slit.pos.distance_to(slit.post) < 1.0, "and never comes out for you", str(slit.pos))
+	d.hero.hp = d.hero.max_hp
+	_still_foe(slit, 400)
+	d.hero.pos = to
+	d._look()
 	# The way round a pillar.
 	var pl: Rect2 = m["pillars"][0]
 	d.hero.pos = Vector2(pl.position.x - 20, pl.get_center().y)
@@ -662,7 +751,9 @@ func _hiding() -> void:
 	check(d.noise() == 30.0, "noise: the longsword and kite shield added up", str(d.noise()))
 	d.toggle_crouch()
 	check(d.noise() == 15.0, "crouching: half")
+	check(d.noise(false, true) == 15.0, "and his steps make none")
 	d.toggle_crouch()
+	check(d.noise(false, true) == 30.0 + float(Acts.HERO["walk_noise"]), "walking upright: his steps too")
 	check(Duel.heard(40, 5) == "medium" and Duel.heard(40, 15) == "low" and Duel.heard(40, 45) == "" and Duel.heard(100, 30) == "loud",
 		"40 noise: 10 px medium, then 30 low; past 60, loud in the middle")
 	e.pos = Vector2(250, 100)

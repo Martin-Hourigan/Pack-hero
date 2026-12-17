@@ -27,6 +27,9 @@ extends Duel
 ## free to walk or wait, and goes on a step with each step he does; the
 ## others hold him till they're done.
 ##
+## TESTING: there's no deck: he always has one card, the one picked (pick),
+## and it's there again once it's been used; rooms give relics but no cards.
+##
 ## WILD SHAPE (Acts.BEETLE): for a while he's a beetle, with its own cards;
 ## the druid's are put aside (druid). "turn back" is the tool that ends it.
 
@@ -53,6 +56,9 @@ var cast := {}
 
 var druid := {}  # as a beetle: all of the druid's that's put aside (ASIDE) ({} = he's himself)
 var beetle_left := 0  # steps he's a beetle for
+var testing := false
+var endless_stamina := false  # (TESTING, in SETTINGS)
+var picked := {"druid": "heavy", "beetle": "heavy snap"}  # TESTING: the card he has, as each
 const ASIDE := ["deck", "in_hand", "used", "readied", "weapon", "swings", "shield", "blocks_left", "shield_burnt", "flame", "coat",
 	"light_hits", "gear", "up", "grip"]
 
@@ -85,6 +91,10 @@ func _init(seed_ := 0, cards: Array = Acts.DECK, map_: Dictionary = KNIGHT_ROOM,
 			if Rect2(map_["areas"][i]).has_point(f.post):
 				home = i
 		homes.append(home)
+	testing = carry_.get("testing", false)
+	if testing:
+		cards = []
+		picked = Dictionary(carry_.get("picked", picked)).duplicate()
 	for r in carry_.get("relics", []):
 		_gain(r)
 	hero.hp = mini(int(carry_.get("hp", hero.max_hp)), hero.max_hp)
@@ -98,6 +108,29 @@ func _init(seed_ := 0, cards: Array = Acts.DECK, map_: Dictionary = KNIGHT_ROOM,
 		readied.append({})
 	for i in int(Acts.CARD_RULES["deal"]):
 		draw_card()
+	_again()
+
+
+## TESTING: the card keys there are to pick from now.
+func pickable() -> Array:
+	return Acts.CARDS.keys().filter(func(k): return (k in Acts.BEETLE["cards"]) == (hero_kind() == "beetle"))
+
+
+## TESTING: card k's the one he has now.
+func pick(k: String) -> void:
+	picked[hero_kind()] = k
+	in_hand = []
+	_again()
+
+
+## TESTING: his card's there again (unless he's still casting it).
+func _again() -> void:
+	if not testing:
+		return
+	deck = []
+	used = []
+	if in_hand.is_empty() and cast.is_empty():
+		in_hand = [{"n": 0, "k": picked[hero_kind()]}]
 
 
 func hero_kind() -> String:
@@ -177,6 +210,8 @@ func _shuffle(a: Array) -> void:
 
 ## Takes the next card into his hand (full, or none left anywhere: nothing).
 func draw_card() -> void:
+	if testing:
+		return
 	if in_hand.size() >= int(Acts.CARD_RULES["most"]):
 		return
 	if deck.is_empty():
@@ -258,6 +293,8 @@ func _cards_of(r: String, but: Array) -> Array:
 
 ## Acts.RUN pick different cards, each's rarity rolled from weights w.
 func _card_offer(w: Dictionary) -> Array:
+	if testing:
+		return []
 	var ks := []
 	for i in int(Acts.RUN["pick"]):
 		for r in _from(_roll(w)):
@@ -337,7 +374,7 @@ func floor_done() -> bool:
 
 ## What goes on to the next floor (CardDuel's carry_).
 func carry() -> Dictionary:
-	return {"floor": floor_n + 1, "relics": relics.duplicate(), "hp": hero.hp}
+	return {"floor": floor_n + 1, "relics": relics.duplicate(), "hp": hero.hp, "testing": testing, "picked": picked}
 
 
 ## The keys of every card he has (the next floor's deck).
@@ -354,7 +391,7 @@ func can_new_hand() -> bool:
 func new_hand() -> bool:
 	if not hero.idle() or result != "" or not offer.is_empty():
 		return false
-	if not can_new_hand():
+	if testing or not can_new_hand():
 		wiggle["new hand"] = 0.4
 		return false
 	light_hits = 0
@@ -509,11 +546,6 @@ func aimed_card(k: String) -> bool:
 ## Whether tool k would throw the weapon card he's holding: its last swing.
 func throws(k: String) -> bool:
 	return swings == 1 and not weapon.is_empty() and data(weapon).has("throw") and k in ["right:light", "right:heavy"]
-
-
-## Locked on, areas aim themselves too.
-func auto_aims(k: String) -> bool:
-	return super(k) or spec(k).has("area")
 
 
 func spec(k: String) -> Dictionary:
@@ -765,9 +797,8 @@ func _summon_pose(u: Unit, st: Dictionary, a: Dictionary) -> Dictionary:
 
 ## Growing an area at `at` (as near it as he can): GROW's clip, its wind-up
 ## in the card's `steps` steps.
+## (Locked on or not, it's aimed by hand.)
 func _growing(k: String, c: Dictionary, t: Dictionary, at: Vector2) -> Dictionary:
-	if target != null:
-		at = target.pos
 	at = spot(at)
 	var wind := int(t["steps"])
 	var full := int(Acts.GROW["wind"])
@@ -1062,6 +1093,10 @@ func step() -> void:
 				break
 	if map.has("boss"):
 		_rooms()
+		_pace()
+	_again()
+	if endless_stamina:
+		stamina = stamina_max
 
 
 ## The run's rooms: one whose enemies are all dead gives its reward; the
@@ -1078,6 +1113,7 @@ func _rooms() -> void:
 		cleared[i] = true
 		_heal_room()
 		if i == int(map.get("elite", -1)):
+			_say(Acts.SLAIN["elite"])
 			var r := _relic_offer(Acts.RUN["elite relic"], 1)
 			if not r.is_empty():
 				r[0]["must"] = true
@@ -1086,9 +1122,45 @@ func _rooms() -> void:
 	if result == "win" and not boss_down:
 		result = ""
 		boss_down = true
+		_say(Acts.SLAIN["boss"])
 		_heal_room()
 		_offer_now(_relic_offer(Acts.RUN["boss relic"], int(Acts.RUN["pick"])))
 		_offer_now(_card_offer(Acts.RUN["boss cards"]))
+
+
+## Whether p is in a room that's cleared, or a passage with only those at
+## its ends.
+func clear_at(p: Vector2) -> bool:
+	var done := func(i: int) -> bool: return boss_down if i == int(map["boss"]) else cleared.has(i)
+	var rooms: Array = map["areas"]
+	for i in rooms.size():
+		if Rect2(rooms[i]).has_point(p):
+			return done.call(i)
+	for h in map["halls"]:
+		if Rect2(h).has_point(p):
+			return range(rooms.size()).all(func(i): return not Rect2(rooms[i]).grow(1).intersects(h) or done.call(i))
+	return false
+
+
+## Where it's cleared he runs, till he's told to walk; on the way into a
+## room that isn't (from the start of its passage, a few steps before the
+## door) he's walking again.
+func _pace() -> void:
+	if not hero.alive():
+		return
+	var was := run
+	if not clear_at(hero.pos):
+		if easy:
+			run = false
+		easy = false
+	elif hero.crouch or guard or mid_cast():
+		easy = false  # (once he's done with that, he runs again)
+	elif not easy and free_run():
+		easy = true
+		run = true
+	# The rest of a walk he's on goes at the new pace.
+	if run != was and String(hero.cur.get("k", "")) == "move":
+		hero.cur = shape("move", hero.cur["steps"][-1]["to"])
 
 
 ## BLOOM: health back for a room cleared.
@@ -1135,9 +1207,9 @@ func _shoot(k: String, unload: String, u: Unit = null) -> void:
 		s["coat"] = coat  # (what's on it goes with the arrow)
 		coat = ""
 		s["draws"] = true
-	if Acts.SHOTS[k].get("flame", false):
+	if s["by"] == hero and Acts.SHOTS[k].get("flame", false):
 		_spend_flame()
-	if Acts.SHOTS[k].get("thrown", false):
+	if s["by"] == hero and Acts.SHOTS[k].get("thrown", false):
 		s["coat"] = coat
 		coat = ""
 		s["draws"] = hero.cur["k"] == "right:light"
@@ -1317,10 +1389,32 @@ func _combust() -> void:
 				more = true
 
 
+## The open flames on the ground and the walls (campfires, torches, ones
+## dropped that still burn): {at, r}.
+func flames() -> Array:
+	var out := []
+	for l in lights + dropped.filter(func(x): return burning(x) > 0.0):
+		var t: Dictionary = Acts.LIGHTS[lamp(l)]
+		if t.has("flame"):
+			out.append({"at": l["at"], "r": float(t["flame"])})
+	return out
+
+
+## Whether u's carrying an open flame (a torch, not a lantern; him, the
+## flame in his hand): poison catches from it.
+func torch_in(u: Unit) -> bool:
+	if u == hero:
+		return not flame.is_empty() and data(flame)["coat"] == "fire"
+	return u.side == "enemy" and u.alive() and Acts.LIGHTS[u.light].has("flame")
+
+
 ## A step of every area, before the burns do their damage.
 func _burn() -> void:
+	var open := flames() if not areas.is_empty() or foes.any(func(f): return f.burns.has("poison")) else []
 	for a in areas:
-		if units.any(func(u): return inside(a, u) and u.burns.has("fire")):
+		if units.any(func(u): return inside(a, u) and u.burns.has("fire")) \
+				or open.any(func(l): return Vector2(a["at"]).distance_to(l["at"]) < radius(a) + float(l["r"])) \
+				or (Acts.AREAS[a["k"]].get("burn", "") == "poison" and units.any(func(u): return torch_in(u) and inside(a, u))):
 			ignite(a)
 	var lit := areas.filter(func(a): return a["fire"])
 	while not lit.is_empty():
@@ -1346,6 +1440,10 @@ func _burn() -> void:
 					_number(u.pos + Vector2(0, -12), str(int(t["dmg"])), Color(t["col"]))
 					_alarm(u)
 		a["left"] = int(a["left"]) - 1
+	for f in foes:
+		if f.alive() and f.burns.has("poison") and (torch_in(f) \
+				or open.any(func(l): return f.pos.distance_to(l["at"]) < _radius(f) + float(l["r"]) + 1.0)):
+			f.burns["fire"] = int(Acts.BURNS["fire"]["steps"])
 	_combust()
 	areas = areas.filter(func(a): return int(a["left"]) > 0)
 	if hero.burns.has("fire") and not shield.is_empty() and flame.is_empty():
