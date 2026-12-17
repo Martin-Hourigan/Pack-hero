@@ -34,7 +34,9 @@ extends Node2D
 ## In the fight: the view (VIEW) is a square in the middle, the camera on
 ## the hero (as far as the room goes); drag on it (the right mouse button
 ## on PC) to look around, as far as the hero being at its edge; doing
-## anything puts it back. The buttons are in the columns either side: the
+## anything puts it back. A second finger dragging (or the right button)
+## looks around whatever the first is doing (walking with WALK HOLD), and
+## the view stays put while it's down. The buttons are in the columns either side: the
 ## left hand's on the left, the right hand's on the right.
 ## 1 MOVE, 2 ROLL, 5 FLASK; 3 and 4 open the left and right
 ## hand's menus (the item's name on the button; the menu lists what it can
@@ -122,6 +124,7 @@ var hud: DuelHud
 var cam := Vector2.ZERO  # the world point at VIEW's top left
 var pan := Vector2.ZERO  # how far you've dragged the view off the hero
 var homing := false  # the hero did something: the view scrolls back to him
+var looking := false  # a second finger's down (or the right button): it drags the view, which stays put meanwhile
 ## How fast it scrolls back (the gap shrinks this much a second, eased).
 ## PLACEHOLDER.
 const HOME_RATE := 5.0
@@ -671,6 +674,16 @@ func _to_title() -> void:
 func _unhandled_input(ev: InputEvent) -> void:
 	if ev is InputEventScreenTouch:
 		typed = false
+		if ev.index > 0:
+			looking = ev.pressed  # (whatever the first finger's doing: walking, aiming)
+			return
+	if ev is InputEventScreenDrag and ev.index > 0:
+		if mode == "duel":
+			pan -= ev.relative
+			homing = false
+		return
+	if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_RIGHT:
+		looking = ev.pressed
 	if ev is InputEventKey and ev.pressed:
 		typed = true
 		_key(ev.keycode, ev.echo)
@@ -1309,7 +1322,7 @@ func act(k: String, at: Vector2) -> bool:
 	step_t = STEP_T
 	var ok := duel.plan(k, at)
 	if ok:
-		homing = true
+		homing = not looking
 		if duel.mid_cast() and k.begins_with("card:"):
 			tool = "move"  # (a tap on the ground walks; another tool would stop the cast)
 			aimed = false

@@ -1490,3 +1490,14 @@ ASSUMED
 
 PLACEHOLDER
 - The stone dagger's and the light bow's looks.
+
+## HOLD TO WALK AND DRAG TO LOOK TOGETHER (2026-12-18, after v0.35)
+
+DECIDED
+- WALK HOLD and dragging the view to look around should work together.
+
+BUILT
+- duel_main.gd `looking`: a second finger down (or the right mouse button) drags the view whatever the first finger's doing (walking, aiming); while it's down, the hero's steps don't pull the view back to him.
+
+ASSUMED
+- The second finger is the way (one finger on the ground still walks with WALK HOLD). Once it's lifted, his next step brings the view back, as any action does.
