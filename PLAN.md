@@ -1529,3 +1529,53 @@ BUILT
 
 ASSUMED
 - 64 px a step (from its 140 px, about 2 steps; he walks 4 px a step). PLACEHOLDER.
+
+## CONFIRM AFTER AIMING; HOLD THE DEFAULT WALK (2026-12-18, after v0.38)
+
+DECIDED
+- A CONFIRM button once an attack's aimed (tapping twice on the same spot is fiddly).
+- Holding down to move (WALK HOLD) is the default.
+
+BUILT
+- duel_main.gd CONFIRM_AT / can_confirm(): on the phone, once something's aimed, CONFIRM in the second READY slot's place (not on the play field; what's readied there is under it till then) does it (the bow: drawn while CONFIRM's held, shot when let go). A second tap on the same spot still works too.
+- WALK was already HOLD by default; a WALK saved before (WALK_SAVE 2) is put back to HOLD once, so phones that had another one picked start on HOLD. Picking one in SETTINGS again is kept.
+
+ASSUMED
+- The second READY slot (the right column's full: cards down to it, deck and NEW HAND below). Its name. PLACEHOLDER.
+
+## TUTORIAL (2026-12-18) — PROPOSED, NOT AGREED
+
+- TUTORIAL on the title screen: pages, each a heading, a line or two, and a moving display (the real druid at game size, looping: e.g. a finger held and him walking toward it), BACK / NEXT.
+- First pages: the five WALK ways (each shown, and pickable right there), looking around (drag; a second finger while walking), aiming (tap, then CONFIRM or tap again; the bow held to draw).
+- Later pages: steps (time moves only when he acts, WAIT), cards (LIGHT hits draw, NEW HAND), roll / guard / flask / lock / crouch, fire with roots, thorns and poison.
+
+## TESTING OPTIONS; TUTORIAL (2026-12-18)
+
+DECIDED
+- TESTING: an options screen before it starts, with toggles for endless health, endless stamina and full card select.
+- TUTORIAL on the main menu: a room with a training dummy, walking through each step and command.
+
+BUILT
+- duel_main.gd mode "test" (test_buttons, test_on, picks()): ENDLESS HEALTH, ENDLESS STAMINA, FULL CARD SELECT, START, BACK; title TESTING opens it. FULL CARD SELECT off: the deck as in a run (draws, NEW HAND, card rewards), with the endless toggles. SETTINGS' ENDLESS row still there in the fight.
+- scripts/tutorial.gd (Tutorial): Tutorial.ROOM (lit, the dummy), STEPS: walk, ways to walk (the five, pickable, a line on each), run, look around, LIGHT, a LIGHT drawing cards, a HEAVY card, roll, the shield card, GUARD, WAIT, flask, roots, fire thrown on them, LOCK, CROUCH, NEW HAND, end (FINISH: the title). What to do is said over the top of the view (TUT_AT); each step ends once it's done (NEXT on the ways and the end). Its card's put in his hand (again if used); the dummy's health comes back; his never drops below 20 (1 on the flask step, which halves it).
+- Acts DUMMY / DUEL_UNITS "dummy" / art/dummy.rig.json (a straw dummy from above); "still": never spots, hears or attacks; light "none" (no lantern; LIGHTS "none").
+
+ASSUMED
+- The steps, their order and their words. PLACEHOLDER.
+- The dummy's look. PLACEHOLDER.
+- FULL CARD SELECT starts on (as TESTING was); the toggles aren't saved between runs.
+
+## PORTRAIT; ORIENTATION SETTING (2026-12-18)
+
+DECIDED
+- A portrait mode on the phone, with ORIENTATION in SETTINGS: AUTO, LANDSCAPE, PORTRAIT.
+- In the fight: the view on top, both columns below it.
+
+BUILT
+- FineScreen: portrait (216x384) or not, from the window's shape (AUTO) or the setting. Menus (title, TESTING, SETTINGS) laid out for 216x384. The fight (and the WEAPONS gear screen) is still drawn as the 384x216 screen with the view shorter (216x168, PIECES), shown in three pieces: the view on top, the left and right columns side by side under it; a press is put back where it is on the 384x216 screen (FineScreen.back), so every button works as it was.
+- duel_main.gd: ORIENTATION row (orient, saved), _orient (on the phone: turns with it / kept landscape / kept portrait; on PC: the window made that shape), _layout (VIEW, the day bar, the tutorial's box, TESTING's card list follow the view), screen().
+
+ASSUMED
+- AUTO is the default. PLACEHOLDER.
+- The view's 216x168 in portrait (so the columns, 216 tall, fit under it); 16 px either side of and between the columns.
+- The WEAPONS gear screen is only cut like the fight (its list may be clipped top and bottom).

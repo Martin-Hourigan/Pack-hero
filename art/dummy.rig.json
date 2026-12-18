@@ -1,0 +1,219 @@
+{
+	"format": "puppet-rig",
+	"version": 1,
+	"sheet": "",
+	"sheet_size": [
+		64,
+		64
+	],
+	"shape_res": 1,
+	"parts": {
+		"bar": {
+			"rect": [
+				0,
+				0,
+				8,
+				8
+			],
+			"pivot": [
+				0,
+				0
+			],
+			"flip": false,
+			"shapes": [
+				{
+					"type": "line",
+					"pts": [
+						[
+							0,
+							-6
+						],
+						[
+							0,
+							6
+						]
+					],
+					"w": 1.5,
+					"color": "#6b4a2f"
+				},
+				{
+					"type": "ellipse",
+					"pts": [
+						[
+							0,
+							-6
+						]
+					],
+					"rx": 1.2,
+					"ry": 1.2,
+					"color": "#c9a96a"
+				},
+				{
+					"type": "ellipse",
+					"pts": [
+						[
+							0,
+							6
+						]
+					],
+					"rx": 1.2,
+					"ry": 1.2,
+					"color": "#c9a96a"
+				}
+			],
+			"group": "Body"
+		},
+		"sack": {
+			"rect": [
+				0,
+				0,
+				8,
+				8
+			],
+			"pivot": [
+				0,
+				0
+			],
+			"flip": false,
+			"shapes": [
+				{
+					"type": "ellipse",
+					"pts": [
+						[
+							0,
+							0
+						]
+					],
+					"rx": 3.5,
+					"ry": 4.2,
+					"color": "#b9955a"
+				},
+				{
+					"type": "line",
+					"pts": [
+						[
+							-1.5,
+							-3.6
+						],
+						[
+							-1.5,
+							3.6
+						]
+					],
+					"w": 0.6,
+					"color": "#8a6c3e"
+				},
+				{
+					"type": "line",
+					"pts": [
+						[
+							1.2,
+							-3.8
+						],
+						[
+							1.2,
+							3.8
+						]
+					],
+					"w": 0.6,
+					"color": "#8a6c3e"
+				}
+			],
+			"group": "Body"
+		},
+		"head": {
+			"rect": [
+				0,
+				0,
+				8,
+				8
+			],
+			"pivot": [
+				0,
+				0
+			],
+			"flip": false,
+			"shapes": [
+				{
+					"type": "ellipse",
+					"pts": [
+						[
+							0,
+							0
+						]
+					],
+					"rx": 2.4,
+					"ry": 2.4,
+					"color": "#d9c28a"
+				},
+				{
+					"type": "line",
+					"pts": [
+						[
+							-0.6,
+							-2.2
+						],
+						[
+							-0.6,
+							2.2
+						]
+					],
+					"w": 0.6,
+					"color": "#a8884e"
+				}
+			],
+			"group": "Body"
+		}
+	},
+	"nodes": [
+		{
+			"name": "root",
+			"parent": null,
+			"part": "",
+			"pos": [
+				0.0,
+				0.0
+			],
+			"rot": 0.0,
+			"vis": true,
+			"z": 0
+		},
+		{
+			"name": "bar",
+			"parent": "root",
+			"part": "bar",
+			"pos": [
+				0.0,
+				0.0
+			],
+			"rot": 0.0,
+			"vis": true,
+			"z": 1
+		},
+		{
+			"name": "sack",
+			"parent": "root",
+			"part": "sack",
+			"pos": [
+				0.0,
+				0.0
+			],
+			"rot": 0.0,
+			"vis": true,
+			"z": 2
+		},
+		{
+			"name": "head",
+			"parent": "root",
+			"part": "head",
+			"pos": [
+				0.5,
+				0.0
+			],
+			"rot": 0.0,
+			"vis": true,
+			"z": 3
+		}
+	],
+	"clips": {}
+}

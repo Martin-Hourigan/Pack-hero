@@ -42,6 +42,9 @@ func _screen() -> void:
 	if main.mode == "title":
 		_title()
 		return
+	if main.mode == "test":
+		_test()
+		return
 	if main.mode == "gear":
 		_gear()
 		return
@@ -56,6 +59,8 @@ func _screen() -> void:
 	draw_rect(Rect2(r.end.x, 0, 1, 216), Pal.DARK)
 	_bars(d)
 	_alerts(d)
+	if main.tutorial != null:
+		_tutorial()
 	if d.day != null:
 		_day(d)
 	_tools(d)
@@ -144,7 +149,7 @@ func _day(d: Duel) -> void:
 		draw_rect(Rect2(at + Vector2(0, -3), Vector2(2, 2)), Color("#a9bccb"))
 		draw_rect(Rect2(at + Vector2(0, 2), Vector2(2, 2)), Color("#a9bccb"))
 	var mins := int(d.time * 1440.0)
-	Pal.text(self, Vector2(277, 205), "%02d:%02d" % [mins / 60, mins % 60], Pal.DIM)
+	Pal.text(self, Vector2(277, r.position.y + 7), "%02d:%02d" % [mins / 60, mins % 60], Pal.DIM)
 
 
 ## Each enemy off the view that knows of the hero: a dot on the view's
@@ -696,20 +701,48 @@ func _icon_box(path: String, only: Array, pose: Dictionary, t: Transform2D) -> R
 ## SETTINGS: a screen of its own, over everything. A row's name on the left,
 ## its choices on the right, the one made lit; under FONT a line in it.
 func _settings() -> void:
-	draw_rect(Rect2(0, 0, 384, 216), Pal.BG)
-	Pal.cover(self, Rect2(0, 0, 384, 216))
+	var s: Vector2 = main.screen()
+	draw_rect(Rect2(Vector2.ZERO, s), Pal.BG)
+	Pal.cover(self, Rect2(Vector2.ZERO, s))
 	var t := "SETTINGS"
-	Pal.text(self, Vector2(round((384 - Pal.width(t, 2)) / 2.0), 8), t, Pal.INK, 2)
+	Pal.text(self, Vector2(round((s.x - Pal.width(t, 2)) / 2.0), 8), t, Pal.INK, 2)
 	for b in main.settings_buttons():
 		var id: String = b[1]
 		var r: Rect2 = b[0]
+		if id == "sample":
+			Pal.text(self, r.position, "OAKEN SHIELD  ENTANGLING ROOTS  SWING 11" if r.size.x > 220.0 else "OAKEN SHIELD  SWING 11", Pal.DIM)
+			continue
 		if id.begins_with("head:"):
-			Pal.text(self, r.position + Vector2(0, 5), b[2], LEAF)
-			if id == "head:font":
-				Pal.text(self, Vector2(main.SET_X, r.end.y + 6), "OAKEN SHIELD  ENTANGLING ROOTS  SWING 11", Pal.DIM)
+			Pal.text(self, r.position + Vector2(0, 5 if r.size.y > 12.0 else 1), b[2], LEAF)
 			continue
 		var on: bool = main.set_on(id)
 		_button(r, b[2], Pal.INK if on or id == "back" else Pal.DIM, on)
+
+
+## TUTORIAL: what to do now, over the top of the view (a line on what the
+## WALK picked does, on the ways to walk), and its buttons (lit: the WALK).
+func _tutorial() -> void:
+	var r: Rect2 = main.TUT_AT
+	draw_rect(r, Color(Pal.BG, 0.85))
+	draw_rect(r, Pal.DARK, false)
+	var lines := _wrap(main.tutorial.say(main.touch), r.size.x - 8.0)
+	if main.tutorial.step_k() == "ways":
+		lines.append(Tutorial.WAYS[main.walk])
+	for j in lines.size():
+		Pal.text(self, r.position + Vector2(4, 3 + 8 * j), lines[j], LEAF if j == 2 else Pal.INK)
+	for b in main.tutorial_buttons():
+		var on: bool = b[1] == "tutwalk:" + main.walk
+		_button(b[0], b[2], Pal.INK if on or b[1] == "tut:next" else Pal.DIM, on)
+
+
+## TESTING's toggles before it starts, each lit when on.
+func _test() -> void:
+	var t := "TESTING"
+	var s: Vector2 = main.screen()
+	Pal.text(self, Vector2(round((s.x - Pal.width(t, 2)) / 2.0), 16 + (s.y - 216.0) / 2.0), t, Pal.INK, 2)
+	for b in main.test_buttons():
+		var on: bool = main.test_on(b[1])
+		_button(b[0], b[2], LEAF if b[1] == "test:start" else (Pal.INK if on or b[1] == "back" else Pal.DIM), on)
 
 
 func _title() -> void:
@@ -720,7 +753,7 @@ func _title() -> void:
 		elif b[1] == "update" and main.update_state in ["new", "downloading", "ready", "download_failed"]:
 			col = Pal.INK
 		_button(b[0], b[2], col)
-	Pal.text(self, Vector2(4, 203), "V" + Update.current(), Pal.DARK.lightened(0.2))
+	Pal.text(self, Vector2(4, main.screen().y - 13), "V" + Update.current(), Pal.DARK.lightened(0.2))
 
 
 func _px(p: Vector2) -> Vector2:

@@ -200,6 +200,7 @@ const LIGHTS := {
 	"lantern": {"lit": 12.0, "dim": 32.0},
 	"spill": {"lit": 18.0, "dim": 44.0, "flame": 6.0},  # a lantern's, broken
 	"flame": {"lit": 16.0, "dim": 40.0},  # the one in the druid's hand
+	"none": {"lit": 0.0, "dim": 0.0},  # (the training dummy)
 }
 ## A dead enemy's light, dropped. A lantern: `breaks` of them (of 1) break
 ## when they land (`lands` steps), a spill of burning oil (an open flame)
@@ -283,6 +284,7 @@ const DUEL_UNITS := {
 	"soldier": {"label": "SOLDIER", "hp": 60, "body": [[0.0, 4.5]], "art": "res://art/soldier.rig.json", "scale": 1.0},
 	"spearman": {"label": "SPEARMAN", "hp": 70, "body": [[0.0, 4.5]], "art": "res://art/spearman.rig.json", "scale": 1.0},
 	"archer": {"label": "ARCHER", "hp": 45, "body": [[0.0, 4.5]], "art": "res://art/archer.rig.json", "scale": 1.0},
+	"dummy": {"label": "DUMMY", "hp": 500, "body": [[0.0, 4.5]], "art": "res://art/dummy.rig.json", "scale": 1.0},  # (the tutorial's: never hurt for good)
 }
 ## Checks between one step and the next, so a fast blade can't skip past.
 const SWEEP_CHECKS := 6
@@ -562,7 +564,11 @@ const ARCHER := {"ai": "archer", "humanoid": true, "attacks": ["shoot", "shove",
 	"shove": {"clip": "shove", "wind": 2, "swing": 2, "rec": 2, "live": [1, 2], "lunge": 4.0, "dmg": 5, "push": 20.0, "drains": 25, "blade": "bow"},
 	"throw": {"clip": "throw", "wind": 2, "swing": 1, "rec": 2, "shot": "thrown dagger"},
 	"stab": {"clip": "stab", "wind": 2, "swing": 2, "rec": 2, "live": [1, 2], "lunge": 3.0, "reach": 18.0, "dmg": 15, "after": 2}}
-const FOES := {"knight": KNIGHT, "soldier": SOLDIER, "spearman": SPEARMAN, "archer": ARCHER}
+## The tutorial's training dummy: it stands there, never spots anyone, never
+## attacks, and its health comes back (Tutorial).
+const DUMMY := {"ai": "dummy", "still": true, "humanoid": false, "attacks": [], "walk": 0.0, "reach": 0.0, "turn": 0.0,
+	"poise": 30, "stagger": 2, "calm": 6}
+const FOES := {"knight": KNIGHT, "soldier": SOLDIER, "spearman": SPEARMAN, "archer": ARCHER, "dummy": DUMMY}
 
 
 # ---------------------------------------------------------------- cards

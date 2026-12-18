@@ -795,7 +795,7 @@ func _unit(d: Duel, u: Unit) -> void:
 	if u.side == "enemy" and u.light == "torch":
 		# Its torch is in its puppet (the other hand): the flame at the end.
 		FireArt.tongue(self, _px(RigArt.point(d.art(u), "torch_tip", xf, {"pose": pose})) + Vector2(0, 1), 0.34, main.world, d.units.find(u))
-	elif u.side == "enemy":
+	elif u.side == "enemy" and u.light != "none":
 		# Its lantern, at its side.
 		_lamp(_px(p + Vector2.from_angle(a + PI / 2.0) * (Duel._radius(u) + 1.5)), u.light, 1.0, d.units.find(u))
 

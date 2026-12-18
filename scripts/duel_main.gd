@@ -70,9 +70,9 @@ extends Node2D
 ## The time of day: on a map with a sun, a bar along the bottom of the view.
 ## Drag it to set the time (which stops the clock); the button at its left
 ## runs or stops it. It only runs while the characters' time does. Dev flag: --time=0.3 (stopped there).
-const DAY_BAR := Rect2(84, 198, 216, 18)
+var DAY_BAR := Rect2(84, 198, 216, 18)  # (along the bottom of VIEW: _layout)
 const DAY_BUTTON := 20.0  # px of it the button takes
-const DAY_TRACK := Rect2(110, 206, 158, 2)
+var DAY_TRACK := Rect2(110, 206, 158, 2)
 
 const STEP_T := 0.07  # s a step takes on screen
 const HOLD_T := 0.3  # s from one step to the next while WAIT is held
@@ -83,7 +83,12 @@ const TOGGLES := [["Q", "lock", "LOCK"], ["C", "crouch", "CROUCH"], ["E", "two",
 const TOGGLE_KEYS := [KEY_Q, KEY_C, KEY_E, KEY_F]
 const NOT_IN_MENU := ["block", "two hands", "one hand"]  # the toggles do these
 const SAME_TAP := 10.0  # px: a second tap this near the aim does it
-const VIEW := Rect2(84, 0, 216, 216)  # the world's square on the screen
+var VIEW := Rect2(84, 0, 216, 216)  # the world's square on the screen (shorter in PORTRAIT: FineScreen.PIECES)
+const LAND_VIEW := Rect2(84, 0, 216, 216)
+## ORIENTATION (SETTINGS): "auto" (as the phone's held; on PC the window's
+## shape), "landscape", "portrait".
+var orient := "auto"
+const ORIENTS := [["auto", "AUTO"], ["landscape", "LANDSCAPE"], ["portrait", "PORTRAIT"]]
 const DRAG := 6.0  # px a press moves before it's a drag (to look around)
 
 ## With cards: the always-there tools (key, tool, label) and every
@@ -109,6 +114,8 @@ var cards := true  # the mode: with cards, or with weapons
 var testing := false  # TESTING: with cards, any one of them picked from a list
 var picked := {"druid": "heavy", "beetle": "heavy snap"}  # the ones picked last
 var endless := {"health": false, "stamina": false}  # TESTING: SETTINGS' ENDLESS
+var tutorial = null  # TUTORIAL (Tutorial): its room, a step at a time (null = not in it)
+var test_cards := true  # TESTING: FULL CARD SELECT (any one card, picked from a list; off: the deck as in a run)
 var pick_open := false  # that list's open
 var mode := "title"  # title, gear, duel
 var gear := {"left": Array(Acts.HANDS["left"]).duplicate(), "right": Array(Acts.HANDS["right"]).duplicate()}
@@ -168,6 +175,12 @@ var nums := "blocky"
 var settings_open := false  # the SETTINGS screen (over whatever's on; the fight waits)
 var fine: FineScreen = null  # (none headless: the pixel font)
 const SETTINGS_AT := Rect2(28, 194, 52, 18)
+## On the phone, once something's aimed: does it (as a second tap on the
+## same spot does), in the second READY slot's place (what's readied there
+## is under it till then).
+const CONFIRM_AT := Rect2(343, 154, 37, 24)
+## The WALK saved before this: put back to HOLD (the default) once.
+const WALK_SAVE := 2
 var menu := ""  # the hand whose menu is open ("left", "right")
 var chosen := -1  # the card in an open chest you've tapped once
 var picking := false  # LOCK tapped: tap an enemy to lock on
@@ -194,11 +207,12 @@ func _ready() -> void:
 	var cfg := ConfigFile.new()
 	if DisplayServer.get_name() != "headless" and cfg.load(SETTINGS) == OK:
 		var w := String(cfg.get_value("walk", "way", walk))
-		if WALKS.any(func(x): return x[0] == w):
+		if int(cfg.get_value("walk", "v", 1)) >= WALK_SAVE and WALKS.any(func(x): return x[0] == w):
 			walk = w
 		keys = String(cfg.get_value("keys", "show", keys))
 		font_k = String(cfg.get_value("text", "font", font_k))
 		nums = String(cfg.get_value("text", "numbers", nums))
+		orient = String(cfg.get_value("screen", "orient", orient))
 	Pal.nums_block = nums == "blocky"
 	if DisplayServer.get_name() != "headless":
 		_fine.call_deferred()
@@ -307,12 +321,15 @@ func begin() -> void:
 	if flags.has("sun"):
 		m = m.duplicate()
 		m["sun"] = flags["sun"]  # dev: the map outside
-	if cards:
+	if cards and tutorial != null:
+		duel = CardDuel.new(1, Tutorial.DECK, Tutorial.ROOM, 0, {}, {})
+		tutorial.begin(duel)
+	elif cards:
 		duel = CardDuel.new(int(flags.get("seed", "0")), Acts.DECK, m, int(flags.get("room", "0")), memory_cards,
-			{"testing": true, "picked": picked} if testing else {})
+			{"testing": true, "picked": picked} if picks() else {})
 		pick_open = false
 		_endless()
-		if testing:
+		if picks():
 			front = 0  # (its card: one tap plays it)
 	else:
 		duel = Duel.new(int(flags.get("seed", "0")), gear, m, int(flags.get("room", "0")), memory)
@@ -333,6 +350,7 @@ func begin() -> void:
 
 func _process(dt: float) -> void:
 	dt = minf(dt, 0.05)
+	_layout()
 	clock += dt
 	update_note = maxf(0.0, update_note - dt)
 	if not touch:
@@ -370,6 +388,8 @@ func _process(dt: float) -> void:
 			_steer()  # (not while a second finger's looking around)
 		if u == 0.0:
 			u = minf(over / step_t, 1.0)
+		if tutorial != null:
+			tutorial.tick(self)
 		_camera(dt)  # after he's moved this frame, so he's drawn where it's centred
 	view.queue_redraw()
 	hud.queue_redraw()
@@ -518,6 +538,7 @@ func _fine() -> void:
 	get_window().add_child(fine)
 	reparent(fine.game)
 	Pal.use(font_k)
+	_orient()
 
 
 ## Back to the raptor (its own scene, at its own pixels).
@@ -527,6 +548,49 @@ func _to_raptor() -> void:
 		reparent(get_window())
 		fine.queue_free()
 	get_tree().change_scene_to_file("res://scenes/main.tscn")
+
+
+## ORIENTATION put to use: the phone turned (or kept) that way; on PC the
+## window made that shape.
+func _orient() -> void:
+	if fine == null:
+		return
+	if OS.has_feature("mobile"):
+		DisplayServer.screen_set_orientation({"auto": DisplayServer.SCREEN_SENSOR,
+			"landscape": DisplayServer.SCREEN_SENSOR_LANDSCAPE, "portrait": DisplayServer.SCREEN_SENSOR_PORTRAIT}[orient])
+	elif orient == "portrait":
+		get_window().size = Vector2i(432, 768)
+	elif orient == "landscape":
+		get_window().size = Vector2i(1152, 648)
+
+
+func _set_orient(o: String) -> void:
+	orient = o
+	_orient()
+	if DisplayServer.get_name() == "headless":
+		return
+	var cfg := ConfigFile.new()
+	cfg.load(SETTINGS)
+	cfg.set_value("screen", "orient", o)
+	cfg.save(SETTINGS)
+
+
+## Portrait or not (the window's shape; ORIENTATION), the fight cut up for
+## it or not, and what's along the view's edges put where it now is.
+func _layout() -> void:
+	if fine != null:
+		var win := get_window().size
+		var tall := orient == "portrait" or (orient == "auto" and win.y > win.x)
+		fine.set_shape(tall, mode in ["duel", "gear"] and not settings_open)
+	VIEW = Rect2(FineScreen.PIECES[0][0]) if fine != null and fine.cut else LAND_VIEW
+	DAY_BAR = Rect2(84, VIEW.end.y - 18, 216, 18)
+	DAY_TRACK = Rect2(110, VIEW.end.y - 10, 158, 2)
+	TUT_AT = Rect2(86, VIEW.position.y + 2, 212, 26)
+
+
+## The screen's size, as laid out (216x384 for PORTRAIT's menus).
+func screen() -> Vector2:
+	return Vector2(fine.game.size) if fine != null else Vector2(384, 216)
 
 
 func _set_font(k: String) -> void:
@@ -563,20 +627,32 @@ const SET_W := 268.0  # and how wide they all are
 
 
 func settings_buttons() -> Array:
-	var out := [[Rect2(8, 192, 64, 18), "back", "BACK" if not show_keys() else "ESC BACK"]]
-	var y := 30.0
+	var s := screen()
+	var tall := s.y > s.x  # (PORTRAIT: each row's name over its choices)
+	var out := [[Rect2(8, s.y - 24, 64, 18), "back", "BACK" if not show_keys() else "ESC BACK"]]
+	var y := 28.0 if not tall else 30.0
 	var rows := [["FONT", "font", FONT_SHOWS, 4], ["WORLD NUMBERS", "nums", NUM_SHOWS, 2],
-			["KEY LETTERS", "keys", KEY_SHOWS, 3], ["WALK", "walk", WALKS, 3]]
+			["KEY LETTERS", "keys", KEY_SHOWS, 3], ["WALK", "walk", WALKS, 3], ["ORIENTATION", "orient", ORIENTS, 3]]
 	if testing and mode == "duel":
 		rows.append(["ENDLESS", "endless", [["health", "HEALTH"], ["stamina", "STAMINA"]], 2])  # (each on or off)
+	var x := SET_X if not tall else 8.0
+	var span := SET_W if not tall else s.x - 16.0
 	for row in rows:
-		out.append([Rect2(12, y, 88, 16), "head:" + row[1], row[0]])
-		var per: int = row[3]
-		var w := floorf((SET_W - 3.0 * (per - 1)) / per)
+		out.append([Rect2(12 if not tall else 8, y, 88, 15 if not tall else 10), "head:" + row[1], row[0]])
+		if tall:
+			y += 12.0
+		var per: int = row[3] if not tall or row[1] in ["keys", "orient"] else mini(row[3], 2)
+		var w := floorf((span - 3.0 * (per - 1)) / per)
 		for i in row[2].size():
-			var at := Vector2(SET_X + (w + 3.0) * (i % per), y + 19.0 * (i / per))
-			out.append([Rect2(at, Vector2(w, 16)), row[1] + ":" + row[2][i][0], row[2][i][1]])
-		y += 19.0 * ceili(row[2].size() / float(per)) + (17.0 if row[1] == "font" else 6.0)
+			var at := Vector2(x + (w + 3.0) * (i % per), y + 18.0 * (i / per))
+			out.append([Rect2(at, Vector2(w, 15)), row[1] + ":" + row[2][i][0], row[2][i][1]])
+		y += 18.0 * ceili(row[2].size() / float(per))
+		if row[1] == "font":
+			# (a line in it, under its name, or under its choices)
+			out.append([Rect2(x if tall else SET_X, (y + 1.0) if tall else (y + 3.0), span, 10), "sample", ""])
+			y += 16.0
+		else:
+			y += 5.0 if not tall else 4.0
 	return out
 
 
@@ -595,7 +671,7 @@ func _endless() -> void:
 func set_on(id: String) -> bool:
 	if id.begins_with("endless:"):
 		return endless[id.trim_prefix("endless:")]
-	return id in ["font:" + font_k, "nums:" + nums, "keys:" + keys, "walk:" + walk]
+	return id in ["font:" + font_k, "nums:" + nums, "keys:" + keys, "walk:" + walk, "orient:" + orient]
 
 
 func open_settings() -> void:
@@ -620,6 +696,8 @@ func _settings_tap(id: String) -> void:
 		_set_keys(id.trim_prefix("keys:"))
 	elif id.begins_with("walk:"):
 		_set_walk(id.trim_prefix("walk:"))
+	elif id.begins_with("orient:"):
+		_set_orient(id.trim_prefix("orient:"))
 
 
 ## The key letters are on the buttons.
@@ -646,6 +724,7 @@ func _set_walk(w: String) -> void:
 	var cfg := ConfigFile.new()
 	cfg.load(SETTINGS)
 	cfg.set_value("walk", "way", w)
+	cfg.set_value("walk", "v", WALK_SAVE)
 	cfg.save(SETTINGS)
 
 
@@ -689,6 +768,7 @@ func _notification(what: int) -> void:
 
 func _to_title() -> void:
 	mode = "title"
+	tutorial = null
 	duel = null
 	held = ""
 	menu = ""
@@ -783,10 +863,13 @@ func buttons() -> Array:
 			out.append([CARD_PLACES["right:throw"], "right:throw", "THROW" if not show_keys() else "V THROW"])
 		if not (duel as CardDuel).druid.is_empty():
 			out.append([CARD_PLACES["right:throw"], "turn back", "TURN BACK" if not show_keys() else "V TURN BACK"])
-		if not testing:
+		if not picks():
 			out.append([CARD_PLACES["new hand"], "new hand", "NEW HAND" if not show_keys() else "N NEW HAND"])
 		out.append([CARD_PLACES["back"], "back", "<"])
 		out.append([SETTINGS_AT, "settings", "SETTINGS"])
+		if can_confirm():
+			out.append([CONFIRM_AT, "confirm", "CONFIRM"])
+		out.append_array(tutorial_buttons())
 		return out
 	for t in TOOLS:
 		var id: String = t[1]
@@ -800,7 +883,30 @@ func buttons() -> Array:
 	out.append([PLACES["wait"], "wait", "WAIT" if not show_keys() else "SPC WAIT"])
 	out.append([PLACES["back"], "back", "<"])
 	out.append([SETTINGS_AT, "settings", "SETTINGS"])
+	if can_confirm():
+		out.append([CONFIRM_AT, "confirm", "CONFIRM"])
 	return out
+
+
+## TUTORIAL: under what it says (TUT_AT), NEXT on a step that only shows
+## something (FINISH on the last), and on the ways to walk, one for each.
+var TUT_AT := Rect2(86, 2, 212, 26)
+func tutorial_buttons() -> Array:
+	var out := []
+	if tutorial == null:
+		return out
+	if tutorial.shown():
+		var last: bool = tutorial.step_k() == "end"
+		out.append([Rect2(TUT_AT.end.x - 54, TUT_AT.end.y + 3, 54, 16), "tut:next", "FINISH" if last else "NEXT"])
+	if tutorial.step_k() == "ways":
+		for j in WALKS.size():
+			out.append([Rect2(TUT_AT.position.x, TUT_AT.end.y + 3 + 18 * j, 100, 16), "tutwalk:" + WALKS[j][0], WALKS[j][1]])
+	return out
+
+
+## Whether CONFIRM's there: on the phone, something aimed.
+func can_confirm() -> bool:
+	return touch and aimed and not picking and duel != null and duel.result == "" and held == ""
 
 
 ## With cards, LIGHT's button: BACKSTAB while there's one to do.
@@ -818,8 +924,10 @@ func card_buttons() -> Array:
 	var gap := minf(CARD_STEP, 4.0 * CARD_STEP / maxi(stack.size() - 1, 1))
 	for i in stack.size():
 		var h := CARD_AT.size.y if i == stack.size() - 1 else gap
-		out.append([Rect2(CARD_AT.position + Vector2(0, gap * i + (PICK_H + 4.0 if testing else 0.0)), Vector2(CARD_AT.size.x, h)), "card:%d" % stack[i]])
+		out.append([Rect2(CARD_AT.position + Vector2(0, gap * i + (PICK_H + 4.0 if picks() else 0.0)), Vector2(CARD_AT.size.x, h)), "card:%d" % stack[i]])
 	for i in d.readied.size():
+		if i == 1 and can_confirm():
+			continue  # (CONFIRM's there)
 		out.append([Rect2(READY_AT.position + Vector2((READY_AT.size.x + 2) * i, 0), READY_AT.size), "ready:%d" % i])
 	if not d.flame.is_empty():
 		for t in FLAME_PLACES:
@@ -831,16 +939,16 @@ func card_buttons() -> Array:
 ## (open) the list, down the view beside it: [rect, id, label].
 const PICK_H := 14.0
 func pick_buttons() -> Array:
-	if not testing or not cards:
+	if not picks() or not cards:
 		return []
 	var d: CardDuel = duel
 	var out := [[Rect2(CARD_AT.position, Vector2(CARD_AT.size.x, PICK_H)), "pick", "CARDS"]]
 	if pick_open:
 		var ks := d.pickable()
 		var w := 96.0
-		var rows := 14
+		var rows := floori((VIEW.size.y - 8.0) / (PICK_H - 1.0))
 		for i in ks.size():
-			out.append([Rect2(VIEW.end.x - 2.0 - (w + 2.0) * (i / rows + 1), 4.0 + (PICK_H - 1.0) * (i % rows), w, PICK_H - 2.0),
+			out.append([Rect2(VIEW.end.x - 2.0 - (w + 2.0) * (i / rows + 1), VIEW.position.y + 4.0 + (PICK_H - 1.0) * (i % rows), w, PICK_H - 2.0),
 				"pick:" + ks[i], Acts.CARDS[ks[i]]["name"]])
 	return out
 
@@ -1043,14 +1151,45 @@ func gear_hit(p: Vector2) -> String:
 ## The title's buttons: [rect, id, label] (no key letters here: Space, W
 ## and R still work).
 func title_buttons() -> Array:
-	var out := [[Rect2(122, 76, 140, 30), "cards", "CARDS"],
-		[Rect2(147, 112, 90, 16), "testing", "TESTING"],
-		[Rect2(147, 130, 90, 16), "weapons", "WEAPONS"]]
+	var s := screen()
+	var at := Vector2(s.x / 2.0, (s.y - 216.0) / 2.0)  # (the middle, and how far down)
+	var out := [[Rect2(at + Vector2(-70, 70), Vector2(140, 30)), "cards", "CARDS"],
+		[Rect2(at + Vector2(-45, 106), Vector2(90, 16)), "tutorial", "TUTORIAL"],
+		[Rect2(at + Vector2(-45, 124), Vector2(90, 16)), "testing", "TESTING"],
+		[Rect2(at + Vector2(-45, 142), Vector2(90, 16)), "weapons", "WEAPONS"]]
 	if not OS.has_feature("mobile"):
-		out.append([Rect2(147, 148, 90, 16), "raptor", "THE RAPTOR"])
-	out.append([Rect2(147, 166, 90, 16), "settings", "SETTINGS"])
-	out.append([Rect2(256, 190, 124, 20), "update", update_label()])
+		out.append([Rect2(at + Vector2(-45, 160), Vector2(90, 16)), "raptor", "THE RAPTOR"])
+	out.append([Rect2(at + Vector2(-45, 178), Vector2(90, 16)), "settings", "SETTINGS"])
+	out.append([Rect2(s.x - 128, s.y - 26, 124, 20), "update", update_label()])
 	return out
+
+
+## TESTING, before it starts: its toggles, START and BACK.
+func test_buttons() -> Array:
+	var s := screen()
+	var at := Vector2(s.x / 2.0 - 70.0, (s.y - 216.0) / 2.0)
+	return [[Rect2(at + Vector2(0, 50), Vector2(140, 18)), "test:health", "ENDLESS HEALTH"],
+		[Rect2(at + Vector2(0, 72), Vector2(140, 18)), "test:stamina", "ENDLESS STAMINA"],
+		[Rect2(at + Vector2(0, 94), Vector2(140, 18)), "test:cards", "FULL CARD SELECT"],
+		[Rect2(at + Vector2(0, 130), Vector2(140, 30)), "test:start", "START"],
+		[Rect2(8, s.y - 24, 64, 18), "back", "BACK" if not show_keys() else "ESC BACK"]]
+
+
+## Whether TESTING toggle id is on.
+func test_on(id: String) -> bool:
+	match id:
+		"test:health":
+			return endless["health"]
+		"test:stamina":
+			return endless["stamina"]
+		"test:cards":
+			return test_cards
+	return false
+
+
+## TESTING with FULL CARD SELECT: any one card picked from a list.
+func picks() -> bool:
+	return testing and test_cards
 
 
 func _hit(list: Array, p: Vector2) -> String:
@@ -1091,10 +1230,26 @@ func _press(p: Vector2) -> void:
 				_to_raptor()
 			"cards":
 				_start(true)
+			"tutorial":
+				tutorial = Tutorial.new()
+				_start(true)
 			"testing":
-				_start(true, true)
+				mode = "test"
 			"weapons":
 				_start(false)
+		return
+	if mode == "test":
+		match _hit(test_buttons(), p):
+			"test:health":
+				endless["health"] = not endless["health"]
+			"test:stamina":
+				endless["stamina"] = not endless["stamina"]
+			"test:cards":
+				test_cards = not test_cards
+			"test:start":
+				_start(true, true)
+			"back":
+				mode = "title"
 		return
 	if mode == "gear":
 		if touch:
@@ -1182,6 +1337,17 @@ func _press(p: Vector2) -> void:
 		duel.toggle_run()  # MOVE again: RUN, or WALK
 	elif b == "settings":
 		open_settings()
+	elif b == "tut:next":
+		if tutorial.step_k() == "end":
+			_to_title()
+		else:
+			tutorial.next(duel)
+	elif b.begins_with("tutwalk:"):
+		_set_walk(b.trim_prefix("tutwalk:"))
+	elif b == "confirm":
+		# (the bow: drawn while it's held, shot when let go)
+		if not _draw_bow(hover) and act(tool_k(), aim()):
+			aimed = false
 	elif b != "":
 		tool = b
 		aimed = false
@@ -1244,6 +1410,12 @@ func _key(k: int, echo: bool) -> void:
 			_start(false)
 		elif k == KEY_R:
 			_to_raptor()
+		return
+	if mode == "test":
+		if k == KEY_ESCAPE and not echo:
+			mode = "title"
+		elif (k == KEY_SPACE or k == KEY_ENTER) and not echo:
+			_start(true, true)
 		return
 	if mode == "gear":
 		if echo:

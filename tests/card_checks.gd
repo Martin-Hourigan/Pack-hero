@@ -518,7 +518,7 @@ func _taps() -> void:
 	check(m.world > still[0] and d.sparks[-1] != still[1] and d.numbers[-1] != still[2], "and so do they")
 	m.u = 1.0
 	m._to_title()
-	m._press(Vector2(192, 138))
+	m._press(Rect2(m.title_buttons().filter(func(b): return b[1] == "weapons")[0][0]).get_center())
 	check(m.mode == "gear" and not m.cards, "the smaller button: the weapons' gear screen")
 	m.begin()
 	check(not m.duel is CardDuel and m.card_buttons().is_empty(), "and the game as it was")

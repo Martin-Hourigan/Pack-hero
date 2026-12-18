@@ -894,6 +894,8 @@ func step() -> void:
 	for u in foes:
 		if not u.alive():
 			continue
+		if foe_data(u).get("still", false):
+			continue  # (the training dummy)
 		u.calm += 1
 		if u.calm >= int(foe_data(u)["calm"]):
 			u.taken = 0
@@ -1518,7 +1520,7 @@ func _light() -> void:
 	light = fixed_light.duplicate()
 	var kept := {}
 	for f in foes:
-		if f.alive() and f.pos.distance_to(hero.pos) <= LANTERNS_NEAR:
+		if f.alive() and f.light != "none" and f.pos.distance_to(hero.pos) <= LANTERNS_NEAR:
 			_glow(f.pos, Acts.LIGHTS[f.light], kept)
 	for l in dropped:
 		var left := burning(l)
@@ -1594,6 +1596,8 @@ func _fall_over() -> void:
 		bodies.append({"u": f, "clip": clip, "ang": ang, "pose": f.pose, "from": f.ang, "t": 0.0})
 		var side := f.pos + Vector2.from_angle(f.ang + PI / 2.0) * (_radius(f) + 1.5)
 		var to := side + Vector2.from_angle(f.ang + PI / 2.0 + 0.5) * 6.0
+		if f.light == "none":
+			continue
 		dropped.append({"k": f.light, "from": side, "at": to if _bare(to) else f.pos, "step": step_n,
 			"breaks": f.light == "lantern" and rng.randf() < float(Acts.DROPPED["breaks"])})
 
