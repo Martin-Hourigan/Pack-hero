@@ -345,7 +345,7 @@ static func draw_area(ci: CanvasItem, c: Vector2, rad: float, k: String, clock: 
 	var col := Color(Acts.AREAS[k]["col"]).lerp(FireArt.ASH, charred)
 	var small := rad < 12.0
 	match k:
-		"roots":
+		"roots", "vines":
 			# Crooked roots out from the middle, a few leaves on them.
 			var n := 7 if small else 13
 			for i in n:

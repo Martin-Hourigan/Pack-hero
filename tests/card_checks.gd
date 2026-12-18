@@ -368,7 +368,7 @@ func _run() -> void:
 				played[c["k"]] = true
 		if d.hero.idle():
 			d.hero.cur = d.shape("wait", d.hero.pos)
-		if d.hero.cur.get("label", "") == "WILD SHAPE":
+		if d.hero.cur.get("label", "") == "SHIFT BEETLE":
 			d.knight.cur = {"k": "wait", "b": 0, "steps": [{"ph": "wait"}, {"ph": "wait"}]}  # (let him finish)
 		d.step()
 		if d.every_card().size() != every.size():

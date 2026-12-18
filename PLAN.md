@@ -1579,3 +1579,55 @@ ASSUMED
 - AUTO is the default. PLACEHOLDER.
 - The view's 216x168 in portrait (so the columns, 216 tall, fit under it); 16 px either side of and between the columns.
 - The WEAPONS gear screen is only cut like the fight (its list may be clipped top and bottom).
+
+## LIGHT RENAMED ATTACK; FLASK TAKES TWO PRESSES (2026-12-18)
+
+DECIDED
+- The LIGHT button is called ATTACK.
+- The flask is too easy to drink by accident: it takes two presses.
+
+BUILT
+- CARD_TOOLS label ATTACK; BRIAR GRIP's text. (The action's key in code is still right:light; LIGHT BOW keeps its name.)
+- FLASK (button or T), with cards: the first press readies it (the button lit, saying DRINK?), the second drinks. Any other press or key puts it back. No flasks left: it doesn't ready.
+
+ASSUMED
+- Pressing FLASK again (not a tap on the field) is the second press, so it can't clash with walking by holding on the field.
+
+## TUTORIAL WORDING; SPELLS CHECKLIST; SKIP (2026-12-18)
+
+DECIDED
+- Tutorial lines reworded (no "he"; LIGHT is ATTACK; FLASK twice; CROUCH and the ways-to-walk lines as agreed).
+- Spells are named generically, with cards as examples: one SPELLS step, a button for each kind of spell to practise, or NEXT to move on. HEAVY and OAKEN SHIELD fold into it (MELEE, SHIELD).
+- Every step can be skipped.
+
+BUILT
+- tutorial.gd: STEPS walk, ways, run, look, attack, draw, roll, guard (puts an Oaken Shield in hand; done once GUARD's pressed with the shield up), wait, flask, spells, lock, crouch, new hand, end. SPELLS: melee (Heavy), area (Entangling Roots), on the hand (Fire), readied (Heavy Bolt), weapon (Bone Saber), shield (Oaken Shield), shape (Wild Shape): picking one puts its card in hand and says a line; ticked once it's played. Leaving the step turns back from Wild Shape.
+- SKIP on every step that isn't only showing something (those have NEXT). The box grows with what it says.
+
+ASSUMED
+- The kinds' own lines (MELEE: A BIG SWING AT AN ENEMY... etc.) are first wording. PLACEHOLDER.
+- SPIT (ranged, the beetle's) isn't its own kind: it comes with Wild Shape.
+
+## VINE SHOT; SHIFT BEETLE (2026-12-18)
+
+DECIDED
+- WILD SHAPE is called SHIFT BEETLE.
+- A druid ranged attack card so that kind can be practised without the beetle: VINE SHOT, which ensnares a single unit in vines.
+
+BUILT
+- Acts CARDS "vine shot" (target / attack, does "vine shot"); CARD_DOES (a card's own attack, not its weapon's: CardDuel.spec); SHOTS "vine shot" with ensnare "vines"; AREAS "vines" (small, holds, burns like roots). The one it hits gets vines grown round it, holding it.
+- Tutorial SPELLS: RANGED (Vine Shot).
+
+ASSUMED (PLACEHOLDER)
+- 15 stamina, wind 2 / swing 1 / rec 1, speed 18, range 100 (Spit's).
+- Vines: radius 8, 30 steps (roots: 22, 40). They catch fire like roots.
+- A reward card (common), not in the starting deck.
+- A shot blocked by a shield makes no patch.
+
+DECIDED (later the same day)
+- 25 damage. Single target: only the first one it hits is held, not anyone near. Ending on a wall or at its range, it makes a small patch there that grabs the nearest enemy in it.
+- The druid spits it from the mouth.
+
+BUILT
+- Vines carry "only" (the one they hold); a patch from a miss (Duel._landed, CardDuel override) has none until the nearest enemy in it is taken (each step, before burns).
+- druid.rig.json clip "spit": head drawn back, then thrown forward (torso with it). PLACEHOLDER motion.

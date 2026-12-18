@@ -241,8 +241,10 @@ func _wig(d: Duel, k: String) -> float:
 func _tools(d: Duel) -> void:
 	for b in main.buttons():
 		var id: String = b[1]
+		if id.begins_with("tut"):
+			continue  # (the tutorial's: _tutorial draws them)
 		var hand := id.trim_prefix("hand:") if id.begins_with("hand:") else ""
-		var picked: bool = main.tool == id or (hand != "" and main.hand_of(main.tool) == hand)
+		var picked: bool = main.tool == id or (hand != "" and main.hand_of(main.tool) == hand) or (id == "flask" and main.flask_ready)
 		var col: Color = Pal.INK if picked or main.held == id or (hand != "" and main.menu == hand) else Pal.DIM
 		if hand != "" and d.options(hand).has("backstab") and fmod(main.clock, 0.6) < 0.3:
 			col = Pal.INK  # a BACKSTAB to do: it flickers
@@ -722,17 +724,22 @@ func _settings() -> void:
 ## TUTORIAL: what to do now, over the top of the view (a line on what the
 ## WALK picked does, on the ways to walk), and its buttons (lit: the WALK).
 func _tutorial() -> void:
-	var r: Rect2 = main.TUT_AT
+	var r: Rect2 = main.tut_box()
 	draw_rect(r, Color(Pal.BG, 0.85))
 	draw_rect(r, Pal.DARK, false)
-	var lines := _wrap(main.tutorial.say(main.touch), r.size.x - 8.0)
-	if main.tutorial.step_k() == "ways":
-		lines.append(Tutorial.WAYS[main.walk])
+	var lines: Array = main.tutorial_lines()
+	var said: int = _wrap(main.tutorial.say(main.touch), main.TUT_AT.size.x - 8.0).size()
 	for j in lines.size():
-		Pal.text(self, r.position + Vector2(4, 3 + 8 * j), lines[j], LEAF if j == 2 else Pal.INK)
+		Pal.text(self, r.position + Vector2(4, 3 + 8 * j), lines[j], LEAF if j >= said else Pal.INK)
 	for b in main.tutorial_buttons():
-		var on: bool = b[1] == "tutwalk:" + main.walk
-		_button(b[0], b[2], Pal.INK if on or b[1] == "tut:next" else Pal.DIM, on)
+		var id: String = b[1]
+		var on: bool = id == "tutwalk:" + main.walk or id == "tutspell:" + main.tutorial.spell
+		_button(b[0], b[2], Pal.INK if on or id == "tut:next" else Pal.DIM, on)
+		if id.begins_with("tutspell:") and main.tutorial.practised.has(id.trim_prefix("tutspell:")):
+			# (practised: a tick at its right end)
+			var at: Vector2 = b[0].position + Vector2(b[0].size.x - 9, 9)
+			for q in [Vector2(0, 0), Vector2(1, 1), Vector2(2, 2), Vector2(3, 1), Vector2(4, 0), Vector2(5, -1), Vector2(6, -2)]:
+				draw_rect(Rect2(at + q, Vector2(1, 1)), LEAF)
 
 
 ## TESTING's toggles before it starts, each lit when on.

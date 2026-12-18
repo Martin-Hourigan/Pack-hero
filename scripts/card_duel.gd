@@ -30,7 +30,7 @@ extends Duel
 ## TESTING: there's no deck: he always has one card, the one picked (pick),
 ## and it's there again once it's been used; rooms give relics but no cards.
 ##
-## WILD SHAPE (Acts.BEETLE): for a while he's a beetle, with its own cards;
+## SHIFT BEETLE (Acts.BEETLE): for a while he's a beetle, with its own cards;
 ## the druid's are put aside (druid). "turn back" is the tool that ends it.
 
 var light_hits := 0  # LIGHTs that have hit since his last new hand
@@ -563,6 +563,8 @@ func spec(k: String) -> Dictionary:
 		hurl.erase("back")
 		return hurl
 	if c.is_empty():
+		if k.begins_with("right:") and Acts.CARD_DOES.has(k.trim_prefix("right:")):
+			return Acts.CARD_DOES[k.trim_prefix("right:")]
 		if not throws(k):
 			return super(k)
 		var th: Dictionary = super(k).duplicate()
@@ -1264,6 +1266,10 @@ func damage_type(by: Unit) -> String:
 
 func _hurt(v: Unit, by: Unit, d: int) -> void:
 	super(v, by, d)
+	var ens := String(Acts.SHOTS.get(String(flying.get("k", "")), {}).get("ensnare", ""))
+	if ens != "" and v.alive():
+		# (vines round the one it hit, holding it)
+		areas.append({"k": ens, "at": v.pos, "left": int(Acts.AREAS[ens]["steps"]), "fire": false, "r": area_r(ens), "only": v})
 	if by == hero and flying.has("coat"):
 		# The weapon he threw: the same as a hit with it in his hand.
 		if flying["coat"] != "":
@@ -1279,6 +1285,14 @@ func _hurt(v: Unit, by: Unit, d: int) -> void:
 	if String(hero.cur.get("k", "")) in ["right:light", "right:backstab"] and not hero.cur.has("drew"):
 		hero.cur["drew"] = true  # (once a swing)
 		_light_hit()
+
+
+## A shot that hit no one: VINE SHOT's vines where it ended, for the
+## nearest enemy in them (or the first to come in).
+func _landed(s: Dictionary) -> void:
+	var ens := String(Acts.SHOTS[s["k"]].get("ensnare", ""))
+	if ens != "" and s["by"] == hero:
+		areas.append({"k": ens, "at": s["p"], "left": int(Acts.AREAS[ens]["steps"]), "fire": false, "r": area_r(ens), "only": null})
 
 
 # ---------------------------------------------------------------- areas
@@ -1302,9 +1316,10 @@ func inside(a: Dictionary, u: Unit) -> bool:
 	return u.alive() and u.pos.distance_to(a["at"]) <= radius(a)
 
 
-## Whether roots hold enemy u where it is.
+## Whether roots hold enemy u where it is (vines: only the one they've got).
 func is_held(u: Unit) -> bool:
-	return u.side == "enemy" and areas.any(func(a): return Acts.AREAS[a["k"]].get("holds", false) and inside(a, u))
+	return u.side == "enemy" and areas.any(func(a): return Acts.AREAS[a["k"]].get("holds", false) and inside(a, u) \
+		and (not a.has("only") or a["only"] == u))
 
 
 func _walk(u: Unit, to: Vector2) -> void:
@@ -1416,6 +1431,14 @@ func torch_in(u: Unit) -> bool:
 
 ## A step of every area, before the burns do their damage.
 func _burn() -> void:
+	for a in areas:
+		if a.has("only") and a["only"] == null:
+			# (vines with no one yet: the nearest enemy in them)
+			var near: Unit = null
+			for f in foes:
+				if inside(a, f) and (near == null or f.pos.distance_to(a["at"]) < near.pos.distance_to(a["at"])):
+					near = f
+			a["only"] = near
 	var open := flames() if not areas.is_empty() or foes.any(func(f): return f.burns.has("poison")) else []
 	for a in areas:
 		# (a torch held: too high for roots and thorns, it lights only a poison cloud)

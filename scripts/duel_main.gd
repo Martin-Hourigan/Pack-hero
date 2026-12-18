@@ -88,12 +88,15 @@ const LAND_VIEW := Rect2(84, 0, 216, 216)
 ## ORIENTATION (SETTINGS): "auto" (as the phone's held; on PC the window's
 ## shape), "landscape", "portrait".
 var orient := "auto"
+## With cards, FLASK takes two presses: the first readies it (it says
+## DRINK?), the second drinks. Any other press puts it back.
+var flask_ready := false
 const ORIENTS := [["auto", "AUTO"], ["landscape", "LANDSCAPE"], ["portrait", "PORTRAIT"]]
 const DRAG := 6.0  # px a press moves before it's a drag (to look around)
 
 ## With cards: the always-there tools (key, tool, label) and every
 ## button's place.
-const CARD_TOOLS := [["W", "move", "MOVE"], ["R", "roll", "ROLL"], ["E", "right:light", "LIGHT"], ["T", "flask", "FLASK"], ["SPC", "wait", "WAIT"]]
+const CARD_TOOLS := [["W", "move", "MOVE"], ["R", "roll", "ROLL"], ["E", "right:light", "ATTACK"], ["T", "flask", "FLASK"], ["SPC", "wait", "WAIT"]]
 const CARD_KEYS := {KEY_W: "move", KEY_R: "roll", KEY_E: "right:light", KEY_T: "flask"}
 const CARD_PLACES := {"move": Rect2(4, 24, 76, 18), "roll": Rect2(4, 44, 76, 16), "right:light": Rect2(4, 62, 76, 18),
 	"guard": Rect2(4, 82, 76, 16), "flask": Rect2(4, 100, 76, 16), "wait": Rect2(4, 118, 76, 16),
@@ -856,6 +859,8 @@ func buttons() -> Array:
 		for t in CARD_TOOLS:
 			var id := _light_tool() if t[1] == "right:light" else String(t[1])
 			var label := "BACKSTAB" if id == "right:backstab" else String(t[2])
+			if id == "flask" and flask_ready:
+				label = "DRINK?"
 			if (duel as CardDuel).draws_bow(id):
 				label = "HEAVY SHOT"
 			out.append([CARD_PLACES[t[1]], id, label if not show_keys() else "%s %s" % [t[0], label]])
@@ -888,20 +893,39 @@ func buttons() -> Array:
 	return out
 
 
-## TUTORIAL: under what it says (TUT_AT), NEXT on a step that only shows
-## something (FINISH on the last), and on the ways to walk, one for each.
+## TUTORIAL: under what it says (tut_box), NEXT on a step that only shows
+## something (FINISH on the last), SKIP on the rest; on the ways to walk,
+## one for each; on the spells, one for each kind.
 var TUT_AT := Rect2(86, 2, 212, 26)
 func tutorial_buttons() -> Array:
 	var out := []
 	if tutorial == null:
 		return out
-	if tutorial.shown():
-		var last: bool = tutorial.step_k() == "end"
-		out.append([Rect2(TUT_AT.end.x - 54, TUT_AT.end.y + 3, 54, 16), "tut:next", "FINISH" if last else "NEXT"])
+	var box := tut_box()
+	var last: bool = tutorial.step_k() == "end"
+	out.append([Rect2(box.end.x - 54, box.end.y + 3, 54, 16), "tut:next", "FINISH" if last else ("NEXT" if tutorial.shown() else "SKIP")])
 	if tutorial.step_k() == "ways":
 		for j in WALKS.size():
-			out.append([Rect2(TUT_AT.position.x, TUT_AT.end.y + 3 + 18 * j, 100, 16), "tutwalk:" + WALKS[j][0], WALKS[j][1]])
+			out.append([Rect2(box.position.x, box.end.y + 3 + 18 * j, 100, 16), "tutwalk:" + WALKS[j][0], WALKS[j][1]])
+	if tutorial.step_k() == "spells":
+		for j in Tutorial.SPELLS.size():
+			var sp: Array = Tutorial.SPELLS[j]
+			out.append([Rect2(box.position.x + 74 * (j % 2), box.end.y + 3 + 18 * (j / 2), 72, 16), "tutspell:" + sp[0], sp[1]])
 	return out
+
+
+## TUTORIAL: what it says, a line each (the line under it last).
+func tutorial_lines() -> Array:
+	var lines := DuelHud._wrap(tutorial.say(touch), TUT_AT.size.x - 8.0)
+	var more: String = tutorial.more(walk)
+	if more != "":
+		lines.append_array(DuelHud._wrap(more, TUT_AT.size.x - 8.0))
+	return lines
+
+
+## TUTORIAL: its box, as tall as what it says.
+func tut_box() -> Rect2:
+	return Rect2(TUT_AT.position, Vector2(TUT_AT.size.x, 6.0 + 8.0 * tutorial_lines().size()))
 
 
 ## Whether CONFIRM's there: on the phone, something aimed.
@@ -1217,6 +1241,8 @@ func _start(with_cards: bool, to_test := false) -> void:
 
 
 func _press(p: Vector2) -> void:
+	var was_ready := flask_ready
+	flask_ready = false
 	if settings_open:
 		_settings_tap(_hit(settings_buttons(), p))
 		return
@@ -1328,7 +1354,7 @@ func _press(p: Vector2) -> void:
 		held = "wait"
 		_wait()
 	elif b == "flask":
-		act("flask", duel.hero.pos)
+		_flask(was_ready)
 	elif b == "turn back":
 		act("turn back", duel.hero.pos)
 	elif b == "new hand":
@@ -1342,6 +1368,8 @@ func _press(p: Vector2) -> void:
 			_to_title()
 		else:
 			tutorial.next(duel)
+	elif b.begins_with("tutspell:"):
+		tutorial.pick_spell(duel, b.trim_prefix("tutspell:"))
 	elif b.begins_with("tutwalk:"):
 		_set_walk(b.trim_prefix("tutwalk:"))
 	elif b == "confirm":
@@ -1468,15 +1496,26 @@ func _key(k: int, echo: bool) -> void:
 		_wait()
 
 
+## FLASK pressed: readied, or (readied already) drunk.
+func _flask(was_ready: bool) -> void:
+	if not cards or was_ready:
+		flask_ready = false
+		act("flask", duel.hero.pos)
+	elif (duel as CardDuel).flasks > 0:
+		flask_ready = true
+
+
 ## A key, with cards.
 func _card_key(k: int) -> void:
 	var d: CardDuel = duel
+	if CARD_KEYS.get(k, "") != "flask":
+		flask_ready = false
 	if CARD_KEYS.has(k):
 		var t: String = CARD_KEYS[k]
 		if t == "right:light":
 			t = _light_tool()
 		if t == "flask":
-			act(t, duel.hero.pos)
+			_flask(flask_ready)
 		elif t == "move" and tool == "move":
 			duel.toggle_run()
 		else:

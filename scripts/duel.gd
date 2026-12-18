@@ -2039,8 +2039,14 @@ func _fly() -> void:
 		if float(s["left"]) > 0.01:
 			keep.append(s)
 		else:
+			_landed(s)
 			gone.append(s)
 	shots = keep
+
+
+## A shot that's ended on a wall or at its range, hitting no one (CardDuel: VINE SHOT's vines).
+func _landed(_s: Dictionary) -> void:
+	pass
 
 
 

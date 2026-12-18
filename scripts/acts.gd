@@ -279,7 +279,7 @@ const BLEED := {"hits": 2, "beats": 8, "move": 1, "attack": 2}
 const DUEL_UNITS := {
 	"hero": {"label": "HERO", "hp": 200, "body": [[0.0, 4.0]], "art": "res://art/hero.rig.json", "scale": 1.0},
 	"druid": {"label": "DRUID", "hp": 200, "body": [[0.0, 4.0]], "art": "res://art/druid.rig.json", "scale": 1.0},
-	"beetle": {"label": "BEETLE", "hp": 200, "body": [[0.0, 6.0]], "art": "res://art/beast.rig.json", "scale": 1.5},  # (the druid, WILD SHAPE: his health)
+	"beetle": {"label": "BEETLE", "hp": 200, "body": [[0.0, 6.0]], "art": "res://art/beast.rig.json", "scale": 1.5},  # (the druid, SHIFT BEETLE: his health)
 	"knight": {"label": "KNIGHT", "hp": 600, "body": [[0.0, 8.0]], "art": "res://art/knight.rig.json", "scale": 1.0},
 	"soldier": {"label": "SOLDIER", "hp": 60, "body": [[0.0, 4.5]], "art": "res://art/soldier.rig.json", "scale": 1.0},
 	"spearman": {"label": "SPEARMAN", "hp": 70, "body": [[0.0, 4.5]], "art": "res://art/spearman.rig.json", "scale": 1.0},
@@ -506,6 +506,10 @@ const SHOTS := {
 	"thrown fire": {"speed": 14.0, "range": 100.0, "r": 2.5, "dmg": 10, "burn": "fire", "col": "#f4c252", "flame": true},
 	"thrown poison": {"speed": 14.0, "range": 100.0, "r": 2.5, "dmg": 5, "burn": "poison", "col": "#b98cc0", "flame": true},
 	"spit": {"speed": 18.0, "range": 100.0, "r": 2.0, "dmg": 35, "col": "#a6d867"},
+	# ensnare: the one it hits is held in that area (AREAS), grown round it.
+	# Only the one it hits is held (or, where it ends, the nearest in that
+	# little patch, or the first to walk in).
+	"vine shot": {"speed": 18.0, "range": 100.0, "r": 2.0, "dmg": 25, "col": "#6f9a45", "ensnare": "vines"},
 	"druid bolt": {"speed": 10.0, "range": 100.0, "r": 3.5, "dmg": 70, "col": "#a6d867"},
 	# fan: this many at once, `spread` degrees apart.
 	"poison dart": {"speed": 28.0, "range": 120.0, "r": 1.0, "dmg": 9, "burn": "poison", "col": "#b98cc0", "fan": 3, "spread": 8.0},
@@ -649,13 +653,14 @@ const CARDS := {
 	"light bow": {"name": "LIGHT BOW", "group": "weapon", "rarity": "common", "kind": "weapon", "walk": true, "steps": 5, "item": "light bow", "swings": 2, "st": 0, "hurl": "thrown bow"},
 	"ice dagger": {"name": "ICE DAGGER", "group": "weapon", "rarity": "common", "kind": "weapon", "walk": true, "steps": 3, "item": "ice dagger", "swings": 5, "st": 0, "hurl": "ice dagger",
 		"throw": {"light": "ice dagger", "heavy": "heavy ice dagger"}},
-	"wild shape": {"name": "WILD SHAPE", "group": "self", "kind": "shape", "clip": "cast_shape", "steps": 8, "st": 25, "pic": ["", 0]},
+	"wild shape": {"name": "SHIFT BEETLE", "group": "self", "kind": "shape", "clip": "cast_shape", "steps": 8, "st": 25, "pic": ["", 0]},
 	# The beetle's (no rarity: never offered).
 	"heavy snap": {"name": "HEAVY SNAP", "group": "melee", "kind": "attack", "does": "heavy", "pic": ["heavy", 3]},
 	"charge": {"name": "CHARGE", "group": "melee", "kind": "attack", "does": "charge", "pic": ["charge", 4]},
 	"spit": {"name": "SPIT", "group": "target", "kind": "attack", "does": "spit", "pic": ["spit", 3]},
+	"vine shot": {"name": "VINE SHOT", "group": "target", "rarity": "common", "kind": "attack", "does": "vine shot"},
 }
-## WILD SHAPE: the druid as a beetle for `steps` steps (or until he TURNS
+## SHIFT BEETLE: the druid as a beetle for `steps` steps (or until he TURNS
 ## BACK). All he had (cards, hand, weapon, shield, what's readied) is put
 ## aside as it was till then; he has these cards instead, dealt as at the
 ## start, and his wing cases stop `blocks` hits. His health, stamina and
@@ -678,10 +683,15 @@ const DRUID_NAMES := {"longsword": "BONE SABER", "claymore": "BONE GREATSWORD", 
 ## with `blast` blows up at once instead, for that much damage.
 const AREAS := {
 	"roots": {"r": 22.0, "steps": 40, "holds": true, "col": "#7a5836"},
+	"vines": {"r": 8.0, "steps": 30, "holds": true, "col": "#5e8a3a"},  # (VINE SHOT's, round the one it hit)
 	"thorns": {"r": 26.0, "steps": 80, "dmg": 4, "col": "#b98f58"},
 	"poison cloud": {"r": 26.0, "steps": 50, "burn": "poison", "blast": 90, "col": "#8e5c8e"},
 }
 const AREA_FIRE := 14
+## A card's attack that's its own, not its weapon's (CardDuel spec): "does" k.
+const CARD_DOES := {
+	"vine shot": {"clip": "spit", "wind": 2, "swing": 1, "rec": 1, "shot": "vine shot", "st": 15},
+}
 const AREA_RANGE := 100.0  # px: how far off he can grow one
 ## The deck he starts with.
 const DECK := ["heavy", "heavy", "heavy", "heavy", "shield", "shield", "roots", "roots", "fire", "fire", "wild shape"]
@@ -722,7 +732,7 @@ const RELICS := {
 	"oak heart": {"name": "OAK HEART", "rarity": "common", "does": "+40 HEALTH", "hp": 40},
 	"wind seed": {"name": "WIND SEED", "rarity": "common", "does": "+25 STAMINA", "stamina": 25},
 	"gourd": {"name": "SPARE GOURD", "rarity": "common", "does": "+1 FLASK", "flasks": 1},
-	"briar grip": {"name": "BRIAR GRIP", "rarity": "uncommon", "does": "LIGHT AND HEAVY HIT 20% HARDER", "hits": 1.2},
+	"briar grip": {"name": "BRIAR GRIP", "rarity": "uncommon", "does": "ATTACK AND HEAVY HIT 20% HARDER", "hits": 1.2},
 	"deep soil": {"name": "DEEP SOIL", "rarity": "uncommon", "does": "AREAS GROW 25% WIDER", "wider": 1.25},
 	"far branch": {"name": "FAR BRANCH", "rarity": "uncommon", "does": "AREAS REACH 50% FURTHER", "reach": 1.5},
 	"ironbark": {"name": "IRONBARK", "rarity": "uncommon", "does": "SHIELDS STOP 2 MORE HITS", "blocks": 2},
