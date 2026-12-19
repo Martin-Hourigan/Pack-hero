@@ -379,7 +379,12 @@ func free_run() -> bool:
 
 ## Running, the stamina a step takes.
 func run_cost() -> int:
-	return 0 if free_run() else int(Acts.HERO["run_st"])
+	return 0 if free_run() else run_st()
+
+
+## The stamina a running step takes.
+func run_st() -> int:
+	return int(Acts.HERO["run_st"])
 
 
 ## Walking or running; false (the bar wiggles) if he's too tired to run.
@@ -999,7 +1004,7 @@ func step() -> void:
 		var back := int(Acts.HERO["guard_back" if guard else "stamina_back"])
 		stamina = mini(stamina + back, stamina_max)
 	if paid:
-		stamina = maxi(stamina - int(Acts.HERO["run_st"]), 0)
+		stamina = maxi(stamina - run_st(), 0)
 		if stamina < run_cost():
 			run = false  # out of breath
 			wiggle["stamina"] = 0.4

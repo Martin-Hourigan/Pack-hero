@@ -544,6 +544,7 @@ func hero_pose(k: String, f: float, mirror: bool, parts := {}) -> Dictionary:
 		# The drake's head and tail; with no weapon card, claws for his dagger.
 		if out["head"]["part"] == "helm":  # (the chomp turns it on its side)
 			out["head"]["part"] = "drake_head"
+		out["head"]["pos"] = Vector2(out["head"]["pos"]) + Vector2(float(Acts.DRAKE["head forward"]), 0.0)
 		out["tail"]["vis"] = true
 		if weapon.is_empty():
 			out["claw_r"]["vis"] = true
@@ -718,7 +719,7 @@ static func is_bow(th: String) -> bool:
 
 ## The step he shoots on.
 func _shoots_on() -> int:
-	return int(spec("right:light")["wind"])
+	return int(spec("right:light")["wind"]) + int(Acts.CARD_STAMINA["wind"])
 
 
 ## Steps until it's shot, if he let go now.
@@ -933,7 +934,11 @@ func pose_for(u: Unit, st: Dictionary, a: Dictionary) -> Dictionary:
 
 
 func cost(k: String) -> int:
-	return super(k) if card_of(k).is_empty() else int(spec(k).get("st", 0))
+	return int(Acts.CARD_STAMINA["times"]) * (super(k) if card_of(k).is_empty() else int(spec(k).get("st", 0)))
+
+
+func run_st() -> int:
+	return int(Acts.CARD_STAMINA["times"]) * super()
 
 
 ## Anything but walking or waiting stops what he's casting.
@@ -952,6 +957,35 @@ func plan(k: String, at: Vector2) -> bool:
 
 
 func _plan(k: String, at: Vector2) -> bool:
+	if not _plan_one(k, at):
+		return false
+	_stand_after()
+	return true
+
+
+## An attack or a shot winds up and recovers longer (CARD_STAMINA wind / rec):
+## its first wind-up step and its last step each held that many more steps.
+func _stand_after() -> void:
+	var steps: Array = hero.cur.get("steps", [])
+	if not steps.any(func(s): return s.has("live") or s.has("shoot")):
+		return
+	var first := 0
+	for i in steps.size():
+		if steps[i].get("ph", "") == "wind":
+			first = i
+			break
+	var start: Dictionary = steps[first].duplicate()
+	for e in ["live", "shoot", "fwd", "dmg", "push", "drains", "burn", "safe"]:
+		start.erase(e)
+	start["ph"] = "wind"
+	for i in int(Acts.CARD_STAMINA["wind"]):
+		steps.insert(first, start.duplicate())
+	var end: Dictionary = steps[-1]
+	for i in int(Acts.CARD_STAMINA["rec"]):
+		steps.append({"ph": "rec", "clip": end.get("clip", ""), "frame": end.get("frame", 0), "mirror": end.get("mirror", false)})
+
+
+func _plan_one(k: String, at: Vector2) -> bool:
 	var c := card_of(k)
 	if c.is_empty():
 		if k.begins_with("card:") or k.begins_with("ready:"):

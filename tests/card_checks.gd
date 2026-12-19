@@ -86,6 +86,14 @@ func _run() -> void:
 	check(d.in_hand.size() == 3 and _all(d) == Acts.DECK.size(), "dealt 3, the rest in the deck")
 
 	d = _with([])
+	var st0 := d.stamina
+	d.plan("right:light", d.knight.pos)
+	var busy := 0
+	while not d.hero.idle() and busy < 30:
+		_one(d)
+		busy += 1
+	check(st0 - d.stamina <= 20 and d.hero.cur.is_empty() and busy == 3 + int(Acts.CARD_STAMINA["wind"]) + int(Acts.CARD_STAMINA["rec"]) and d.cost("right:light") == 20, "a dagger LIGHT: twice its stamina (20), winding up and recovering longer", "%d %d" % [d.cost("right:light"), busy])
+	d = _with([])
 	var hp := d.knight.hp
 	check(_play(d, "right:light") and d.knight.hp < hp and d.in_hand.size() == 1, "a LIGHT that hits draws one", str(d.in_hand.size()))
 	d = _with([], Vector2(-100, 0))
@@ -302,7 +310,7 @@ func _run() -> void:
 		var st := d.stamina
 		hp = d.knight.hp
 		d.plan("ready:0", d.knight.pos)
-		for i in int(Acts.CARD_RULES["wind"]):
+		for i in int(Acts.CARD_RULES["wind"]) + int(Acts.CARD_STAMINA["wind"]):
 			_one(d)
 			check(d.shots.is_empty(), k + ": still casting")
 		_one(d)
@@ -356,6 +364,7 @@ func _run() -> void:
 	for i in 3000:
 		d.hero.hp = d.hero.max_hp
 		d.knight.hp = d.knight.max_hp
+		d.stamina = d.stamina_max  # (not what this is about)
 		if d.hero.idle():
 			d.new_hand()
 			var ks := ["right:light", "right:light", "right:throw", "roll", "wait", "steer", "ready:0", "ready:1", "flame:throw", "flame:blade", "turn back"]
@@ -720,7 +729,7 @@ func _bow() -> void:
 		var hp := d.knight.hp
 		while d.shots.is_empty() and d.step_n - n < 60:
 			_one(d)
-		check(d.step_n - n == maxi(hold + 1, 10), "shot after its wind-up, or when he lets go", str(d.step_n - n))
+		check(d.step_n - n == maxi(hold + 1, 10 + int(Acts.CARD_STAMINA["wind"])), "shot after its wind-up, or when he lets go", str(d.step_n - n))
 		for i in 12:
 			_one(d)
 		did.append(hp - d.knight.hp)
@@ -766,7 +775,7 @@ func _bow() -> void:
 	var x := d.hero.pos.x
 	d.plan("card:101", d.knight.pos)
 	var safe := 0
-	for i in 9:
+	for i in 9 + int(Acts.CARD_STAMINA["wind"]) + int(Acts.CARD_STAMINA["rec"]):
 		if d.current(d.hero).get("safe", false):
 			safe += 1
 		_one(d)
@@ -781,7 +790,7 @@ func _bow() -> void:
 			d.stamina = 100
 			if dodging:
 				d.plan("card:101", d.knight.pos + Vector2(-100, 0))  # (away from him: back into his reach)
-				for i in 6:
+				for i in 6 + int(Acts.CARD_STAMINA["wind"]):
 					_one(d)
 			d.knight.cur = {}
 			d.start_attack("sweep", d.knight)
@@ -819,7 +828,7 @@ func _bow() -> void:
 		check(m.held == "draw" and d.drawing, "pressed: he draws it")
 		for i in 14:
 			m._step()
-		check(d.drawn == 7 and d.shots.is_empty(), "held: still drawn", str(d.drawn))
+		check(d.drawn == 7 - int(Acts.CARD_STAMINA["wind"]) and d.shots.is_empty(), "held: still drawn", str(d.drawn))
 		var up := InputEventMouseButton.new()
 		up.button_index = MOUSE_BUTTON_LEFT
 		m._unhandled_input(up)
@@ -1220,16 +1229,23 @@ func _runs() -> void:
 		d.toggle_run()
 		d.plan(way, Vector2(800, 80))
 		d.step()
-		check(is_equal_approx(d.hero.pos.x, 48.0) and d.stamina == 96, "running (%s): 8 px for 4 stamina" % way, "%s %d" % [d.hero.pos, d.stamina])
+		var r := d.run_st()
+		check(is_equal_approx(d.hero.pos.x, 48.0) and d.stamina == 100 - r, "running (%s): 8 px for %d stamina" % [way, r], "%s %d" % [d.hero.pos, d.stamina])
 		for i in 24:
 			if d.hero.idle():
 				d.plan(way, Vector2(800, 80))
 			d.step()
-		check(is_equal_approx(d.hero.pos.x, 240.0) and d.stamina == 0 and not d.run, "until it's gone (%s)" % way, "%s %d" % [d.hero.pos, d.stamina])
+		# (running till too little's left, then walking, getting it back)
+		var runs := 100 / r
+		var walks := 25 - runs
+		var back := int(Acts.HERO["stamina_back"])
+		check(is_equal_approx(d.hero.pos.x, 40.0 + runs * 8.0 + walks * 4.0) and d.stamina == 100 - runs * r + walks * back and not d.run, "until it's gone (%s)" % way, "%s %d" % [d.hero.pos, d.stamina])
+		var st := d.stamina
+		var px := d.hero.pos.x
 		if d.hero.idle():
 			d.plan(way, Vector2(800, 80))
 		d.step()
-		check(is_equal_approx(d.hero.pos.x, 244.0) and d.stamina == 4, "then he walks, getting it back (%s)" % way, "%s %d" % [d.hero.pos, d.stamina])
+		check(is_equal_approx(d.hero.pos.x, px + 4.0) and d.stamina == st + back, "then he walks, getting it back (%s)" % way, "%s %d" % [d.hero.pos, d.stamina])
 	var free := CardDuel.new(1, Acts.DECK, {"area": Rect2(0, 0, 900, 160), "start": Vector2(40, 80), "foes": [{"k": "archer", "at": Vector2(890, 10)}]})
 	free.foes[0].cur = free._act("stagger", range(200).map(func(_i): return {"ph": "stagger"}))
 	free.stamina = 50
@@ -1526,8 +1542,14 @@ func _drake() -> void:
 		var on := d.plan("flame:blade", d.hero.pos)
 		_go(d)
 		var put := d.coat
-		_play(d, c[1])
-		check(on and put == c[0] and d.knight.burns.has(c[0]) and d.coat == "", "%s on him: the %s puts it on" % [c[0], "claw swipe" if c[1] == "right:light" else "chomp"], "%s %s %s" % [on, put, d.knight.burns])
+		d.plan(c[1], d.knight.pos)
+		var got := false
+		for i in 20:
+			if d.hero.idle():
+				break
+			_one(d)
+			got = got or d.knight.burns.has(c[0])
+		check(on and put == c[0] and got and d.coat == "", "%s on him: the %s puts it on" % [c[0], "claw swipe" if c[1] == "right:light" else "chomp"], "%s %s %s" % [on, put, d.knight.burns])
 	d.weapon = {"n": 999, "k": "saber"}
 	d._hold_item(Acts.CARDS["saber"]["item"])
 	check(d.spec("right:light").get("blade", "") != "claw_r", "with a weapon card: its own attack")

@@ -1651,6 +1651,7 @@ DECIDED
 - A shift card, SHIFT DRAKE: a halfway dragon form. The druid gets a drake's head and tail and keeps his arms, body and all his cards.
 - With no weapon card in his hand, ATTACK becomes a claw swipe and HEAVY a big chomp.
 - A held flame or poison is breathed from the drake's mouth instead of thrown, as a cone, doing a bit more damage.
+- (2026-12-19, after v0.41) The drake head sits further forward by default; the claw swipe and chomp lunge at least double (4 -> 8 px).
 - (2026-12-19) A strike with something put on it reaches further: any weapon, and the drake's claws and jaws.
 - (2026-12-19) Light: a fire breath lights up round it while it's drawn, and so does a strike with fire put on it, any weapon or the drake's, as it strikes.
 - (2026-12-19) With no weapon card, a fire or poison put on (or any other coating) carries over to the claw swipe and the chomp. Nothing burning on the claws or mouth while walking about (too much): a small flare as the strike happens.
@@ -1672,6 +1673,17 @@ BUILT
 - Acts.DRAKE; the card's "form": "drake"; CARD_DOES "claw swipe" / "chomp" (their own blade: claw_r, head); the hand cards' "breath" (SHOTS "breath fire" / "breath poison", with "wedge"; CardDuel._breathe / in_wedge, DuelView._breaths).
 - CardDuel: drake_left, is_drake(), shifted(); spec swaps ATTACK/HEAVY and the flame's throw; hero_pose swaps the head's part, shows the tail and claws, hides the dagger.
 - A coating needed no rule change (it goes on his next melee hit, which the claw swipe and chomp are); nothing is drawn on him for it; DuelView._flare draws a small burst and lick of flame (or poison) at the claw or snout where the strike ends, over everyone, for the strike's step and the next (the strike's "flare", set when it starts). The hand still runs along where the dagger would be while putting it on (ASSUMED, fine for now).
+- Acts.DRAKE "head forward" 2.5 px (PLACEHOLDER): hero_pose moves the head node forward in every pose, the chomp's included. CARD_DOES claw swipe / chomp "lunge" 8.
 - Reach: Acts.COAT "reach" 4 px (PLACEHOLDER). While a strike with something on it goes (its "flare"), Duel.blade pushes every point of the blade 4 px out from him (CardDuel.reach_more), so the hit and its sweep reach further; nothing drawn changes. The aim preview before the strike starts still shows the plain reach (ASSUMED: fine for now).
 - Light: Acts.LIGHTS "breath" (lit 26, dim 56, PLACEHOLDER) shone halfway along the wedge, shrinking to nothing over BREATH_STEPS; a fire strike shines LIGHTS "flame" from him for the strike's step and the next (CardDuel.flaring(), from the strike's "flare", now set for any LIGHT/HEAVY/backstab with something on it). Poison gives none. On screen the change is as slight as the flame in his hand's.
 - druid.rig.json: parts drake_head, drake_head_tilt, drake_head_side, drake_jaw, drake_tail, drake_claw; nodes tail, claw_r, jaw (hidden unless shown); clips claw, chomp.
+
+STAMINA DOUBLED, ATTACKS WIND UP AND RECOVER LONGER (2026-12-19, changed 2026-12-20)
+DECIDED
+- Double every stamina cost, and a bigger time in between attacks (five dagger attacks at full speed went by in about a second).
+- 2026-12-20: not a gap at the end; instead 1 more wind-up step and 1 more recovery step on every attack.
+ASSUMED (PLACEHOLDER)
+- Acts.CARD_STAMINA {"times": 2, "wind": 1, "rec": 1}, CARDS mode only: costs are times 2 (attacks, shots, roll, running, cards), not the entries themselves, so the WEAPONS mode is as it was.
+- Every attack or shot (a step with "live" or "shoot"): the extra wind-up step holds its first wind-up pose, the extra recovery step holds its last pose. Readied casts, the breath, throws and bows too; the bow takes 1 more step to come all the way back.
+BUILT
+- CardDuel.cost and run_st (Duel.run_st, new) times CARD_STAMINA times; CardDuel._plan adds the steps (_stand_after) to whatever it starts; _shoots_on counts the extra wind-up. Tests: running works its numbers out from run_st; the long random fight keeps his stamina full.

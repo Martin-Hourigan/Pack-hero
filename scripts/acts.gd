@@ -619,6 +619,8 @@ const SHIELD_BURN := 3
 ## The bow held drawn (the aim held down): its damage goes up to
 ## `times` over `steps` steps.
 const DRAW := {"steps": 8, "times": 2.0}
+## CARDS mode: everything that takes stamina takes `times` what its entry says (attacks, shots, rolls, running, cards), and every attack or shot takes `wind` more steps to wind up (holding its first wind-up pose) and `rec` more to recover (holding its last pose). PLACEHOLDER.
+const CARD_STAMINA := {"times": 2, "wind": 1, "rec": 1}
 ## An enemy that's poisoned and alight at once goes up: dmg to everyone (the
 ## druid too) within r px of it, its poison used up; one poisoned that's
 ## caught in it goes up too.
@@ -681,8 +683,9 @@ const BEETLE := {"steps": 120, "blocks": 3, "extra": 100,
 ## his cards. With no weapon card in his hand, ATTACK is `light` and HEAVY
 ## `heavy` (CARD_DOES); a flame in his hand is breathed from the mouth (the
 ## card's "breath", a wedge) instead of thrown. Played again as a drake,
-## the time starts over. The tail is only for show. PLACEHOLDER numbers.
-const DRAKE := {"steps": 120, "light": "claw swipe", "heavy": "chomp", "breath": {"clip": "spit", "wind": 2, "swing": 1, "rec": 1, "st": 0}}
+## the time starts over. The tail is only for show. `head forward`: px the
+## head sits further forward than his own. PLACEHOLDER numbers.
+const DRAKE := {"steps": 120, "head forward": 2.5, "light": "claw swipe", "heavy": "chomp", "breath": {"clip": "spit", "wind": 2, "swing": 1, "rec": 1, "st": 0}}
 ## What the druid calls what he's holding.
 const DRUID_NAMES := {"longsword": "BONE SABER", "claymore": "BONE GREATSWORD", "pike": "THORN PIKE"}
 ## What grows on the ground: r px round, for `steps` steps. holds: enemies
@@ -707,8 +710,8 @@ const AREA_FIRE := 14
 const CARD_DOES := {
 	"vine shot": {"clip": "spit", "wind": 2, "swing": 1, "rec": 1, "shot": "vine shot", "st": 15},
 	# SHIFT DRAKE's, with no weapon card: the claws on his hand, the head's jaws.
-	"claw swipe": {"clip": "claw", "wind": 1, "swing": 1, "rec": 1, "live": [1], "lunge": 4.0, "dmg": 15, "st": 10, "blade": "claw_r"},
-	"chomp": {"clip": "chomp", "wind": 2, "swing": 1, "rec": 2, "live": [1], "lunge": 4.0, "dmg": 30, "st": 20, "blade": "head"},
+	"claw swipe": {"clip": "claw", "wind": 1, "swing": 1, "rec": 1, "live": [1], "lunge": 8.0, "dmg": 15, "st": 10, "blade": "claw_r"},
+	"chomp": {"clip": "chomp", "wind": 2, "swing": 1, "rec": 2, "live": [1], "lunge": 8.0, "dmg": 30, "st": 20, "blade": "head"},
 }
 const AREA_RANGE := 100.0  # px: how far off he can grow one
 ## The deck he starts with.
