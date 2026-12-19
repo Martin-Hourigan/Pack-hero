@@ -1430,9 +1430,10 @@ func sees_body(a: Unit, b: Unit) -> bool:
 	return los(a.pos, b.pos, CROUCH_SIGHT_STOPS if a.crouch else SIGHT_STOPS, skip)
 
 
-## Whether u is low: crouching, or one that always is (a dog, a rat).
+## Whether u is low: crouching, or one that always is (a dog, a rat, the
+## beetle).
 func is_low(u: Unit) -> bool:
-	return u.crouch or (u.side == "enemy" and foe_data(u).get("low", false))
+	return u.crouch or u.data().get("low", false) or (u.side == "enemy" and foe_data(u).get("low", false))
 
 
 ## Where the hero last saw each enemy: kept once it's out of sight, until
@@ -1857,7 +1858,21 @@ func blade(u: Unit, pose: Dictionary, p: Vector2, a: float, node := "blade") -> 
 	var polys := []
 	for e in RigArt.geometry(art(u), Transform2D(a, Vector2(s, s), 0.0, p), {"pose": pose, "only": [node]}):
 		polys.append_array(e["polys"])
+	var more := reach_more(u)
+	if more > 0.0:
+		# (every point of it pushed out from him: it reaches that much further)
+		for i in polys.size():
+			var poly: PackedVector2Array = polys[i]
+			for j in poly.size():
+				poly[j] += (poly[j] - p).normalized() * more
+			polys[i] = poly
 	return polys
+
+
+## px further u's blade reaches than it looks (CardDuel: a strike with
+## something put on it).
+func reach_more(_u: Unit) -> float:
+	return 0.0
 
 
 ## The ground u's blade sweeps over going from pose a (at pa, facing aa) to

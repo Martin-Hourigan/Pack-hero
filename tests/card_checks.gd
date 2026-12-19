@@ -35,6 +35,7 @@ func _process(_dt: float) -> bool:
 		_day()
 		_taps()
 		_beetle()
+		_drake()
 		print("DONE fails=%d" % fails)
 		quit(1 if fails > 0 else 0)
 	return false
@@ -1351,6 +1352,17 @@ func _cover() -> void:
 			for i in 8:
 				d._fly()
 			check((d.hero.hp == hp) == (crouched and near), "an arrow: %s, %s the wall" % ["crouching" if crouched else "standing", "just behind" if near else "well back from"])
+	# The beetle's low, standing too.
+	var d := CardDuel.new(1, Acts.DECK, {"area": Rect2(0, 0, 300, 160), "start": Vector2(90, 80),
+		"low walls": [Rect2(100, 60, 8, 40)], "foes": [{"k": "archer", "at": Vector2(180, 80)}]})
+	d._become()
+	var hp: int = d.hero.hp + d.hero.extra
+	d.foes[0].ang = PI
+	check(not d.sees_body(d.foes[0], d.hero), "the beetle: hidden just behind a low wall")
+	d._shoot("arrow", "", d.foes[0])
+	for i in 8:
+		d._fly()
+	check(d.hero.hp + d.hero.extra == hp, "the beetle: an arrow, just behind the wall")
 
 
 ## The sun, shadows, skylights and windows.
@@ -1471,3 +1483,95 @@ func _beetle() -> void:
 	check(d.hero.kind == "beetle", "still a beetle a step before the end")
 	_play(d, "wait")
 	check(d.hero.kind == "druid", "then he isn't")
+
+## SHIFT DRAKE: the head and tail, his own cards, claws, chomp, breath.
+func _drake() -> void:
+	var d := _with(["shift drake", "fire", "heavy"])
+	check(_play(d, "card:100") and d.is_drake() and d.hero.kind == "druid" and d.in_hand.size() == 2, "SHIFT DRAKE: his own cards still")
+	check(d.hero.pose["head"]["part"] == "drake_head" and d.hero.pose["tail"]["vis"] and d.hero.pose["claw_r"]["vis"] and not d.hero.pose["dg_blade_r"]["vis"], "the drake's head, tail and claws")
+	d.knight.ang = PI
+	d.knight.aware = true
+	for c in [["right:light", 15], ["card:102", 30]]:
+		d.stamina = 100
+		var hp := d.knight.hp
+		_play(d, c[0])
+		check(hp - d.knight.hp == c[1], "%s: %d" % ["claw swipe" if c[0] == "right:light" else "chomp", c[1]], str(hp - d.knight.hp))
+	_play(d, "card:101")
+	d.hero.pos = d.knight.pos + Vector2(-30, 0)
+	var hp2 := d.knight.hp
+	check(d.plan("flame:throw", d.knight.pos), "BREATHE")
+	var shot := false
+	var burnt := false
+	var burns := 0
+	for i in 8:
+		_one(d)
+		shot = shot or not (d.shots + d.gone).is_empty()
+		if d.knight.burns.has("fire"):
+			burnt = true
+			burns += 1
+		d.knight.burns = {}
+	var hurt := hp2 - d.knight.hp
+	check(not shot and d.flame.is_empty() and burnt and burns == 1 and hurt == 13 + int(Acts.BURNS["fire"]["dmg"]), "a wedge, no shots: hurt him once, alight", str(hurt))
+	d.flame = {"n": 998, "k": "fire"}
+	d.hero.pos = d.knight.pos + Vector2(-60, 0)
+	hp2 = d.knight.hp
+	d.plan("flame:throw", d.knight.pos)
+	_go(d)
+	check(d.knight.hp == hp2, "out of its reach: nothing", str(hp2 - d.knight.hp))
+	d.hero.pos = d.knight.pos + Vector2(-18, 0)
+	for c in [["fire", "right:light"], ["poison", "right:heavy"]]:
+		d.flame = {"n": 997, "k": c[0]}
+		d.stamina = 100
+		d.knight.burns = {}
+		var on := d.plan("flame:blade", d.hero.pos)
+		_go(d)
+		var put := d.coat
+		_play(d, c[1])
+		check(on and put == c[0] and d.knight.burns.has(c[0]) and d.coat == "", "%s on him: the %s puts it on" % [c[0], "claw swipe" if c[1] == "right:light" else "chomp"], "%s %s %s" % [on, put, d.knight.burns])
+	d.weapon = {"n": 999, "k": "saber"}
+	d._hold_item(Acts.CARDS["saber"]["item"])
+	check(d.spec("right:light").get("blade", "") != "claw_r", "with a weapon card: its own attack")
+	check(d.plan("turn back", d.hero.pos), "TURN BACK")
+	_go(d)
+	check(not d.is_drake() and d.hero.pose["head"]["part"] == "helm" and not d.hero.pose["tail"]["vis"], "himself again")
+	# A strike with something on it reaches further (here: the dagger).
+	var miss := 0
+	for off in range(14, 50):
+		var dd := _with([], Vector2(-off, 0))
+		var h := dd.knight.hp
+		_play(dd, "right:light")
+		if dd.knight.hp == h:
+			miss = off
+			break
+	var dc := _with([], Vector2(-(miss + 2), 0))
+	dc.coat = "fire"
+	var hc := dc.knight.hp
+	_play(dc, "right:light")
+	check(miss > 0 and dc.knight.hp < hc, "with fire on it, a strike reaches further", "missed from %d" % miss)
+	# Their light, at night.
+	for what in ["breath", "strike", "weapon strike"]:
+		d = CardDuel.new(1, Acts.DECK, Acts.MAP)
+		for f in d.foes:
+			f.pos = d.hero.pos + Vector2(3000, 0)
+		d.drake_left = 0 if what == "weapon strike" else 100
+		d.flame = {"n": 997, "k": "fire"}
+		d.hero.ang = 0.0
+		if what != "breath":
+			d.plan("flame:blade", d.hero.pos)
+			_go(d)
+		var spot := d.hero.pos + (Vector2(45, 0) if what == "breath" else Vector2.ZERO)
+		d.time = 0.0
+		d._light()
+		var dark := d.light_at(spot)
+		var bright := 0
+		d.plan("flame:throw" if what == "breath" else "right:light", d.hero.pos + Vector2(40, 0))
+		for i in 10:
+			d.time = 0.0
+			d.step()
+			bright = maxi(bright, d.light_at(spot))
+		check(dark < 2 and bright == 2, "a fire %s lights up" % what, "%d %d" % [dark, bright])
+	d = _with(["shift drake"])
+	_play(d, "card:100")
+	d.drake_left = 1
+	_one(d)
+	check(not d.is_drake(), "it runs out")

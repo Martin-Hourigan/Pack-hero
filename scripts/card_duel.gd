@@ -32,6 +32,8 @@ extends Duel
 ##
 ## SHIFT BEETLE (Acts.BEETLE): for a while he's a beetle, with its own cards;
 ## the druid's are put aside (druid). "turn back" is the tool that ends it.
+## SHIFT DRAKE (Acts.DRAKE): for a while he has a drake's head and tail
+## (drake_left), keeping his cards; "turn back" ends that too.
 
 var light_hits := 0  # LIGHTs that have hit since his last new hand
 var drawing := false  # he's holding the bow drawn (aim_bow, loose)
@@ -56,6 +58,7 @@ var cast := {}
 
 var druid := {}  # as a beetle: all of the druid's that's put aside (ASIDE) ({} = he's himself)
 var beetle_left := 0  # steps he's a beetle for
+var drake_left := 0  # steps he has the drake's head for (0 = he hasn't)
 var testing := false
 var endless_stamina := false  # (TESTING, in SETTINGS)
 var picked := {"druid": "heavy", "beetle": "heavy snap"}  # TESTING: the card he has, as each
@@ -73,6 +76,8 @@ var boss_down := false  # the boss is dead: his rewards, then the next floor
 
 var areas: Array = []  # {k (Acts.AREAS), at, left (steps), fire (it's burning)}
 
+const BREATH_STEPS := 7  # how long SHIFT DRAKE's breath is drawn (and lights, fire)
+var breaths: Array = []  # {k, at (the mouth), ang, step, by}: SHIFT DRAKE's, lately (to draw)
 var blasts: Array = []  # {at, r, step (when), cells, far}: gone off lately (to draw, and lighting things up)
 
 var _not_blade := false  # what's hitting now is a shot or a blast, not his blade
@@ -137,8 +142,27 @@ func hero_kind() -> String:
 	return "druid" if druid.is_empty() else "beetle"
 
 
+## Whether he has the drake's head now (SHIFT DRAKE).
+func is_drake() -> bool:
+	return drake_left > 0 and druid.is_empty()
+
+
+## Whether he's shifted (beetle or drake), so he can TURN BACK.
+func shifted() -> bool:
+	return not druid.is_empty() or is_drake()
+
+
+## SHIFT DRAKE: the drake's head and tail (again: the time starts over).
+func _drake() -> void:
+	var was := is_drake()
+	drake_left = int(Acts.DRAKE["steps"])
+	if not was:
+		_changed_shape()
+
+
 ## He's the beetle now.
 func _become() -> void:
+	drake_left = 0
 	for k in ASIDE:
 		druid[k] = get(k)
 	deck = []
@@ -516,6 +540,16 @@ func hero_pose(k: String, f: float, mirror: bool, parts := {}) -> Dictionary:
 	if not druid.is_empty():
 		return _beetle_pose(k, f)
 	var out := super(k, f, mirror, parts)
+	if is_drake():
+		# The drake's head and tail; with no weapon card, claws for his dagger.
+		if out["head"]["part"] == "helm":  # (the chomp turns it on its side)
+			out["head"]["part"] = "drake_head"
+		out["tail"]["vis"] = true
+		if weapon.is_empty():
+			out["claw_r"]["vis"] = true
+			for n in Acts.ITEMS[item_key("right")]["nodes"]:
+				if out.has(n + "_r"):
+					out[n + "_r"]["vis"] = false
 	# The bow swung: gripped by its end.
 	out["bow_swung"]["vis"] = is_bow(item_key("right")) and k.begins_with("qs_")
 	if out["bow_swung"]["vis"]:
@@ -563,6 +597,8 @@ func spec(k: String) -> Dictionary:
 		hurl.erase("back")
 		return hurl
 	if c.is_empty():
+		if is_drake() and weapon.is_empty() and k in ["right:light", "right:heavy"]:
+			return Acts.CARD_DOES[Acts.DRAKE[k.trim_prefix("right:")]]
 		if k.begins_with("right:") and Acts.CARD_DOES.has(k.trim_prefix("right:")):
 			return Acts.CARD_DOES[k.trim_prefix("right:")]
 		if not throws(k):
@@ -577,6 +613,9 @@ func spec(k: String) -> Dictionary:
 		var fl: Dictionary = Acts.HAND_THROW.duplicate()
 		if k == "flame:throw":
 			fl["shot"] = t["throw"]
+			if is_drake():
+				fl = Acts.DRAKE["breath"].duplicate()
+				fl["shot"] = t["breath"]
 		return fl
 	if k.begins_with("ready:"):
 		var s: Dictionary = Acts.ITEMS[t["item"]]["does"][t["does"]].duplicate()
@@ -609,7 +648,7 @@ func steps_of(k: String) -> int:
 
 func shape(k: String, at: Vector2) -> Dictionary:
 	if k == "turn back":
-		return {} if druid.is_empty() else _act(k, [{"ph": "change", "turn back": true}])
+		return {} if not shifted() else _act(k, [{"ph": "change", "turn back": true}])
 	var c := card_of(k)
 	if c.is_empty():
 		var b := super(k, at)
@@ -709,20 +748,20 @@ func power() -> float:
 	return lerpf(1.0, float(Acts.DRAW["times"]), clampf((drawn - 1.0) / float(Acts.DRAW["steps"]), 0.0, 1.0))
 
 
-## Throwing the flame at `at`, with the left hand.
+## Throwing the flame at `at`, with the left hand (a drake: breathing it).
 func _throwing(k: String, at: Vector2) -> Dictionary:
 	if target != null:
 		at = target.pos
 	var steps := []
-	for st in attack_steps(Acts.HAND_THROW):
+	for st in attack_steps(Acts.DRAKE["breath"] if is_drake() else Acts.HAND_THROW):
 		st.erase("track")
-		st["mirror"] = true
+		st["mirror"] = not is_drake()
 		if st["ph"] == "act":
-			st["shoot"] = data(flame)["throw"]
+			st["shoot"] = data(flame)["breath" if is_drake() else "throw"]
 		steps.append(st)
 	steps[0]["face"] = (at - hero.pos).angle() if at.distance_to(hero.pos) > 0.5 else hero.ang
 	var a := _act(k, steps)
-	a["label"] = "THROW"
+	a["label"] = "BREATHE" if is_drake() else "THROW"
 	a["left hand"] = true  # (no shield in it meanwhile)
 	return a
 
@@ -1030,6 +1069,9 @@ func step() -> void:
 				if last.has(e):
 					st[e] = last[e]
 	blasts = blasts.filter(func(b): return step_n - int(b["step"]) < Acts.BLAST_STEPS)
+	if coat != "" and String(hero.cur.get("k", "")) in ["right:light", "right:heavy", "right:backstab"] and not hero.cur.has("flare"):
+		hero.cur["flare"] = coat  # (lit, and drawn, as it strikes: the coat is gone once it hits)
+	breaths = breaths.filter(func(b): return step_n - int(b["step"]) < BREATH_STEPS)
 	super()
 	if drawing:
 		if hero.cur.get("drawn", false):
@@ -1065,7 +1107,17 @@ func step() -> void:
 		readied[int(st["empties"])] = {}
 	if st.has("shape") and hero.alive():
 		_use(st["shape"])
-		_become()
+		if data(st["shape"]).get("form", "") == "drake":
+			_drake()
+		else:
+			_become()
+	elif is_drake():
+		drake_left -= 1
+		if hero.alive() and (st.has("turn back") or (drake_left <= 0 and hero.idle())):
+			drake_left = 0
+			_changed_shape()
+		elif drake_left <= 0:
+			drake_left = 1  # (ends once he's done what he's doing)
 	elif not druid.is_empty():
 		beetle_left -= 1
 		if guard and guard_spec().is_empty():
@@ -1217,6 +1269,10 @@ func _shoot(k: String, unload: String, u: Unit = null) -> void:
 		s["light"] = true
 	if s["by"] == hero and Acts.SHOTS[k].get("flame", false):
 		_spend_flame()
+	if Acts.SHOTS[k].has("wedge"):
+		shots.pop_back()
+		_breathe(k, s["by"])
+		return
 	if s["by"] == hero and Acts.SHOTS[k].get("thrown", false):
 		s["coat"] = coat
 		coat = ""
@@ -1237,6 +1293,70 @@ func _shoot(k: String, unload: String, u: Unit = null) -> void:
 		one["p"] = shot_from(s["by"], one["ang"])
 		one["from"] = one["p"]
 		shots.append(one)
+
+
+## SHIFT DRAKE's breath k from u's mouth: a wedge of it ahead, everyone in
+## it (and not behind a wall from the mouth) hurt and set burning at once,
+## and what's growing in it set alight (fire).
+func _breathe(k: String, u: Unit) -> void:
+	var sp: Dictionary = Acts.SHOTS[k]
+	var b := {"k": k, "at": shot_from(u, u.ang), "ang": u.ang, "step": step_n, "by": u}
+	breaths.append(b)
+	var was := _not_blade
+	var fl := flying
+	_not_blade = true
+	flying = {"k": k}
+	for v in units:
+		if v.side == u.side or not v.alive():
+			continue
+		var p := in_wedge(b, v)
+		if p == Vector2.INF:
+			continue
+		if guarding(v).get("arrows", false) and blocks(v, p):
+			_blocked(p)
+			continue
+		_hurt(v, u, int(sp["dmg"]))
+		if v.alive():
+			v.burns[sp["burn"]] = int(Acts.BURNS[sp["burn"]]["steps"])
+	_not_blade = was
+	flying = fl
+	if sp["burn"] == "fire":
+		for a in areas:
+			if in_wedge(b, null, a["at"], radius(a)) != Vector2.INF:
+				ignite(a)
+
+
+## Where breath b reaches v (or the round of r px at p): the nearest of it
+## inside the wedge, nothing in the way from the mouth; INF: it doesn't.
+func in_wedge(b: Dictionary, v: Unit, p := Vector2.ZERO, r := 0.0) -> Vector2:
+	var sp: Dictionary = Acts.SHOTS[b["k"]]
+	var half := deg_to_rad(float(sp["wedge"])) / 2.0
+	var at: Vector2 = b["at"]
+	var rounds: Array = [[p, r]] if v == null else v.body()
+	for c in rounds:
+		var to: Vector2 = c[0] - at
+		var d := to.length()
+		var off := absf(angle_difference(float(b["ang"]), to.angle()))
+		# (the near edge of the round, and how far round it reaches sideways)
+		var near := maxf(d - float(c[1]), 0.0)
+		var side := asin(clampf(float(c[1]) / maxf(d, 0.01), 0.0, 1.0))
+		if near > float(sp["range"]) or off > half + side:
+			continue
+		var q: Vector2 = at + to.normalized() * near if d > 0.01 else at
+		if _walled(at, q, float(b["ang"]), b["by"]):
+			continue
+		return q
+	return Vector2.INF
+
+
+## Whether a wall, a pillar or a closed door (or a low wall someone low is
+## just behind) is between a and q.
+func _walled(a: Vector2, q: Vector2, ang: float, by: Unit) -> bool:
+	for i in range(1, 9):
+		var x := a.lerp(q, i / 8.0)
+		if not open_at(x) or covered(x, ang, by):
+			return true
+	return false
 
 
 ## The angles shot k goes off at, round where it's aimed (a fan of darts).
@@ -1485,12 +1605,39 @@ func _burn() -> void:
 	super()
 
 
-## What's burning lights up round it: ground, blasts, fire in his hand (not
-## poison).
+func reach_more(u: Unit) -> float:
+	return float(Acts.COAT["reach"]) if u == hero and hero.cur.get("flare", "") != "" else 0.0
+
+
+## What a strike with something put on it has on it, while it strikes (the
+## step shown and the one after): "" if none.
+func flaring() -> String:
+	var fl := String(hero.cur.get("flare", ""))
+	var b := int(hero.cur.get("b", 0))
+	var steps: Array = hero.cur.get("steps", [])
+	if fl == "" or b < 1 or b - 1 >= steps.size():
+		return ""
+	# (the step being shown is the one before `b`)
+	if steps[b - 1].get("ph", "") == "act" or (steps[b - 1].get("ph", "") == "rec" and b >= 2 and steps[b - 2].get("ph", "") == "act"):
+		return fl
+	return ""
+
+
+## What's burning lights up round it: ground, blasts, fire in his hand, a
+## fire strike as it strikes, a fire breath (not poison).
 func _light() -> void:
 	super()
 	if not flame.is_empty() and data(flame)["coat"] == "fire":
 		_shine(light, hero.pos, Acts.LIGHTS["flame"])
+	if flaring() == "fire":
+		_shine(light, hero.pos, Acts.LIGHTS["flame"])
+	for b in breaths:
+		if Acts.SHOTS[b["k"]]["burn"] == "fire":
+			# (out along the wedge, dying down with it)
+			var s := 1.0 - float(step_n - int(b["step"])) / BREATH_STEPS
+			var l: Dictionary = Acts.LIGHTS["breath"]
+			_shine(light, b["at"] + Vector2.from_angle(float(b["ang"])) * float(Acts.SHOTS[b["k"]]["range"]) * 0.5,
+				{"lit": float(l["lit"]) * s, "dim": float(l["dim"]) * s})
 	for b in blasts:
 		var full := int(Acts.BLAST_LIGHT["full"])
 		var s := clampf(float(Acts.BLAST_STEPS - step_n + int(b["step"])) / (Acts.BLAST_STEPS - full), 0.0, 1.0)

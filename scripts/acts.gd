@@ -199,7 +199,8 @@ const LIGHTS := {
 	"campfire": {"lit": 40.0, "dim": 88.0, "flame": 7.0, "solid": 12.0},
 	"lantern": {"lit": 12.0, "dim": 32.0},
 	"spill": {"lit": 18.0, "dim": 44.0, "flame": 6.0},  # a lantern's, broken
-	"flame": {"lit": 16.0, "dim": 40.0},  # the one in the druid's hand
+	"flame": {"lit": 16.0, "dim": 40.0},  # the one in the druid's hand (and a fire strike's, as it strikes)
+	"breath": {"lit": 26.0, "dim": 56.0},  # SHIFT DRAKE's fire breath, at its start (dying down with it)
 	"none": {"lit": 0.0, "dim": 0.0},  # (the training dummy)
 }
 ## A dead enemy's light, dropped. A lantern: `breaks` of them (of 1) break
@@ -279,7 +280,7 @@ const BLEED := {"hits": 2, "beats": 8, "move": 1, "attack": 2}
 const DUEL_UNITS := {
 	"hero": {"label": "HERO", "hp": 200, "body": [[0.0, 4.0]], "art": "res://art/hero.rig.json", "scale": 1.0},
 	"druid": {"label": "DRUID", "hp": 200, "body": [[0.0, 4.0]], "art": "res://art/druid.rig.json", "scale": 1.0},
-	"beetle": {"label": "BEETLE", "hp": 200, "body": [[0.0, 6.0]], "art": "res://art/beast.rig.json", "scale": 1.5},  # (the druid, SHIFT BEETLE: his health)
+	"beetle": {"label": "BEETLE", "hp": 200, "body": [[0.0, 5.0]], "art": "res://art/beast.rig.json", "scale": 1.15, "low": true},  # (the druid, SHIFT BEETLE: his health; low: hidden behind low walls and shrubs as if crouching)
 	"knight": {"label": "KNIGHT", "hp": 600, "body": [[0.0, 8.0]], "art": "res://art/knight.rig.json", "scale": 1.0},
 	"soldier": {"label": "SOLDIER", "hp": 60, "body": [[0.0, 4.5]], "art": "res://art/soldier.rig.json", "scale": 1.0},
 	"spearman": {"label": "SPEARMAN", "hp": 70, "body": [[0.0, 4.5]], "art": "res://art/spearman.rig.json", "scale": 1.0},
@@ -506,6 +507,10 @@ const SHOTS := {
 	"thrown fire": {"speed": 14.0, "range": 100.0, "r": 2.5, "dmg": 10, "burn": "fire", "col": "#f4c252", "flame": true},
 	"thrown poison": {"speed": 14.0, "range": 100.0, "r": 2.5, "dmg": 5, "burn": "poison", "col": "#b98cc0", "flame": true},
 	"spit": {"speed": 18.0, "range": 100.0, "r": 2.0, "dmg": 35, "col": "#a6d867"},
+	# SHIFT DRAKE's breath: no shot but a wedge from the mouth ("wedge": degrees
+	# across, "range": how far). Everyone in it is hurt at once, nothing beyond.
+	"breath fire": {"wedge": 60.0, "range": 32.0, "speed": 32.0, "r": 0.0, "dmg": 13, "burn": "fire", "col": "#f4c252", "flame": true},
+	"breath poison": {"wedge": 60.0, "range": 32.0, "speed": 32.0, "r": 0.0, "dmg": 7, "burn": "poison", "col": "#b98cc0", "flame": true},
 	# ensnare: the one it hits is held in that area (AREAS), grown round it.
 	# Only the one it hits is held (or, where it ends, the nearest in that
 	# little patch, or the first to walk in).
@@ -630,15 +635,17 @@ const BLAST_LIGHT := {"lit": 3.2, "dim": 6.0, "full": 4}
 const HAND_THROW := {"clip": "cast_throw", "wind": 3, "swing": 1, "rec": 1, "st": 0}
 ## The flame put on his weapon: his hand run along it, on it by the clip's
 ## last step, then one step back. (The bow: no clip, his hand's holding it.)
-const COAT := {"clip": "cast_blade", "steps": 2}
+## reach: px further a strike with it on reaches (any weapon, the drake's
+## claws and jaws). PLACEHOLDER.
+const COAT := {"clip": "cast_blade", "steps": 2, "reach": 4.0}
 const GROW := {"clip": "cast_grow", "wind": 8, "rec": 2}
 ## A weapon card (a shield's the same, its clip its own block): what he held shrinks away in the first `shrink` of it, then
 ## the new one grows in his hand. The clip's spread over the card's steps.
 const SUMMON := {"clip": "cast_summon", "shrink": 0.33}
 const CARDS := {
 	"heavy": {"name": "HEAVY", "group": "melee", "rarity": "common", "kind": "attack"},
-	"fire": {"name": "FIRE", "group": "self", "rarity": "common", "kind": "hand", "walk": true, "clip": "cast_flame", "steps": 6, "coat": "fire", "throw": "thrown fire", "st": 10},
-	"poison": {"name": "POISON", "group": "self", "rarity": "common", "kind": "hand", "walk": true, "clip": "cast_flame", "steps": 6, "coat": "poison", "throw": "thrown poison", "st": 10},
+	"fire": {"name": "FIRE", "group": "self", "rarity": "common", "kind": "hand", "walk": true, "clip": "cast_flame", "steps": 6, "coat": "fire", "throw": "thrown fire", "breath": "breath fire", "st": 10},
+	"poison": {"name": "POISON", "group": "self", "rarity": "common", "kind": "hand", "walk": true, "clip": "cast_flame", "steps": 6, "coat": "poison", "throw": "thrown poison", "breath": "breath poison", "st": 10},
 	"heavy bolt": {"name": "HEAVY BOLT", "group": "target", "kind": "ready", "item": "staff", "does": "heavy bolt", "shot": "druid bolt", "clip": "st_heavy", "steps": 9, "st": 40},
 	"poison darts": {"name": "POISON DARTS", "group": "target", "rarity": "common", "kind": "ready", "walk": true, "item": "crossbow", "does": "poison bolt", "shot": "poison dart", "clip": "xb_reload", "steps": 6, "st": 10,
 		"cast": {"clip": "cast_darts", "wind": 3, "swing": 1, "rec": 1}},
@@ -654,6 +661,7 @@ const CARDS := {
 	"ice dagger": {"name": "ICE DAGGER", "group": "weapon", "rarity": "common", "kind": "weapon", "walk": true, "steps": 3, "item": "ice dagger", "swings": 5, "st": 0, "hurl": "ice dagger",
 		"throw": {"light": "ice dagger", "heavy": "heavy ice dagger"}},
 	"wild shape": {"name": "SHIFT BEETLE", "group": "self", "kind": "shape", "clip": "cast_shape", "steps": 8, "st": 25, "pic": ["", 0]},
+	"shift drake": {"name": "SHIFT DRAKE", "group": "self", "rarity": "common", "kind": "shape", "form": "drake", "clip": "cast_shape", "steps": 8, "st": 25},
 	# The beetle's (no rarity: never offered).
 	"heavy snap": {"name": "HEAVY SNAP", "group": "melee", "kind": "attack", "does": "heavy", "pic": ["heavy", 3]},
 	"charge": {"name": "CHARGE", "group": "melee", "kind": "attack", "does": "charge", "pic": ["charge", 4]},
@@ -668,6 +676,13 @@ const CARDS := {
 ## and what's left of it gone when he turns back. PLACEHOLDER.
 const BEETLE := {"steps": 120, "blocks": 3, "extra": 100,
 	"cards": ["heavy snap", "heavy snap", "heavy snap", "heavy snap", "charge", "charge", "spit", "spit"]}
+## SHIFT DRAKE (a "shape" card with form "drake"): for `steps` steps (or
+## until he TURNS BACK) the druid has a drake's head and tail, keeping all
+## his cards. With no weapon card in his hand, ATTACK is `light` and HEAVY
+## `heavy` (CARD_DOES); a flame in his hand is breathed from the mouth (the
+## card's "breath", a wedge) instead of thrown. Played again as a drake,
+## the time starts over. The tail is only for show. PLACEHOLDER numbers.
+const DRAKE := {"steps": 120, "light": "claw swipe", "heavy": "chomp", "breath": {"clip": "spit", "wind": 2, "swing": 1, "rec": 1, "st": 0}}
 ## What the druid calls what he's holding.
 const DRUID_NAMES := {"longsword": "BONE SABER", "claymore": "BONE GREATSWORD", "pike": "THORN PIKE"}
 ## What grows on the ground: r px round, for `steps` steps. holds: enemies
@@ -691,6 +706,9 @@ const AREA_FIRE := 14
 ## A card's attack that's its own, not its weapon's (CardDuel spec): "does" k.
 const CARD_DOES := {
 	"vine shot": {"clip": "spit", "wind": 2, "swing": 1, "rec": 1, "shot": "vine shot", "st": 15},
+	# SHIFT DRAKE's, with no weapon card: the claws on his hand, the head's jaws.
+	"claw swipe": {"clip": "claw", "wind": 1, "swing": 1, "rec": 1, "live": [1], "lunge": 4.0, "dmg": 15, "st": 10, "blade": "claw_r"},
+	"chomp": {"clip": "chomp", "wind": 2, "swing": 1, "rec": 2, "live": [1], "lunge": 4.0, "dmg": 30, "st": 20, "blade": "head"},
 }
 const AREA_RANGE := 100.0  # px: how far off he can grow one
 ## The deck he starts with.

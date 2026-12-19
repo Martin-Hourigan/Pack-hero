@@ -262,8 +262,9 @@ func _tools(d: Duel) -> void:
 			continue
 		_button(r, b[2], col, picked, under)
 		if id == "turn back":
-			# How long he's the beetle for still.
-			var left := clampf((d as CardDuel).beetle_left / float(Acts.BEETLE["steps"]), 0.0, 1.0)
+			# How long he's the beetle (or has the drake's head) for still.
+			var cd := d as CardDuel
+			var left := clampf(cd.drake_left / float(Acts.DRAKE["steps"]) if cd.is_drake() else cd.beetle_left / float(Acts.BEETLE["steps"]), 0.0, 1.0)
 			draw_rect(Rect2(r.position + Vector2(1, r.size.y - 2), Vector2(roundf((r.size.x - 2) * left), 1)), Pal.DANGER if left < 0.2 else LEAF)
 		if id in ["right:light", "right:backstab"] and d is CardDuel:
 			_light(d, r, "THROW" if d.throws(id) else String(b[2]), col)
@@ -501,6 +502,14 @@ func _card_icon(d: CardDuel, c: Dictionary, r: Rect2) -> void:
 		return
 	if t.has("pic"):
 		_beetle(t, r)
+		return
+	if t.get("form", "") == "drake":
+		# The drake's head.
+		var path := String(Acts.DUEL_UNITS["druid"]["art"])
+		var sc := 3.0 if r.size.x > 30.0 else 1.0
+		var pose := RigArt.pose(path, "", 0.0)
+		pose["head"]["part"] = "drake_head"
+		RigArt.draw(self, path, Transform2D(0.0, Vector2(sc, sc), 0.0, (r.get_center() - Vector2(1, 0) * sc).round()), {"pose": pose, "only": ["head"]})
 		return
 	if t.has("area"):
 		var mid := r.get_center().round()

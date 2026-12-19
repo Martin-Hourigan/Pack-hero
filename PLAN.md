@@ -1631,3 +1631,47 @@ DECIDED (later the same day)
 BUILT
 - Vines carry "only" (the one they hold); a patch from a miss (Duel._landed, CardDuel override) has none until the nearest enemy in it is taken (each step, before burns).
 - druid.rig.json clip "spit": head drawn back, then thrown forward (torso with it). PLACEHOLDER motion.
+
+## BEETLE SMALLER AND LOW (2026-12-19)
+
+DECIDED
+- The beetle drawn at 1.15 (was 1.5), picked from previews at 1.5 / 1.25 / 1.15 / 1.1 / 1.0.
+- The beetle is low: just behind a low wall or shrub, it is hidden and covered as if crouching.
+
+ASSUMED
+- Its body radius goes from 6 to 5 to match.
+- Only hiding and cover are like crouching. The beetle still sees over low walls, walks at its own speed and makes its usual noise.
+
+BUILT
+- DUEL_UNITS "low": true on the beetle; Duel.is_low reads it for any unit.
+
+## SHIFT DRAKE (2026-12-19)
+
+DECIDED
+- A shift card, SHIFT DRAKE: a halfway dragon form. The druid gets a drake's head and tail and keeps his arms, body and all his cards.
+- With no weapon card in his hand, ATTACK becomes a claw swipe and HEAVY a big chomp.
+- A held flame or poison is breathed from the drake's mouth instead of thrown, as a cone, doing a bit more damage.
+- (2026-12-19) A strike with something put on it reaches further: any weapon, and the drake's claws and jaws.
+- (2026-12-19) Light: a fire breath lights up round it while it's drawn, and so does a strike with fire put on it, any weapon or the drake's, as it strikes.
+- (2026-12-19) With no weapon card, a fire or poison put on (or any other coating) carries over to the claw swipe and the chomp. Nothing burning on the claws or mouth while walking about (too much): a small flare as the strike happens.
+- (2026-12-19) Not a fan of shots: a flame breath, a wedge. The tradeoff is that it hits an area and does more damage, but has less range.
+- The tail is only for show. It runs out.
+- Later: playing a dragon form card again shifts him further.
+
+ASSUMED (PLACEHOLDER)
+- 120 steps, 25 stamina, 8 steps to cast (Shift Beetle's). A common reward card, not in the starting deck. TURN BACK ends it early, like the beetle.
+- Played again while a drake, the time starts over (until the further shift exists).
+- "Not holding a weapon" means no weapon card (saber, greatsword, bow...). His own stone dagger is put away while he's a drake and claws show on that hand.
+- Claw swipe: 15 damage, 10 stamina, wind 1 / swing 1 / rec 1 (stone dagger ATTACK: 12). Chomp: 30 damage, 20 stamina, wind 2 / swing 1 / rec 2 (stone dagger HEAVY: 24). Both draw a card when ATTACK hits, as before.
+- Breath: a wedge 60 degrees across reaching 32 px from the mouth (thrown: 100 px). Everyone in it is hurt once, all at once, and set burning; nothing beyond it or behind a wall from the mouth. Fire 13 (thrown: 10), poison 7 (thrown: 5); fire lights areas in it. A shield that stops arrows stops it. Drawn as a wave of fire rolling out across the wedge (toward Dota's Dragon Knight breath, after a Spyro-like streams try read as brief sparky bits, 2026-12-19): 5 solid wavering streams with a bright middle, flames billowing out along them and a wall of flame at the front; it rolls out to its reach, then comes away from the mouth and burns out, over 7 steps (CardDuel.BREATH_STEPS; 3 at first, but a step is 0.07 s so that was 0.2 s). The hit is still all at once, when he breathes. Aiming shows the wedge's outline. It uses the Spit head motion.
+- With a weapon card too, THROW and TURN BACK share their row; key V is THROW then.
+- Becoming the beetle ends the drake.
+- Art: a green horned head, a green tail, three bone claws; a new claw swipe clip and a chomp clip: the head swings to one side in the wind-up and snaps across on the bite, rolling as it goes (top-down, part-rolled, side-on, part-rolled, top-down) so the jaws show, the lower jaw open in the wind-up and shut on the bite. All PLACEHOLDER.
+
+BUILT
+- Acts.DRAKE; the card's "form": "drake"; CARD_DOES "claw swipe" / "chomp" (their own blade: claw_r, head); the hand cards' "breath" (SHOTS "breath fire" / "breath poison", with "wedge"; CardDuel._breathe / in_wedge, DuelView._breaths).
+- CardDuel: drake_left, is_drake(), shifted(); spec swaps ATTACK/HEAVY and the flame's throw; hero_pose swaps the head's part, shows the tail and claws, hides the dagger.
+- A coating needed no rule change (it goes on his next melee hit, which the claw swipe and chomp are); nothing is drawn on him for it; DuelView._flare draws a small burst and lick of flame (or poison) at the claw or snout where the strike ends, over everyone, for the strike's step and the next (the strike's "flare", set when it starts). The hand still runs along where the dagger would be while putting it on (ASSUMED, fine for now).
+- Reach: Acts.COAT "reach" 4 px (PLACEHOLDER). While a strike with something on it goes (its "flare"), Duel.blade pushes every point of the blade 4 px out from him (CardDuel.reach_more), so the hit and its sweep reach further; nothing drawn changes. The aim preview before the strike starts still shows the plain reach (ASSUMED: fine for now).
+- Light: Acts.LIGHTS "breath" (lit 26, dim 56, PLACEHOLDER) shone halfway along the wedge, shrinking to nothing over BREATH_STEPS; a fire strike shines LIGHTS "flame" from him for the strike's step and the next (CardDuel.flaring(), from the strike's "flare", now set for any LIGHT/HEAVY/backstab with something on it). Poison gives none. On screen the change is as slight as the flame in his hand's.
+- druid.rig.json: parts drake_head, drake_head_tilt, drake_head_side, drake_jaw, drake_tail, drake_claw; nodes tail, claw_r, jaw (hidden unless shown); clips claw, chomp.

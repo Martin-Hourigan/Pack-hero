@@ -864,10 +864,14 @@ func buttons() -> Array:
 			if (duel as CardDuel).draws_bow(id):
 				label = "HEAVY SHOT"
 			out.append([CARD_PLACES[t[1]], id, label if not show_keys() else "%s %s" % [t[0], label]])
+		# (both: side by side, V for THROW)
+		var both: bool = not (duel as CardDuel).weapon.is_empty() and (duel as CardDuel).shifted()
+		var tr: Rect2 = CARD_PLACES["right:throw"]
+		var half := Rect2(tr.position, Vector2((tr.size.x - 2.0) / 2.0, tr.size.y))
 		if not (duel as CardDuel).weapon.is_empty():
-			out.append([CARD_PLACES["right:throw"], "right:throw", "THROW" if not show_keys() else "V THROW"])
-		if not (duel as CardDuel).druid.is_empty():
-			out.append([CARD_PLACES["right:throw"], "turn back", "TURN BACK" if not show_keys() else "V TURN BACK"])
+			out.append([half if both else tr, "right:throw", "THROW" if not show_keys() else "V THROW"])
+		if (duel as CardDuel).shifted():
+			out.append([Rect2(half.position + Vector2(half.size.x + 2.0, 0), half.size) if both else tr, "turn back", "TURN BACK" if not show_keys() or both else "V TURN BACK"])
 		if not picks():
 			out.append([CARD_PLACES["new hand"], "new hand", "NEW HAND" if not show_keys() else "N NEW HAND"])
 		out.append([CARD_PLACES["back"], "back", "<"])
@@ -955,7 +959,8 @@ func card_buttons() -> Array:
 		out.append([Rect2(READY_AT.position + Vector2((READY_AT.size.x + 2) * i, 0), READY_AT.size), "ready:%d" % i])
 	if not d.flame.is_empty():
 		for t in FLAME_PLACES:
-			out.append([t[3], t[1], t[2] if not show_keys() else "%s %s" % [t[0], t[2]]])
+			var label: String = "BREATHE" if t[1] == "flame:throw" and d.is_drake() else t[2]
+			out.append([t[3], t[1], label if not show_keys() else "%s %s" % [t[0], label]])
 	return out
 
 
@@ -1526,10 +1531,10 @@ func _card_key(k: int) -> void:
 	elif k == KEY_N:
 		_new_hand()
 	elif k == KEY_V:
-		if not d.druid.is_empty():
-			act("turn back", duel.hero.pos)
-		elif not d.weapon.is_empty():
+		if not d.weapon.is_empty():
 			tool = "right:throw"
+		elif d.shifted():
+			act("turn back", duel.hero.pos)
 			aimed = false
 			menu = ""
 	elif k == KEY_Z or k == KEY_X:

@@ -246,6 +246,8 @@ func _draw() -> void:
 	_trees(d)
 	if d is CardDuel:
 		_blasts(d)
+		_breaths(d)
+		_flare(d)
 	_foe_bars(d)
 	_hidden(d)
 	_cones(d)
@@ -671,6 +673,20 @@ func _preview(d: Duel) -> void:
 	if a.is_empty():
 		return
 	var sp := d.spec(main.tool)
+	if sp.has("shot") and Acts.SHOTS[sp["shot"]].has("wedge"):
+		# (SHIFT DRAKE's breath: the wedge it'd fill)
+		var ang := float(a.get("aim", a["steps"][0]["face"]))
+		var at := d.shot_from(d.hero, ang)
+		var half := deg_to_rad(float(Acts.SHOTS[sp["shot"]]["wedge"])) / 2.0
+		var far := float(Acts.SHOTS[sp["shot"]]["range"])
+		var col := Pal.INK.darkened(0.45)
+		for e in [-half, half]:
+			for i in range(0, int(far), 3):
+				draw_rect(Rect2(_px(at + Vector2.from_angle(ang + e) * i), Vector2.ONE), col)
+		var n := int(2.0 * half * far / 3.0)
+		for j in n + 1:
+			draw_rect(Rect2(_px(at + Vector2.from_angle(ang - half + 2.0 * half * j / n) * far), Vector2.ONE), col)
+		return
 	if sp.has("shot"):
 		for off in CardDuel.fan(sp["shot"]):
 			_shot_path(d, String(sp["shot"]), float(a.get("aim", a["steps"][0]["face"])) + off, int(sp["wind"]))
@@ -815,13 +831,98 @@ func _blasts(d: CardDuel) -> void:
 		FireArt.blast(self, at, b["r"], t, int(at.x) * 31 + int(at.y))
 
 
+## SHIFT DRAKE's breath: a wave of fire rolling out of the mouth across the
+## wedge: solid wavering streams, flames billowing out along them and a
+## wall of flame at the front. It rolls out to its reach, then comes away
+## from the mouth and burns out at the far end; none past a wall.
+const BREATH_STREAMS := 5
+func _breaths(d: CardDuel) -> void:
+	for b in d.breaths:
+		var sp: Dictionary = Acts.SHOTS[b["k"]]
+		var t: float = (d.step_n - int(b["step"]) + main.u) / float(CardDuel.BREATH_STEPS)
+		if t >= 1.0:
+			continue
+		var at: Vector2 = b["at"]
+		var half := deg_to_rad(float(sp["wedge"])) / 2.0
+		var far := float(sp["range"])
+		var cols: Array = [FireArt.POISON[0], FireArt.POISON[1], FireArt.POISON[2], FireArt.POISON[3]] \
+			if sp["burn"] == "poison" else [FireArt.WHITE, FireArt.YELLOW, FireArt.ORANGE, FireArt.RED]
+		var sd := int(b["step"]) * 13
+		var licks := []  # [where, size, key]: drawn over the streams
+		for i in BREATH_STREAMS:
+			var a: float = float(b["ang"]) - half + 2.0 * half * (i + 0.5) / BREATH_STREAMS
+			a += sin(sd + i * 2.3) * half / BREATH_STREAMS * 0.6
+			var f := Vector2.from_angle(a)
+			var side := f.orthogonal()
+			# (each its own length: the middle ones furthest)
+			var reach := far * (0.85 + 0.15 * cos(float(i - 2) / BREATH_STREAMS * PI)) * (0.92 + 0.08 * sin(sd + i * 5.1))
+			var head := reach * clampf(t / 0.3, 0.0, 1.0)
+			var tail := reach * clampf((t - 0.55) / 0.45, 0.0, 1.0)
+			var end := head
+			var r := tail
+			while r <= head:
+				var u := r / far
+				var q := at + f * r + side * sin(r * 0.4 - main.world * 18.0 + i * 1.7) * (0.3 + 1.2 * u)
+				if d._walled(at, q, a, b["by"]):
+					end = r
+					break
+				if d.can_see(q):
+					# (a bright middle, a darker edge; widening, going red as it dies)
+					var k := mini(int(u * 1.5 + t * 1.8), 2)
+					var w := 2.0 if u < 0.25 else 3.0
+					var pq := _px(q).round()
+					draw_rect(Rect2(pq - Vector2.ONE * floorf(w / 2.0), Vector2.ONE * w), cols[k + 1])
+					draw_rect(Rect2(pq, Vector2.ONE), cols[k])
+				r += 1.0
+			# (flames billowing out along it, and the front)
+			for j in 3:
+				var rr: float = tail + (end - tail) * fmod(j / 3.0 + t * 2.0 + i * 0.37, 1.0)
+				licks.append([at + f * rr, (0.45 + 0.45 * rr / far) * (1.0 - 0.6 * t), i * 7 + j + sd])
+			if t < 0.6:
+				licks.append([at + f * end, 0.85 * (1.0 - t), i * 11 + sd])
+		for l in licks:
+			if d.can_see(l[0]):
+				FireArt.tongue(self, _px(l[0]) + Vector2(0, 3), l[1], main.world, l[2], sp["burn"])
+
+
+## SHIFT DRAKE with no weapon card: nothing drawn on him for what he's put
+## on; a flare at the claw or the snout as a strike with it happens (over
+## everyone, as it's where it hits).
+func _flare(d: CardDuel) -> void:
+	if not d.is_drake() or not d.weapon.is_empty():
+		return
+	var fl := d.flaring()
+	var b := int(d.hero.cur.get("b", 0))
+	var ph := String(d.hero.cur["steps"][b - 1].get("ph", "")) if fl != "" else ""
+	if fl != "":
+		# (where the strike ends up, not where the swing is now)
+		var c := _px(d.hero.pos)
+		var tip := c
+		var top: Dictionary = d.hero.pose if ph == "act" else Dictionary(d.hero.was.get("pose", d.hero.pose))
+		for poly in d.blade(d.hero, top, c, d.hero.ang, String(d.hero.cur.get("blade", "claw_r"))):
+			var far := _far(poly, c)
+			if far.distance_to(c) > tip.distance_to(c):
+				tip = far
+		var t: float = main.u if ph == "act" else 1.0 + main.u
+		var cols: Array = FireArt.POISON if fl == "poison" else [FireArt.WHITE, FireArt.YELLOW, FireArt.ORANGE, FireArt.RED]
+		# (a burst out from the tip, then dying away)
+		for i in 8:
+			var r := 1.0 + 4.0 * minf(t, 1.0) + 1.5 * maxf(t - 1.0, 0.0)
+			if t > 1.6:
+				break
+			var q := tip + Vector2.from_angle(TAU * i / 8.0 + i * 0.4) * r * (0.7 + 0.3 * (i % 3))
+			draw_rect(Rect2(q.round(), Vector2.ONE), cols[mini(int(t * 2.0), 3)])
+		if t < 1.2:
+			FireArt.tongue(self, tip + Vector2(0, 2), 0.5 * (1.2 - t) + 0.2, main.world, 5, fl)
+
+
 ## The flame in his left hand, and what's on his blade.
 func _enchanted(d: CardDuel) -> void:
 	_in_hand(self, d)
 	var at := _placed(d.hero)
 	var s := float(d.hero.data()["scale"])
 	var root := Transform2D(at[1], Vector2(s, s), 0.0, _px(at[0]))
-	if d.coat != "" and d.cast.get("act", {}).get("hand", "") != "right":
+	if d.coat != "" and d.cast.get("act", {}).get("hand", "") != "right" and not (d.is_drake() and d.weapon.is_empty()):
 		var it := d.item("right")
 		var from := RigArt.point(d.art(d.hero), "hand_r", root, {"pose": at[2]})
 		var tip := from
