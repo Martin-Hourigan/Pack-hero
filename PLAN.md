@@ -1732,3 +1732,20 @@ ASSUMED (PLACEHOLDER)
 BUILT
 - FineScreen.PIECES (6 pieces), DuelMain.COG_CUT (the cog drawn above the view on the 384x216 screen, shown top right); the line in DuelMain._draw_pad (the overlay).
 - Then: pixel dither going away from the play area, mostly blending into the black; then a different dither, slightly varied, blending better into the border, gradient as well as dither. ASSUMED: 8 px (DITHER_W) from the columns' edge lines out; colour from #3e4c2a (by the border, MOSS) to #141a0f (smoothstep); interleaved gradient noise, (1-t)^1.6 of the pixels; each pixel up to 12% lighter or darker (fixed per pixel, no shimmer); drawn under the controls (they cover it). PLACEHOLDER.
+
+COG BARE, THUMBSTICK BOTTOM DEFAULT, BIG CARD, FRUIT, REDRAW (2026-12-20)
+DECIDED
+- The cog has no square frame round it.
+- THUMBSTICK BOTTOM is the default way to walk (a saved one put back to it once: WALK_SAVE 3).
+- The picked card shows bigger, with a small description of what it does.
+- The flask dots live on the flask button; FLASK is called FRUIT.
+- NEW HAND gets a one-word name, further from the thumbstick.
+- THUMBSTICK BOTTOM: pushed further before he runs.
+ASSUMED (PLACEHOLDER)
+- Not over the view: the picked card (the front one in the stack) grows down, its text under the rest; the cards over it closer (down to 10 px) so the stack ends about where it did. Only while it's the picked tool. Every card's text (Acts.CARDS text) is placeholder wording; a READIED card's: play it to shoot, gone when its time runs out or on REDRAW.
+- FRUIT: a dot a fruit at the button's right end; DRINK? is EAT?; the tutorial says eat; SPARE GOURD +1 FRUIT. Only the words: in the code it's still the flask.
+- NEW HAND is REDRAW (N still). With THUMBSTICK BOTTOM in PORTRAIT it's in the bottom right corner (NEW_HAND_PAD), the deck's and used cards' counts in its ends (as in LANDSCAPE), the step count over it. Other ways to walk: where it was.
+- Runs past 25 px pushed (PAD_RUN; was 18). THUMBSTICK AUTO still 18.
+- Then: the pad drawn smaller (in the way of the buttons less), pushed as far as before. ASSUMED: cut-away (and where a press takes it) 20 px round (was 30); the knob goes 15/25 of the push, out to 15 px, its ring at 15 (there he runs). PC: the mouse no longer sets where it's pushed while it's held (it was wrong in PORTRAIT).
+BUILT
+- DuelMain.card_text / CARD_CLOSE, DuelMain.new_hand_at / NEW_HAND_PAD / PAD_RUN.

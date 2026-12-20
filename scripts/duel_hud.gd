@@ -91,7 +91,7 @@ func _casting(d: CardDuel) -> void:
 		draw_rect(Rect2(at + Vector2(4 * i, 0), Vector2(3, 2)), LEAF_LIGHT if i <= int(d.cast["b"]) else MOSS)
 
 
-## Health, stamina and flasks atop the left column; the knight's health
+## Health and stamina atop the left column (the flasks on FRUIT); the knight's health
 ## (poise, burns) atop the right one when he's here.
 func _bars(d: Duel) -> void:
 	var h := d.hero
@@ -103,9 +103,6 @@ func _bars(d: Duel) -> void:
 		draw_rect(Rect2(4, 1, round(76.0 * h.extra / h.max_hp), 2), LEAF_LIGHT)
 	draw_rect(Rect2(4 + wx, 10, 76, 2), Pal.DARK)
 	draw_rect(Rect2(4 + wx, 10, round(76.0 * d.stamina / float(d.stamina_max)), 2), LEAF if main.cards else STEAL)
-	var fx := _wig(d, "flasks")
-	for i in d.flasks_max:
-		draw_rect(Rect2(4 + i * 5 + fx, 15, 3, 4), Pal.DANGER if i < d.flasks else Pal.DARK)
 	# The relics he has: a gem each, in its rarity's colour.
 	var rx := _wig(d, "relics")
 	for i in d.relics.size():
@@ -265,10 +262,14 @@ func _tools(d: Duel) -> void:
 			_new_hand(d, r, b[2])
 			continue
 		if id == "settings":
-			_button(r, "", col)
 			_cog(r.position + Vector2(4, 4), col)
 			continue
 		_button(r, b[2], col, picked, under)
+		if id == "flask":
+			# The fruit (flasks) he has: a dot each, at its right end.
+			var fx := _wig(d, "flasks")
+			for i in d.flasks_max:
+				draw_rect(Rect2(r.end.x - 4 - 5 * (d.flasks_max - i) + fx, r.position.y + 6, 3, 4), Pal.DANGER if i < d.flasks else Pal.DARK)
 		if id == "turn back":
 			# How long he's the beetle (or has the drake's head) for still.
 			var cd := d as CardDuel
@@ -298,7 +299,8 @@ func _tools(d: Duel) -> void:
 			label += " %d" % d.blocks_left  # hits the shield has left
 		_button(r, label, col, on)
 	var s := str(d.step_n)
-	Pal.text(self, Vector2(380 - Pal.width(s), 204), s, Pal.DARK.lightened(0.2))
+	# (PORTRAIT with THUMBSTICK BOTTOM: over REDRAW, which is in the corner)
+	Pal.text(self, Vector2(380 - Pal.width(s), 185 if main.walk == "pad" and main.cut() else 204), s, Pal.DARK.lightened(0.2))
 
 
 ## SETTINGS' cog (9 px across) at p.
@@ -354,17 +356,17 @@ func _cards(d: CardDuel) -> void:
 				draw_rect(r.grow(-0.5), Pal.DANGER, false)
 				draw_rect(Rect2(r.position + Vector2(0, r.size.y), Vector2(ceilf(r.size.x * last), 2)), Pal.DANGER)
 			continue
-		_hand_card(d, id, c, r.position, on or int(c["n"]) == main.front)
+		_hand_card(d, id, c, r, on or int(c["n"]) == main.front)
 	card_y = now_y
 	now_y = {}
 	card_t = main.clock
 	if d.testing:
 		return
-	if main.land_pad():
-		if main.can_confirm():
-			return  # (CONFIRM's there)
-		# (the thumbstick's where they were: the deck's count and the used cards' in NEW HAND's ends)
-		var nh: Rect2 = main.NEW_HAND_LAND
+	if main.walk == "pad":
+		if main.land_pad() and main.can_confirm() or main.picks():
+			return  # (CONFIRM's there; or none)
+		# (the deck's count and the used cards' in REDRAW's ends, away from the thumbstick)
+		var nh: Rect2 = main.new_hand_at()
 		Pal.text(self, nh.position + Vector2(3, 4), str(d.deck.size()), Pal.DIM)
 		var u := str(d.used.size())
 		Pal.text(self, Vector2(nh.end.x - 3 - Pal.width(u), nh.position.y + 4), u, Pal.DIM)
@@ -376,12 +378,18 @@ func _cards(d: CardDuel) -> void:
 
 ## One of his cards, at p: its name along the top (all that shows with
 ## another over it), its picture, what it does and costs.
-func _hand_card(d: CardDuel, id: String, c: Dictionary, p: Vector2, on: bool) -> void:
+func _hand_card(d: CardDuel, id: String, c: Dictionary, br: Rect2, on: bool) -> void:
+	var p := br.position
 	var n := int(c["n"])
 	var y: float = card_y.get(n, p.y + 30.0)  # (a new one slides up)
 	y = lerpf(p.y, y, exp(-18.0 * minf(main.clock - card_t, 0.1)))
 	now_y[n] = y
-	_card_face(d, id, c, Vector2(p.x, roundf(y)), main.CARD_AT.size, on, d.hand().find(c) + 1)
+	var lines: Array = main.card_text(id)
+	var size: Vector2 = main.CARD_AT.size + Vector2(0, br.size.y - main.CARD_AT.size.y) if not lines.is_empty() else main.CARD_AT.size
+	_card_face(d, id, c, Vector2(p.x, roundf(y)), size, on, d.hand().find(c) + 1)
+	for i in lines.size():
+		# Picked: what it does, under the rest.
+		Pal.text(self, Vector2(p.x + 5, roundf(y) + main.CARD_AT.size.y + 7 * i), lines[i], Pal.INK.darkened(0.15))
 	if id.begins_with("ready:"):
 		# READIED: the time it has left, under its name (in its shot's colour; red at the end)
 		var t := float(c.get("t", 0.0))

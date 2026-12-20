@@ -10,8 +10,8 @@ extends Node2D
 ## tool (then aim it, like the rest), and so does one that grows an area;
 ## any other card just happens. LIGHT is BACKSTAB while there's one to do.
 ## Time moving (or held WAIT) runs down what's readied. Keys:
-## W MOVE, R ROLL, E LIGHT, T FLASK, F GUARD, Q LOCK, C CROUCH, Space WAIT,
-## V THROW (the weapon card he's holding), N NEW HAND (after enough LIGHTs
+## W MOVE, R ROLL, E LIGHT, T FRUIT (the flask), F GUARD, Q LOCK, C CROUCH, Space WAIT,
+## V THROW (the weapon card he's holding), N REDRAW (NEW HAND) (after enough LIGHTs
 ## that hit), 1-5 the cards (READIED ones after the rest). Holding the bow, LIGHT
 ## is HEAVY SHOT: held down it stays drawn, and hits harder the longer. Dev flags: --cards (straight in),
 ## --deal=heavy,bow (his hand), --ready=heavy_bolt (readied),
@@ -97,7 +97,7 @@ const DRAG := 6.0  # px a press moves before it's a drag (to look around)
 
 ## With cards: the always-there tools (key, tool, label) and every
 ## button's place.
-const CARD_TOOLS := [["W", "move", "MOVE"], ["R", "roll", "ROLL"], ["E", "right:light", "ATTACK"], ["T", "flask", "FLASK"], ["SPC", "wait", "WAIT"]]
+const CARD_TOOLS := [["W", "move", "MOVE"], ["R", "roll", "ROLL"], ["E", "right:light", "ATTACK"], ["T", "flask", "FRUIT"], ["SPC", "wait", "WAIT"]]
 const CARD_KEYS := {KEY_W: "move", KEY_R: "roll", KEY_E: "right:light", KEY_T: "flask"}
 const CARD_PLACES := {"move": Rect2(4, 24, 76, 18), "roll": Rect2(4, 44, 76, 16), "right:light": Rect2(4, 62, 76, 18),
 	"guard": Rect2(4, 82, 76, 16), "flask": Rect2(4, 100, 76, 16), "wait": Rect2(4, 118, 76, 16),
@@ -109,6 +109,19 @@ const FLAME_PLACES := [["F", "flame:throw", "THROW", Rect2(4, 82, 37, 16)], ["G"
 ## before, so its name shows; the front one's at the bottom, all of it seen.
 const CARD_AT := Rect2(304, 20, 76, 68)
 const CARD_STEP := 16.0
+const CARD_CLOSE := 10.0  # px: the least, with the front one picked (and longer)
+
+
+## Card id's text in lines (as it's shown under it), if it's the picked
+## tool; none if not. A READIED card's: shoot it before it's gone.
+func card_text(id: String) -> Array:
+	if tool != id or not cards:
+		return []
+	var c := (duel as CardDuel).card_of(id)
+	if c.is_empty():
+		return []
+	var s := "PLAY IT TO SHOOT. GONE WHEN ITS TIME RUNS OUT, OR ON REDRAW" if id.begins_with("ready:") else String(CardDuel.data(c).get("text", ""))
+	return DuelHud._wrap(s, CARD_AT.size.x - 10.0)
 
 var duel: Duel
 var day_t := float(Acts.DAY["start"])
@@ -160,7 +173,7 @@ var step_t := STEP_T  # s the step being shown takes on screen
 ## thumbstick that's always there, in the middle of the bottom third of the
 ## controls, with the controls round it cut away; pushed like AUTO, whatever
 ## tool's picked; on the view MOVE walks as HOLD. LANDSCAPE: just HOLD).
-var walk := "hold"
+var walk := "pad"
 const WALKS := [["to", "WALK TO"], ["hold", "HOLD"], ["step", "1 STEP"], ["stick", "THUMBSTICK"], ["auto", "THUMBSTICK AUTO"], ["pad", "THUMBSTICK BOTTOM"]]
 ## THUMBSTICK BOTTOM on the PORTRAIT screen (216x384; the controls are its
 ## lower 216): its middle, and how far round it the controls are cut away
@@ -170,11 +183,14 @@ const WALKS := [["to", "WALK TO"], ["hold", "HOLD"], ["step", "1 STEP"], ["stick
 const PAD_AT := Vector2(108, 338)
 const PAD_LAND := Vector2(342, 186)
 const NEW_HAND_LAND := Rect2(24, 194, 56, 18)
-const PAD_CUT := 30.0
+const NEW_HAND_PAD := Rect2(322, 194, 58, 18)  # PORTRAIT: the bottom right corner, clear of it
+const PAD_CUT := 20.0  # (drawn this small; pushed as far as before: PAD_RUN, the knob to scale)
+const PAD_KNOB := 15.0  # px the knob goes out, at PAD_RUN (its ring)
 var pad_held := false  # it's held down (till let go)
 const STICKS := ["stick", "auto"]
 const STICK_DEAD := 3.0  # px it's pushed before he goes
 const STICK_RUN := 18.0  # px: the thumbstick's ring (THUMBSTICK AUTO: runs past it). PLACEHOLDER.
+const PAD_RUN := 25.0  # px pushed: THUMBSTICK BOTTOM runs past it (its ring drawn at PAD_KNOB). PLACEHOLDER.
 var stick_tired := false  # THUMBSTICK AUTO ran him out of stamina: walking until it's let back in
 const SETTINGS := "user://settings.cfg"
 ## SETTINGS: the key letters on the buttons. AUTO: shown till the screen's
@@ -197,8 +213,8 @@ const COG_CUT := Rect2(282, 1, 18, 18)  # PORTRAIT: the cog's here (shown top ri
 ## same spot does), under his cards (LANDSCAPE with THUMBSTICK BOTTOM: in
 ## NEW HAND's place, NEW HAND gone till then).
 const CONFIRM_AT := Rect2(343, 154, 37, 24)
-## The WALK saved before this: put back to HOLD (the default) once.
-const WALK_SAVE := 2
+## The WALK saved before this: put back to THUMBSTICK BOTTOM (the default) once.
+const WALK_SAVE := 3
 var menu := ""  # the hand whose menu is open ("left", "right")
 var chosen := -1  # the card in an open chest you've tapped once
 var picking := false  # LOCK tapped: tap an enemy to lock on
@@ -373,8 +389,8 @@ func _process(dt: float) -> void:
 	_layout()
 	clock += dt
 	update_note = maxf(0.0, update_note - dt)
-	if not touch:
-		hover = get_global_mouse_position()
+	if not touch and not pad_held:
+		hover = get_global_mouse_position()  # (THUMBSTICK BOTTOM: where it's pushed, from pad_event and the mouse's moves)
 	if flags.has("mouse"):
 		var xy := String(flags["mouse"]).split(",")
 		hover = Vector2(float(xy[0]), float(xy[1]))
@@ -771,7 +787,7 @@ func _steer() -> void:
 			return
 		at = duel.hero.pos + push.normalized() * 50.0
 		if runs:
-			var far := push.length() >= STICK_RUN
+			var far := push.length() >= (PAD_RUN if pad_held else STICK_RUN)
 			if not far:
 				stick_tired = false
 				duel.run = duel.run and duel.easy
@@ -797,6 +813,14 @@ func cut() -> bool:
 ## THUMBSTICK BOTTOM in LANDSCAPE (the right column's bottom).
 func land_pad() -> bool:
 	return pad_on() and not cut()
+
+
+## REDRAW's place (THUMBSTICK BOTTOM: away from it, the deck's and the used
+## cards' counts in its ends).
+func new_hand_at() -> Rect2:
+	if walk != "pad":
+		return CARD_PLACES["new hand"]
+	return NEW_HAND_PAD if cut() else NEW_HAND_LAND
 
 
 ## Its middle, on the screen as it's shown.
@@ -909,13 +933,13 @@ func _draw_pad(ci: CanvasItem) -> void:
 		var w := floorf(sqrt(PAD_CUT * PAD_CUT - y * y))
 		ci.draw_rect(Rect2(c.x - w, c.y + y, 2.0 * w + 1.0, 1), Pal.BG)
 	var col: Color = DuelHud.LEAF if pad_held and held == "walk" and duel.run else Pal.DIM
-	for r in [[PAD_CUT, Pal.DARK], [STICK_RUN, col]]:
+	for r in [[PAD_CUT, Pal.DARK], [PAD_KNOB, col]]:
 		var n := int(r[0] * 6.0)
 		for i in n:
 			ci.draw_rect(Rect2((c + Vector2.from_angle(TAU * i / n) * float(r[0])).round(), Vector2.ONE), r[1])
 	var k := c
 	if pad_held and held == "walk":
-		k = (c + (hover - c).limit_length(STICK_RUN)).round()
+		k = (c + ((hover - c) * PAD_KNOB / PAD_RUN).limit_length(PAD_KNOB)).round()
 	ci.draw_rect(Rect2(k - Vector2(3, 3), Vector2(7, 7)), col)
 	ci.draw_rect(Rect2(k - Vector2(2, 2), Vector2(5, 5)), Pal.INK if pad_held else Pal.DIM.lerp(Pal.INK, 0.4))
 
@@ -1026,7 +1050,7 @@ func buttons() -> Array:
 			var id := _light_tool() if t[1] == "right:light" else String(t[1])
 			var label := "BACKSTAB" if id == "right:backstab" else String(t[2])
 			if id == "flask" and flask_ready:
-				label = "DRINK?"
+				label = "EAT?"
 			if (duel as CardDuel).draws_bow(id):
 				label = "HEAVY SHOT"
 			out.append([CARD_PLACES[t[1]], id, label if not show_keys() else "%s %s" % [t[0], label]])
@@ -1039,7 +1063,7 @@ func buttons() -> Array:
 		if (duel as CardDuel).shifted():
 			out.append([Rect2(half.position + Vector2(half.size.x + 2.0, 0), half.size) if both else tr, "turn back", "TURN BACK" if not show_keys() or both else "V TURN BACK"])
 		if not picks() and not (land_pad() and can_confirm()):
-			out.append([NEW_HAND_LAND if land_pad() else CARD_PLACES["new hand"], "new hand", "NEW HAND" if not show_keys() else "N NEW HAND"])
+			out.append([new_hand_at(), "new hand", "REDRAW" if not show_keys() else "N REDRAW"])
 		out.append([COG_CUT if cut() else SETTINGS_AT, "settings", ""])
 		if can_confirm():
 			out.append([NEW_HAND_LAND if land_pad() else CONFIRM_AT, "confirm", "CONFIRM"])
@@ -1113,9 +1137,14 @@ func card_buttons() -> Array:
 		return out
 	var d: CardDuel = duel
 	var stack := card_stack()
-	var gap := minf(CARD_STEP, 4.0 * CARD_STEP / maxi(stack.size() - 1, 1))
+	# (the front one picked: longer, what it does under it; the rest closer, down to CARD_CLOSE)
+	var more := 0.0
+	if not stack.is_empty():
+		var lines := card_text(("ready:%d" if d.readied.any(func(c): return int(c["n"]) == stack[-1]) else "card:%d") % stack[-1])
+		more = 0.0 if lines.is_empty() else 7.0 * lines.size() + 3.0
+	var gap := clampf((4.0 * CARD_STEP - more) / maxi(stack.size() - 1, 1), CARD_CLOSE, CARD_STEP)
 	for i in stack.size():
-		var h := CARD_AT.size.y if i == stack.size() - 1 else gap
+		var h := CARD_AT.size.y + more if i == stack.size() - 1 else gap
 		var id := ("ready:%d" if d.readied.any(func(c): return int(c["n"]) == stack[i]) else "card:%d") % stack[i]
 		out.append([Rect2(CARD_AT.position + Vector2(0, gap * i + (PICK_H + 4.0 if picks() else 0.0)), Vector2(CARD_AT.size.x, h)), id])
 	if not d.flame.is_empty():
