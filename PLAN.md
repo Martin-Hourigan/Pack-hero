@@ -1749,3 +1749,11 @@ ASSUMED (PLACEHOLDER)
 - Then: the pad drawn smaller (in the way of the buttons less), pushed as far as before. ASSUMED: cut-away (and where a press takes it) 20 px round (was 30); the knob goes 15/25 of the push, out to 15 px, its ring at 15 (there he runs). PC: the mouse no longer sets where it's pushed while it's held (it was wrong in PORTRAIT).
 BUILT
 - DuelMain.card_text / CARD_CLOSE, DuelMain.new_hand_at / NEW_HAND_PAD / PAD_RUN.
+
+QUICK LOCK (2026-12-20)
+DECIDED
+- A quick lock in the bottom right corner of the play screen: a little lock; tap it, then tap the enemy (as LOCK). SETTINGS: QUICK LOCK on or off.
+ASSUMED (PLACEHOLDER)
+- 16 px, 3 px in from the view's corner (over the day bar when it shows), a 7x10 lock on a faded square; lit, dim and flickering just as LOCK. On by default, saved.
+BUILT
+- DuelMain.quick_lock, toggle "quick lock" (= "lock"), DuelHud._lock.

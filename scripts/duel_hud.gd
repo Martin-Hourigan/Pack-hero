@@ -295,12 +295,26 @@ func _tools(d: Duel) -> void:
 		var r: Rect2 = b[0]
 		r.position.x += _wig(d, id)
 		var label: String = b[2]
+		if id == "quick lock":
+			# A lock, lit while it's locked on (or picking)
+			draw_rect(r, Color(Pal.BG, 0.6))
+			_lock(r.position + Vector2(4, 3), col)
+			continue
 		if id == "guard" and d is CardDuel and (d.guard_spec().get("hand", "") == "left" or not d.druid.is_empty()):
 			label += " %d" % d.blocks_left  # hits the shield has left
 		_button(r, label, col, on)
 	var s := str(d.step_n)
 	# (PORTRAIT with THUMBSTICK BOTTOM: over REDRAW, which is in the corner)
 	Pal.text(self, Vector2(380 - Pal.width(s), 185 if main.walk == "pad" and main.cut() else 204), s, Pal.DARK.lightened(0.2))
+
+
+## QUICK LOCK's lock (7x10) at p.
+const LOCK := ["..###..", ".#...#.", ".#...#.", ".#...#.", "#######", "###.###", "###.###", "####.##", "#######", "#######"]
+func _lock(p: Vector2, col: Color) -> void:
+	for y in LOCK.size():
+		for x in LOCK[y].length():
+			if LOCK[y][x] == "#":
+				draw_rect(Rect2(p + Vector2(x, y), Vector2.ONE), col)
 
 
 ## SETTINGS' cog (9 px across) at p.

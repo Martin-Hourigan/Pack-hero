@@ -126,7 +126,10 @@ func card_text(id: String) -> Array:
 var duel: Duel
 var day_t := float(Acts.DAY["start"])
 var day_runs := true
-var day_bar_on := true  # TESTING: SETTINGS' DAY BAR
+var day_bar_on := true
+## SETTINGS' QUICK LOCK: a lock button in the view's bottom right corner,
+## the same as LOCK (on by default). PLACEHOLDER.
+var quick_lock := true  # TESTING: SETTINGS' DAY BAR
 var cards := true  # the mode: with cards, or with weapons
 var testing := false  # TESTING: with cards, any one of them picked from a list
 var picked := {"druid": "heavy", "beetle": "heavy snap"}  # the ones picked last
@@ -244,6 +247,7 @@ func _ready() -> void:
 		if int(cfg.get_value("walk", "v", 1)) >= WALK_SAVE and WALKS.any(func(x): return x[0] == w):
 			walk = w
 		keys = String(cfg.get_value("keys", "show", keys))
+		quick_lock = bool(cfg.get_value("lock", "quick", quick_lock))
 		font_k = String(cfg.get_value("text", "font", font_k))
 		nums = String(cfg.get_value("text", "numbers", nums))
 		orient = String(cfg.get_value("screen", "orient", orient))
@@ -670,7 +674,8 @@ func settings_buttons() -> Array:
 	var out := [[Rect2(8, s.y - 24, 64, 18), "back", "BACK" if not show_keys() else "ESC BACK"]]
 	var y := 28.0 if not tall else 30.0
 	var rows := [["FONT", "font", FONT_SHOWS, 4], ["WORLD NUMBERS", "nums", NUM_SHOWS, 2],
-			["KEY LETTERS", "keys", KEY_SHOWS, 3], ["WALK", "walk", WALKS, 3], ["ORIENTATION", "orient", ORIENTS, 3]]
+			["KEY LETTERS", "keys", KEY_SHOWS, 3], ["WALK", "walk", WALKS, 3], ["ORIENTATION", "orient", ORIENTS, 3],
+			["QUICK LOCK", "quicklock", [["on", "ON"], ["off", "OFF"]], 2]]
 	if mode == "duel":
 		out.append([Rect2(80, s.y - 24, 80, 18), "menu", "MAIN MENU"])
 	if testing and mode == "duel":
@@ -714,6 +719,8 @@ func set_on(id: String) -> bool:
 		return endless[id.trim_prefix("endless:")]
 	if id.begins_with("daybar:"):
 		return day_bar_on == (id == "daybar:on")
+	if id.begins_with("quicklock:"):
+		return quick_lock == (id == "quicklock:on")
 	return id in ["font:" + font_k, "nums:" + nums, "keys:" + keys, "walk:" + walk, "orient:" + orient]
 
 
@@ -732,6 +739,13 @@ func _settings_tap(id: String) -> void:
 		_to_title()
 	elif id.begins_with("daybar:"):
 		day_bar_on = id == "daybar:on"
+	elif id.begins_with("quicklock:"):
+		quick_lock = id == "quicklock:on"
+		if DisplayServer.get_name() != "headless":
+			var cfg := ConfigFile.new()
+			cfg.load(SETTINGS)
+			cfg.set_value("lock", "quick", quick_lock)
+			cfg.save(SETTINGS)
 	elif id.begins_with("endless:"):
 		var e := id.trim_prefix("endless:")
 		endless[e] = not endless[e]
@@ -1233,11 +1247,16 @@ func toggle_buttons() -> Array:
 		if cards and (t[1] == "two" or (t[1] == "guard" and not (duel as CardDuel).flame.is_empty())):
 			continue
 		out.append([(CARD_PLACES if cards else TOGGLE_PLACES)[t[1]], t[1], t[2] if not show_keys() else "%s %s" % [t[0], t[2]]])
+	if quick_lock and mode == "duel":
+		# QUICK LOCK: LOCK again, a lock in the view's bottom right corner (over the day bar, TESTING)
+		out.append([Rect2(VIEW.end - Vector2(19, 19 + (DAY_BAR.size.y if shows_day() else 0.0)), Vector2(16, 16)), "quick lock", ""])
 	return out
 
 
 ## Whether toggle id is on.
 func toggled(id: String) -> bool:
+	if id == "quick lock":
+		id = "lock"
 	match id:
 		"lock":
 			return duel.target != null
@@ -1261,6 +1280,8 @@ func can_toggle(id: String) -> bool:
 
 
 func toggle(id: String) -> void:
+	if id == "quick lock":
+		id = "lock"
 	match id:
 		"lock":
 			if duel.target != null:
