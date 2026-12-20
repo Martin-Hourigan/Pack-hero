@@ -1769,3 +1769,39 @@ ASSUMED (PLACEHOLDER)
 - HOLD TO CONFIRM: SETTINGS row, on by default, saved; the phone only (a click does it at once on PC). Held 0.5 s on the view, not dragged, with a tool to aim (not MOVE, not the bow's shot: that draws while held, not while picking a lock): aimed where it's held and done. A ring round the finger fills from 0.1 s. A quick tap aims as before.
 BUILT
 - DuelMain.wanted / _do_aimed / holds_to_confirm / hold_confirm, DuelHud._holding.
+
+CONFIRM WITH A THUMB ON THE THUMBSTICK (2026-12-20)
+DECIDED
+- CONFIRM couldn't be pressed: attack picked, aimed, the button tapped, nothing.
+FOUND
+- Only the first finger was a press; any other was taken as looking round (dragging the view). With THUMBSTICK BOTTOM the default, a thumb's often on it, so buttons, aiming and CONFIRM did nothing with the other hand. And CONFIRM only showed with nothing held (the thumbstick counted), LANDSCAPE took any press while it was held as the thumbstick's, letting go of another finger let go of the thumbstick, and the thumbstick and the aim shared where the finger was.
+BUILT
+- FineScreen: the thumbstick takes whichever finger lands on it (pad_finger), cut or not; with the first finger on it, the next one down is the mouse (stand_in) till it's let go: buttons, aiming, CONFIRM, holding to confirm.
+- DuelMain.pad_at (the thumbstick's own finger point), hands_free (CONFIRM and HOLD TO CONFIRM with the thumbstick held); another finger's let go leaves the thumbstick alone.
+ASSUMED (PLACEHOLDER)
+- A second finger on the view while the first is on a button (not the thumbstick) still looks round, as before.
+
+## ENEMIES SLOWER
+
+FOUND: the start felt harder than expected; enemies attacked too fast and too often.
+
+BUILT: an enemy attack can have `hold` (extra wind-up steps at the start, its first frame held, so no new art) and a longer `after` (steps it waits once done).
+- Soldier slash: wind-up 3 to 5, rest 1 to 5 (a swing every 15 steps in reach, was 9).
+- Soldier torch: wind-up 2 to 4, rest 1 to 5.
+- Spearman thrust: wind-up 3 to 5, rest 1 to 5.
+- Archer shove: wind-up 2 to 3. Archer stab: wind-up 2 to 3, rest 2 to 5. Arrows unchanged.
+- The knight is unchanged. WEAPONS mode shares the enemies, so it is slower too.
+
+ASSUMED (PLACEHOLDER): all of these numbers.
+
+DECIDED: enemies act at the same speed on every floor. No speed-up for later floors; a faster or slower enemy is a new enemy built that way.
+
+## SICKLE
+
+FOUND: the stone dagger is too weak to start with.
+
+DECIDED: the druid starts with a SICKLE. Held diagonal like the longsword and swung the same way, slightly smaller. On the swing back the blade turns over, so each swing leads with the hook's point. The stone dagger stays, as a downgrade some future card gives.
+
+BUILT: Acts.ITEMS "sickle" (key sk); the druid's and hero's rigs have sk_hilt / sk_blade parts and nodes and sk_hold / sk_light / sk_back / sk_heavy (copies of the longsword's clips). sk_blade@out (hook to one side) is shown for LIGHT, sk_blade (the other side) for the swing back, @edge between. HEAVY is the longsword's overhead chop.
+
+ASSUMED (PLACEHOLDER): its numbers. LIGHT 20 damage, 15 stamina; HEAVY 40, 30; noise 10; the longsword's timings and lunges. Its shape and bone colour (the longsword's).

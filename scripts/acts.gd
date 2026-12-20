@@ -453,8 +453,15 @@ const ITEMS := {
 		"light": {"clip": "dg_light", "wind": 1, "swing": 1, "rec": 1, "live": [1], "lunge": 12.0, "dmg": 12, "st": 10},
 		"heavy": {"clip": "dg_heavy", "wind": 2, "swing": 2, "rec": 2, "live": [1, 2], "lunge": 2.0, "dmg": 24, "st": 20},
 	}},
-	# The druid's own, what he starts with: the dagger in stone, its LIGHT a
-	# short step in.
+	# The druid's own, what he starts with: a sickle, held and swung like the
+	# longsword but smaller, its hook leading each way (the puppet's sk_
+	# clips: the blade turns over for the swing back). Numbers PLACEHOLDER.
+	"sickle": {"name": "SICKLE", "hands": 1, "noise": 10, "key": "sk", "nodes": ["sk_hilt", "sk_blade"], "blade": "sk_blade", "does": {
+		"light": {"clip": "sk_light", "then": "sk_back", "wind": 2, "swing": 4, "rec": 2, "live": [1, 2, 3, 4], "lunge": 2.5, "dmg": 20, "st": 15},
+		"heavy": {"clip": "sk_heavy", "wind": 3, "swing": 5, "rec": 3, "live": [4, 5], "lunge": 3.5, "dmg": 40, "st": 30},
+	}},
+	# The dagger in stone, its LIGHT a short step in: kept for a worse
+	# weapon than the sickle (none gives it yet).
 	"stone dagger": {"name": "STONE DAGGER", "hands": 1, "noise": 5, "key": "dg", "nodes": ["dg_hilt", "dg_blade"], "blade": "dg_blade", "backstab": 1.0,
 		"look": {"dg_hilt_r": "stone_hilt", "dg_blade_r": "stone_blade"}, "does": {
 		"light": {"clip": "dg_light", "wind": 1, "swing": 1, "rec": 1, "live": [1], "lunge": 4.0, "dmg": 12, "st": 10},
@@ -551,17 +558,19 @@ const KNIGHT := {
 	"backhand": {"clip": "backhand", "wind": 2, "swing": 5, "rec": 3, "live": [1, 2, 3, 4, 5], "dmg": 40},
 	"overhead": {"clip": "overhead", "wind": 6, "swing": 5, "rec": 3, "live": [4, 5], "lunge": 2.0, "dmg": 80},
 }
+## hold: extra wind-up steps at the start, its first frame held. after:
+## steps it waits once the attack is done. Both PLACEHOLDER.
 ## A short sword: quick, weak, staggers easily. One carrying a torch swings
 ## that instead `torch odds` of the time (its other hand): it hits less but
 ## sets him burning (`burn`).
 const SOLDIER := {"ai": "melee", "humanoid": true, "attacks": ["slash"], "walk": 4.0, "reach": 16.0, "turn": 40.0,
 	"poise": 30, "stagger": 3, "calm": 6, "torch odds": 0.5,
-	"slash": {"clip": "slash", "wind": 3, "swing": 3, "rec": 2, "live": [1, 2, 3], "dmg": 20, "after": 1},
-	"torch": {"clip": "torch", "wind": 2, "swing": 3, "rec": 2, "live": [1, 2, 3], "lunge": 2.0, "dmg": 8, "burn": "fire", "blade": "torch", "after": 1}}
+	"slash": {"clip": "slash", "hold": 2, "wind": 3, "swing": 3, "rec": 2, "live": [1, 2, 3], "dmg": 20, "after": 5},
+	"torch": {"clip": "torch", "hold": 2, "wind": 2, "swing": 3, "rec": 2, "live": [1, 2, 3], "lunge": 2.0, "dmg": 8, "burn": "fire", "blade": "torch", "after": 5}}
 ## Keeps a bit of distance and thrusts: a longer reach than a sword.
 const SPEARMAN := {"ai": "melee", "humanoid": true, "attacks": ["thrust"], "walk": 3.5, "reach": 26.0, "near": 18.0, "turn": 30.0,
 	"poise": 40, "stagger": 3, "calm": 6,
-	"thrust": {"clip": "thrust", "wind": 3, "swing": 2, "rec": 2, "live": [1, 2], "lunge": 2.0, "dmg": 25, "after": 1}}
+	"thrust": {"clip": "thrust", "hold": 2, "wind": 3, "swing": 2, "rec": 2, "live": [1, 2], "lunge": 2.0, "dmg": 25, "after": 5}}
 ## Keeps away and shoots arrows (Acts.SHOTS). The hero within `shove from`
 ## px: it shoves him off with the bow (`push` px; blocked, it takes
 ## `drains` of his stamina instead of health), then draws a dagger (`draw`
@@ -570,9 +579,9 @@ const SPEARMAN := {"ai": "melee", "humanoid": true, "attacks": ["thrust"], "walk
 const ARCHER := {"ai": "archer", "humanoid": true, "attacks": ["shoot", "shove", "stab", "throw"], "shove from": 20.0, "draw": 2, "bow again": 70.0, "walk": 3.5, "near": 50.0, "far": 140.0, "turn": 30.0,
 	"poise": 20, "stagger": 3, "calm": 6,
 	"shoot": {"clip": "shoot", "wind": 10, "swing": 1, "rec": 4, "shot": "foe arrow", "after": 12},
-	"shove": {"clip": "shove", "wind": 2, "swing": 2, "rec": 2, "live": [1, 2], "lunge": 4.0, "dmg": 5, "push": 20.0, "drains": 25, "blade": "bow"},
+	"shove": {"clip": "shove", "hold": 1, "wind": 2, "swing": 2, "rec": 2, "live": [1, 2], "lunge": 4.0, "dmg": 5, "push": 20.0, "drains": 25, "blade": "bow"},
 	"throw": {"clip": "throw", "wind": 2, "swing": 1, "rec": 2, "shot": "thrown dagger"},
-	"stab": {"clip": "stab", "wind": 2, "swing": 2, "rec": 2, "live": [1, 2], "lunge": 3.0, "reach": 18.0, "dmg": 15, "after": 2}}
+	"stab": {"clip": "stab", "hold": 1, "wind": 2, "swing": 2, "rec": 2, "live": [1, 2], "lunge": 3.0, "reach": 18.0, "dmg": 15, "after": 5}}
 ## The tutorial's training dummy: it stands there, never spots anyone, never
 ## attacks, and its health comes back (Tutorial).
 const DUMMY := {"ai": "dummy", "still": true, "humanoid": false, "attacks": [], "walk": 0.0, "reach": 0.0, "turn": 0.0,
@@ -769,4 +778,4 @@ const RELICS := {
 ## readied one; hands: what he holds; new hand: LIGHTs that hit until he can
 ## swap his whole hand for `fresh` new cards.
 const CARD_RULES := {"new hand": 7, "fresh": 5, "deal": 3, "most": 5, "keep": 10.0, "draw": 1, "wind": 3,
-	"hands": {"left": ["empty", "empty"], "right": ["stone dagger", "stone dagger"]}}
+	"hands": {"left": ["empty", "empty"], "right": ["sickle", "sickle"]}}

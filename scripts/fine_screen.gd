@@ -28,7 +28,9 @@ var layer := TextLayer.new()
 var shows := Shows.new()
 var portrait := false  # the screen's 216x384
 var cut := false  # and the fight's being shown in pieces
-var held_piece := -1  # the piece a press (the first finger) started on, till it's let go (-2: pad's)
+var held_piece := -1  # the piece a press (the first finger) started on, till it's let go
+var pad_finger := -1  # the finger on the thumbstick, till it's let go (-1: none; 0 is the mouse's too)
+var stand_in := -1  # another finger pressed while the first's on the thumbstick: the mouse instead, till it's let go
 ## The game's thumbstick on the cut screen (between the pieces): pad.call(p, "down" / "move" / "up"),
 ## p on the cut screen; "down" says whether it's taken. overlay.call(shows) draws it, over the pieces
 ## (and over the text, cut or not).
@@ -107,21 +109,45 @@ func _resized() -> void:
 
 
 func _input(ev: InputEvent) -> void:
-	if cut and (ev is InputEventMouse or ev is InputEventScreenTouch or ev is InputEventScreenDrag):
+	var pointer: bool = ev is InputEventMouse or ev is InputEventScreenTouch or ev is InputEventScreenDrag
+	var fingered: bool = ev is InputEventScreenTouch or ev is InputEventScreenDrag
+	var finger: int = ev.index if fingered else 0
+	var down: bool = (ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT) or ev is InputEventScreenTouch
+	if pointer and pad.is_valid() and (fingered or not ev is InputEventMouseButton or ev.button_index == MOUSE_BUTTON_LEFT):
+		# The thumbstick: whichever finger's on it (any, the rest still pressing buttons), cut or not.
+		if pad_finger == finger:
+			if down and not ev.pressed:
+				pad_finger = -1
+			pad.call(ev.position, ("down" if ev.pressed else "up") if down else "move")
+			get_viewport().set_input_as_handled()
+			return
+		if down and ev.pressed and pad_finger < 0 and pad.call(ev.position, "down"):
+			pad_finger = finger
+			get_viewport().set_input_as_handled()
+			return
+	if fingered and finger > 0 and (stand_in == finger or (pad_finger == 0 and stand_in < 0 and ev is InputEventScreenTouch and ev.pressed)):
+		# (the game only takes the first finger as the mouse: with that one on the thumbstick, this one is it, for buttons and aiming)
+		var m: InputEventMouse
+		if ev is InputEventScreenTouch:
+			var b := InputEventMouseButton.new()
+			b.button_index = MOUSE_BUTTON_LEFT
+			b.pressed = ev.pressed
+			b.button_mask = MOUSE_BUTTON_MASK_LEFT if ev.pressed else 0
+			stand_in = finger if ev.pressed else -1
+			m = b
+		else:
+			var mm := InputEventMouseMotion.new()
+			mm.relative = ev.relative
+			mm.button_mask = MOUSE_BUTTON_MASK_LEFT
+			m = mm
+		m.position = ev.position
+		m.global_position = ev.position
+		ev = m
+		finger = 0
+		down = ev is InputEventMouseButton
+	if cut and pointer:
 		ev = ev.duplicate()
-		var first: bool = not (ev is InputEventScreenTouch or ev is InputEventScreenDrag) or ev.index == 0
-		var down: bool = (ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT) or ev is InputEventScreenTouch
-		if first and pad.is_valid():
-			if held_piece == -2:
-				if down and not ev.pressed:
-					held_piece = -1
-				pad.call(ev.position, ("down" if ev.pressed else "up") if down else "move")
-				get_viewport().set_input_as_handled()
-				return
-			if down and ev.pressed and pad.call(ev.position, "down"):
-				held_piece = -2
-				get_viewport().set_input_as_handled()
-				return
+		var first: bool = finger == 0
 		if first and down and ev.pressed:
 			held_piece = piece_of(ev.position)
 		# (a press dragged off its piece goes on as if that piece went on: a thumbstick held down stays with it)

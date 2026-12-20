@@ -523,6 +523,8 @@ static func attack_steps(a: Dictionary) -> Array:
 	var wind := int(a["wind"])
 	var swing := int(a["swing"])
 	var n := wind + swing + int(a["rec"])
+	for i in int(a.get("hold", 0)):
+		steps.append({"clip": a["clip"], "frame": 1, "ph": "wind", "track": true})
 	for i in range(1, n + 1):
 		var st := {"clip": a["clip"], "frame": i, "ph": "wind" if i <= wind else ("act" if i <= wind + swing else "rec")}
 		if st["ph"] == "wind":

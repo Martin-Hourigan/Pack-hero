@@ -42,7 +42,7 @@ func _process(_dt: float) -> bool:
 
 
 ## The hero by the knight, who stands still, with these cards in his hand.
-const OWN := "stone dagger"  # (what the druid holds of his own)
+const OWN := "sickle"  # (what the druid holds of his own)
 
 
 func _with(hand: Array, off := Vector2(-18, 0)) -> CardDuel:
@@ -92,7 +92,9 @@ func _run() -> void:
 	while not d.hero.idle() and busy < 30:
 		_one(d)
 		busy += 1
-	check(st0 - d.stamina <= 20 and d.hero.cur.is_empty() and busy == 3 + int(Acts.CARD_STAMINA["wind"]) + int(Acts.CARD_STAMINA["rec"]) and d.cost("right:light") == 20, "a dagger LIGHT: twice its stamina (20), winding up and recovering longer", "%d %d" % [d.cost("right:light"), busy])
+	var lt: Dictionary = Acts.ITEMS[OWN]["does"]["light"]
+	var lt_steps := int(lt["wind"]) + int(lt["swing"]) + int(lt["rec"])
+	check(st0 - d.stamina <= 2 * int(lt["st"]) and d.hero.cur.is_empty() and busy == lt_steps + int(Acts.CARD_STAMINA["wind"]) + int(Acts.CARD_STAMINA["rec"]) and d.cost("right:light") == 2 * int(lt["st"]), "his LIGHT: twice its stamina, winding up and recovering longer", "%d %d" % [d.cost("right:light"), busy])
 	d = _with([])
 	var hp := d.knight.hp
 	check(_play(d, "right:light") and d.knight.hp < hp and d.in_hand.size() == 1, "a LIGHT that hits draws one", str(d.in_hand.size()))
@@ -111,7 +113,7 @@ func _run() -> void:
 
 	d = _with(["heavy"])
 	hp = d.knight.hp
-	check(_play(d, "card:100") and d.in_hand.is_empty() and hp - d.knight.hp == 24, "HEAVY: the stone dagger's, then it's used, no card drawn", str(hp - d.knight.hp))
+	check(_play(d, "card:100") and d.in_hand.is_empty() and hp - d.knight.hp == int(Acts.ITEMS[OWN]["does"]["heavy"]["dmg"]), "HEAVY: his weapon's, then it's used, no card drawn", str(hp - d.knight.hp))
 	check(not d.plan("card:100", d.knight.pos), "a used card can't be played")
 
 	# The shield's a card.
@@ -1348,7 +1350,7 @@ func _runs() -> void:
 	var h0: Vector2 = m.duel.hero.pos
 	m.u = 1.0
 	m._press(m.PAD_LAND)
-	m.hover = m.PAD_LAND + Vector2(10, 0)
+	m.pad_at = m.PAD_LAND + Vector2(10, 0)
 	m.u = 1.0
 	m._steer()
 	check(m.held == "walk" and m.pad_held and m.duel.hero.pos.x > h0.x and m.tool == "right:light", "THUMBSTICK BOTTOM: pushed right, he walks right", str(m.duel.hero.pos - h0))
@@ -1372,6 +1374,8 @@ func _runs() -> void:
 	m._tap_view(m.VIEW.position + Vector2(200, 150))
 	check(not d2.hero.idle() and absf(angle_difference(float(d2.hero.cur["steps"][0]["face"]), (d2.foes[0].pos - d2.hero.pos).angle())) < 0.01, "the next, anywhere: done, at him")
 	# CONFIRM while he's still busy: done once he's free.
+	for i in 25:
+		m._process(0.02)  # (near the end of it: a press is kept WANT_T)
 	var st: int = d2.stamina
 	m.aimed = true
 	m._do_aimed()

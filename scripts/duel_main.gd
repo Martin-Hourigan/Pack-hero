@@ -200,6 +200,7 @@ const NEW_HAND_PAD := Rect2(322, 194, 58, 18)  # PORTRAIT: the bottom right corn
 const PAD_CUT := 20.0  # (drawn this small; pushed as far as before: PAD_RUN, the knob to scale)
 const PAD_KNOB := 15.0  # px the knob goes out, at PAD_RUN (its ring)
 var pad_held := false  # it's held down (till let go)
+var pad_at := Vector2.INF  # where its finger is (its own: another finger aims meanwhile, with hover)
 const STICKS := ["stick", "auto"]
 const STICK_DEAD := 3.0  # px it's pushed before he goes
 const STICK_RUN := 18.0  # px: the thumbstick's ring (THUMBSTICK AUTO: runs past it). PLACEHOLDER.
@@ -405,8 +406,8 @@ func _process(dt: float) -> void:
 	_layout()
 	clock += dt
 	update_note = maxf(0.0, update_note - dt)
-	if not touch and not pad_held:
-		hover = get_global_mouse_position()  # (THUMBSTICK BOTTOM: where it's pushed, from pad_event and the mouse's moves)
+	if not touch:
+		hover = get_global_mouse_position()
 	if flags.has("mouse"):
 		var xy := String(flags["mouse"]).split(",")
 		hover = Vector2(float(xy[0]), float(xy[1]))
@@ -436,7 +437,7 @@ func _process(dt: float) -> void:
 			wanted["t"] = float(wanted["t"]) - dt
 			if wanted["t"] <= 0.0 or duel.result != "":
 				wanted = {}
-		if hold_confirm and touch and pressed_at != Vector2.INF and not dragged and held == "" and clock - pressed_t >= HOLD_CONFIRM_T and holds_to_confirm():
+		if hold_confirm and touch and pressed_at != Vector2.INF and not dragged and hands_free() and clock - pressed_t >= HOLD_CONFIRM_T and holds_to_confirm():
 			hover = pressed_at  # aimed where it's held
 			aimed = true
 			pressed_at = Vector2.INF  # (let go: no tap)
@@ -834,8 +835,9 @@ func _steer() -> void:
 	var at := aim()
 	var runs := walk == "auto" or pad_held
 	if walk in STICKS or pad_held:
-		var push := hover - pressed_at
-		if pressed_at == Vector2.INF or push.length() < STICK_DEAD:
+		var from := pad_where() if pad_held else pressed_at
+		var push := (pad_at if pad_held else hover) - from
+		if from == Vector2.INF or push.length() < STICK_DEAD:
 			return
 		at = duel.hero.pos + push.normalized() * 50.0
 		if runs:
@@ -894,19 +896,18 @@ func pad_event(p: Vector2, phase: String) -> bool:
 			flask_ready = false
 			pad_held = true
 			held = "walk"
-			pressed_at = pad_where()
-			hover = p
+			pad_at = p
 			if duel.hero.idle() and u >= 1.0:
 				_steer()
 		"move":
 			if pad_held and held == "walk":
-				hover = p
+				pad_at = p
 		"up":
 			if pad_held and held == "walk":
 				_let_go_walk()
 				held = ""
 			pad_held = false
-			pressed_at = Vector2.INF
+			pad_at = Vector2.INF
 	return true
 
 
@@ -991,7 +992,7 @@ func _draw_pad(ci: CanvasItem) -> void:
 			ci.draw_rect(Rect2((c + Vector2.from_angle(TAU * i / n) * float(r[0])).round(), Vector2.ONE), r[1])
 	var k := c
 	if pad_held and held == "walk":
-		k = (c + ((hover - c) * PAD_KNOB / PAD_RUN).limit_length(PAD_KNOB)).round()
+		k = (c + ((pad_at - c) * PAD_KNOB / PAD_RUN).limit_length(PAD_KNOB)).round()
 	ci.draw_rect(Rect2(k - Vector2(3, 3), Vector2(7, 7)), col)
 	ci.draw_rect(Rect2(k - Vector2(2, 2), Vector2(5, 5)), Pal.INK if pad_held else Pal.DIM.lerp(Pal.INK, 0.4))
 
@@ -1044,14 +1045,17 @@ func _unhandled_input(ev: InputEvent) -> void:
 		if ev.pressed:
 			_press(get_global_mouse_position())
 		else:
-			var steered := held == "walk" or pad_held
+			# (FineScreen: the thumbstick's let go on its own, by its finger; this is another's)
+			var other: bool = fine != null and pad_held
+			var steered := not other and (held == "walk" or pad_held)
 			if steered:
 				_let_go_walk()
 				pad_held = false
 			if held == "draw":
 				(duel as CardDuel).loose()
 				aimed = false
-			held = ""
+			if not other:
+				held = ""
 			if mode == "gear" and pressed_at != Vector2.INF and not dragged:
 				var g := gear_hit(pressed_at)
 				if g.begins_with("item:"):
@@ -1074,7 +1078,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 			homing = false
 		elif pressed_at != Vector2.INF and ev.button_mask & MOUSE_BUTTON_MASK_LEFT:
 			var p := get_global_mouse_position()
-			if held == "walk":
+			if held == "walk" and not pad_held:
 				hover = p  # steering: the hero walks toward it
 				return
 			if p.distance_to(pressed_at) > DRAG:
@@ -1174,7 +1178,12 @@ func tut_box() -> Rect2:
 
 ## Whether CONFIRM's there: on the phone, something aimed.
 func can_confirm() -> bool:
-	return touch and aimed and not picking and duel != null and duel.result == "" and held == ""
+	return touch and aimed and not picking and duel != null and duel.result == "" and hands_free()
+
+
+## Nothing's held down (but the thumbstick, by its own finger).
+func hands_free() -> bool:
+	return held == "" or (pad_held and held == "walk")
 
 
 ## With cards, LIGHT's button: BACKSTAB while there's one to do.
@@ -1555,7 +1564,7 @@ func _press(p: Vector2) -> void:
 	if offering() and duel.result == "":
 		_offer_tap(_hit(offer_buttons(), p))
 		return
-	if not cut() and pad_event(p, "down"):
+	if not cut() and not pad_held and pad_event(p, "down"):
 		return  # (LANDSCAPE: then it's a held MOVE, let go as one)
 	if shows_day() and DAY_BAR.has_point(p):
 		if p.x < DAY_BAR.position.x + DAY_BUTTON:
@@ -1598,7 +1607,7 @@ func _press(p: Vector2) -> void:
 		return
 	var b := _hit(buttons(), p)
 	if b == "" and VIEW.has_point(p):
-		if tool == "move" and (walk in ["hold", "pad"] or walk in STICKS) and not picking:
+		if tool == "move" and (walk in ["hold", "pad"] or walk in STICKS) and not picking and not pad_held:
 			pressed_at = p  # steering until let go
 			hover = p
 			held = "walk"

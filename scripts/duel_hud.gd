@@ -236,7 +236,7 @@ func _stick(d: Duel) -> void:
 ## HOLD TO CONFIRM: round where it's held, a ring filling (clockwise from
 ## the top) till it's done.
 func _holding() -> void:
-	if not (main.hold_confirm and main.touch and main.pressed_at != Vector2.INF and not main.dragged and main.held == "" and main.holds_to_confirm()):
+	if not (main.hold_confirm and main.touch and main.pressed_at != Vector2.INF and not main.dragged and main.hands_free() and main.holds_to_confirm()):
 		return
 	var f: float = (main.clock - main.pressed_t) / main.HOLD_CONFIRM_T
 	if f < 0.2:
