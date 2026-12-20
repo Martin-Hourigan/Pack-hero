@@ -35,7 +35,8 @@ const WAYS := {"hold": "HOLD DOWN TO WALK TOWARD THE SPOT; LET GO TO STOP",
 	"to": "TAP A SPOT TO WALK THERE",
 	"step": "TAP: ONE STEP TOWARD IT",
 	"stick": "HELD DOWN: A THUMBSTICK WHERE YOU PRESSED",
-	"auto": "PUSH THE THUMBSTICK FAR TO RUN"}
+	"auto": "PUSH THE THUMBSTICK FAR TO RUN",
+	"pad": "THE THUMBSTICK AT THE BOTTOM: PUSH IT FAR TO RUN (HELD UP TALL)"}
 ## The "spells" step's checklist: each kind of card, its button, the card
 ## put in his hand for it, and what's said. Ticked once that card's left
 ## his hand (played).

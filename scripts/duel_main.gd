@@ -12,7 +12,7 @@ extends Node2D
 ## Time moving (or held WAIT) runs down what's readied. Keys:
 ## W MOVE, R ROLL, E LIGHT, T FLASK, F GUARD, Q LOCK, C CROUCH, Space WAIT,
 ## V THROW (the weapon card he's holding), N NEW HAND (after enough LIGHTs
-## that hit), 1-5 the cards, Z and X what's readied. Holding the bow, LIGHT
+## that hit), 1-5 the cards (READIED ones after the rest). Holding the bow, LIGHT
 ## is HEAVY SHOT: held down it stays drawn, and hits harder the longer. Dev flags: --cards (straight in),
 ## --deal=heavy,bow (his hand), --ready=heavy_bolt (readied),
 ## --keep=N (s it has left), --grow=roots,thorns (by the first enemy; with
@@ -67,7 +67,8 @@ extends Node2D
 ## not named keep Acts.HANDS'), --gearscreen (open the gear
 ## screen) with --gearscroll=N (its list scrolled N px), --dohero=right:heavy_bolt (the hero starts it, before --steps).
 
-## The time of day: on a map with a sun, a bar along the bottom of the view.
+## The time of day: on a map with a sun, a bar along the bottom of the view
+## (TESTING only, with SETTINGS' DAY BAR on: day_bar_on).
 ## Drag it to set the time (which stops the clock); the button at its left
 ## runs or stops it. It only runs while the characters' time does. Dev flag: --time=0.3 (stopped there).
 var DAY_BAR := Rect2(84, 198, 216, 18)  # (along the bottom of VIEW: _layout)
@@ -100,7 +101,7 @@ const CARD_TOOLS := [["W", "move", "MOVE"], ["R", "roll", "ROLL"], ["E", "right:
 const CARD_KEYS := {KEY_W: "move", KEY_R: "roll", KEY_E: "right:light", KEY_T: "flask"}
 const CARD_PLACES := {"move": Rect2(4, 24, 76, 18), "roll": Rect2(4, 44, 76, 16), "right:light": Rect2(4, 62, 76, 18),
 	"guard": Rect2(4, 82, 76, 16), "flask": Rect2(4, 100, 76, 16), "wait": Rect2(4, 118, 76, 16),
-	"lock": Rect2(4, 142, 76, 16), "crouch": Rect2(4, 160, 76, 16), "back": Rect2(4, 194, 22, 18),
+	"lock": Rect2(4, 142, 76, 16), "crouch": Rect2(4, 160, 76, 16),
 	"right:throw": Rect2(4, 178, 76, 14), "new hand": Rect2(304, 192, 58, 18)}
 ## While there's a flame in his left hand, these are where GUARD was.
 const FLAME_PLACES := [["F", "flame:throw", "THROW", Rect2(4, 82, 37, 16)], ["G", "flame:blade", "BLADE", Rect2(43, 82, 37, 16)]]
@@ -108,11 +109,11 @@ const FLAME_PLACES := [["F", "flame:throw", "THROW", Rect2(4, 82, 37, 16)], ["G"
 ## before, so its name shows; the front one's at the bottom, all of it seen.
 const CARD_AT := Rect2(304, 20, 76, 68)
 const CARD_STEP := 16.0
-const READY_AT := Rect2(304, 154, 37, 24)  # the first READY slot
 
 var duel: Duel
 var day_t := float(Acts.DAY["start"])
 var day_runs := true
+var day_bar_on := true  # TESTING: SETTINGS' DAY BAR
 var cards := true  # the mode: with cards, or with weapons
 var testing := false  # TESTING: with cards, any one of them picked from a list
 var picked := {"druid": "heavy", "beetle": "heavy snap"}  # the ones picked last
@@ -155,9 +156,22 @@ var step_t := STEP_T  # s the step being shown takes on screen
 ## time, until let go), "step" (one step toward where you tap), "stick"
 ## (held down: a thumbstick where you pressed; he walks the way you push
 ## it, a step at a time, until let go), "auto" (the same, and pushed out
-## past STICK_RUN he runs, short of it he walks).
+## past STICK_RUN he runs, short of it he walks), "pad" (PORTRAIT: a
+## thumbstick that's always there, in the middle of the bottom third of the
+## controls, with the controls round it cut away; pushed like AUTO, whatever
+## tool's picked; on the view MOVE walks as HOLD. LANDSCAPE: just HOLD).
 var walk := "hold"
-const WALKS := [["to", "WALK TO"], ["hold", "HOLD"], ["step", "1 STEP"], ["stick", "THUMBSTICK"], ["auto", "THUMBSTICK AUTO"]]
+const WALKS := [["to", "WALK TO"], ["hold", "HOLD"], ["step", "1 STEP"], ["stick", "THUMBSTICK"], ["auto", "THUMBSTICK AUTO"], ["pad", "THUMBSTICK BOTTOM"]]
+## THUMBSTICK BOTTOM on the PORTRAIT screen (216x384; the controls are its
+## lower 216): its middle, and how far round it the controls are cut away
+## (a press in there is on it). Its ring is STICK_RUN. LANDSCAPE: at the
+## bottom of the right column (PAD_LAND), NEW HAND then by SETTINGS
+## (NEW_HAND_LAND), with the deck's and the used cards' counts in it. PLACEHOLDER.
+const PAD_AT := Vector2(108, 338)
+const PAD_LAND := Vector2(342, 186)
+const NEW_HAND_LAND := Rect2(24, 194, 56, 18)
+const PAD_CUT := 30.0
+var pad_held := false  # it's held down (till let go)
 const STICKS := ["stick", "auto"]
 const STICK_DEAD := 3.0  # px it's pushed before he goes
 const STICK_RUN := 18.0  # px: the thumbstick's ring (THUMBSTICK AUTO: runs past it). PLACEHOLDER.
@@ -177,10 +191,11 @@ const NUM_SHOWS := [["blocky", "BLOCKY"], ["font", "SAME AS FONT"]]
 var nums := "blocky"
 var settings_open := false  # the SETTINGS screen (over whatever's on; the fight waits)
 var fine: FineScreen = null  # (none headless: the pixel font)
-const SETTINGS_AT := Rect2(28, 194, 52, 18)
+const SETTINGS_AT := Rect2(4, 194, 18, 18)  # (a cog; MAIN MENU's in SETTINGS)
+const COG_CUT := Rect2(282, 1, 18, 18)  # PORTRAIT: the cog's here (shown top right: FineScreen.PIECES)
 ## On the phone, once something's aimed: does it (as a second tap on the
-## same spot does), in the second READY slot's place (what's readied there
-## is under it till then).
+## same spot does), under his cards (LANDSCAPE with THUMBSTICK BOTTOM: in
+## NEW HAND's place, NEW HAND gone till then).
 const CONFIRM_AT := Rect2(343, 154, 37, 24)
 ## The WALK saved before this: put back to HOLD (the default) once.
 const WALK_SAVE := 2
@@ -287,7 +302,7 @@ func _begin_cards_flags() -> void:
 			n += 1
 	if flags.has("ready"):
 		for k in String(flags["ready"]).replace("_", " ").split(","):
-			d.readied[d._free_slot()] = {"n": n, "k": k, "t": float(flags.get("keep", Acts.CARD_RULES["keep"]))}
+			d.readied.append({"n": n, "k": k, "t": float(flags.get("keep", Acts.CARD_RULES["keep"]))})
 			n += 1
 	if flags.has("grow"):
 		for k in String(flags["grow"]).replace("_", " ").split(","):
@@ -336,6 +351,8 @@ func begin() -> void:
 			front = 0  # (its card: one tap plays it)
 	else:
 		duel = Duel.new(int(flags.get("seed", "0")), gear, m, int(flags.get("room", "0")), memory)
+	if not testing and not flags.has("time"):
+		day_runs = true  # (stopped on the bar while testing)
 	if day_runs:
 		day_t = float(Acts.DAY["start"])
 	duel.time = day_t
@@ -538,6 +555,8 @@ func next_floor() -> void:
 ## The game moves into a FineScreen, the font text on top of it finer.
 func _fine() -> void:
 	fine = FineScreen.new()
+	fine.pad = pad_event
+	fine.overlay = _draw_pad
 	get_window().add_child(fine)
 	reparent(fine.game)
 	Pal.use(font_k)
@@ -636,8 +655,11 @@ func settings_buttons() -> Array:
 	var y := 28.0 if not tall else 30.0
 	var rows := [["FONT", "font", FONT_SHOWS, 4], ["WORLD NUMBERS", "nums", NUM_SHOWS, 2],
 			["KEY LETTERS", "keys", KEY_SHOWS, 3], ["WALK", "walk", WALKS, 3], ["ORIENTATION", "orient", ORIENTS, 3]]
+	if mode == "duel":
+		out.append([Rect2(80, s.y - 24, 80, 18), "menu", "MAIN MENU"])
 	if testing and mode == "duel":
 		rows.append(["ENDLESS", "endless", [["health", "HEALTH"], ["stamina", "STAMINA"]], 2])  # (each on or off)
+		rows.append(["DAY BAR", "daybar", [["on", "ON"], ["off", "OFF"]], 2])
 	var x := SET_X if not tall else 8.0
 	var span := SET_W if not tall else s.x - 16.0
 	for row in rows:
@@ -674,6 +696,8 @@ func _endless() -> void:
 func set_on(id: String) -> bool:
 	if id.begins_with("endless:"):
 		return endless[id.trim_prefix("endless:")]
+	if id.begins_with("daybar:"):
+		return day_bar_on == (id == "daybar:on")
 	return id in ["font:" + font_k, "nums:" + nums, "keys:" + keys, "walk:" + walk, "orient:" + orient]
 
 
@@ -687,6 +711,11 @@ func open_settings() -> void:
 func _settings_tap(id: String) -> void:
 	if id == "back":
 		settings_open = false
+	elif id == "menu":
+		settings_open = false
+		_to_title()
+	elif id.begins_with("daybar:"):
+		day_bar_on = id == "daybar:on"
 	elif id.begins_with("endless:"):
 		var e := id.trim_prefix("endless:")
 		endless[e] = not endless[e]
@@ -735,12 +764,13 @@ func _set_walk(w: String) -> void:
 ## way it's pushed).
 func _steer() -> void:
 	var at := aim()
-	if walk in STICKS:
+	var runs := walk == "auto" or pad_held
+	if walk in STICKS or pad_held:
 		var push := hover - pressed_at
 		if pressed_at == Vector2.INF or push.length() < STICK_DEAD:
 			return
 		at = duel.hero.pos + push.normalized() * 50.0
-		if walk == "auto":
+		if runs:
 			var far := push.length() >= STICK_RUN
 			if not far:
 				stick_tired = false
@@ -750,13 +780,149 @@ func _steer() -> void:
 	var was_running: bool = duel.run
 	if act("steer", at):
 		step_t = STEER_T
-	if walk == "auto" and was_running and not duel.run:
+	if runs and was_running and not duel.run:
 		stick_tired = true  # out of breath
+
+
+## THUMBSTICK BOTTOM's there (PORTRAIT, in a fight).
+func pad_on() -> bool:
+	return walk == "pad" and mode == "duel" and duel != null and not settings_open
+
+
+## The screen's cut (PORTRAIT, in a fight).
+func cut() -> bool:
+	return fine != null and fine.cut
+
+
+## THUMBSTICK BOTTOM in LANDSCAPE (the right column's bottom).
+func land_pad() -> bool:
+	return pad_on() and not cut()
+
+
+## Its middle, on the screen as it's shown.
+func pad_where() -> Vector2:
+	return PAD_AT if cut() else PAD_LAND
+
+
+## THUMBSTICK BOTTOM pressed, pushed, let go (p on the PORTRAIT screen). On
+## it: steering (as a held MOVE) till let go.
+func pad_event(p: Vector2, phase: String) -> bool:
+	match phase:
+		"down":
+			if pad_held:
+				return true  # (the phone's touch and its mouse both)
+			if not pad_on() or p.distance_to(pad_where()) > PAD_CUT or duel.result != "" or offering() or tutorial != null and tutorial.step_k() == "end":
+				return false
+			typed = false
+			menu = ""
+			flask_ready = false
+			pad_held = true
+			held = "walk"
+			pressed_at = pad_where()
+			hover = p
+			if duel.hero.idle() and u >= 1.0:
+				_steer()
+		"move":
+			if pad_held and held == "walk":
+				hover = p
+		"up":
+			if pad_held and held == "walk":
+				_let_go_walk()
+				held = ""
+			pad_held = false
+			pressed_at = Vector2.INF
+	return true
+
+
+## Round the view, going away from it over DITHER_W px: its line's colour
+## darkening into the black (a gradient), and fewer pixels of it the further
+## out (dithered by noise, not a pattern), each a little lighter or darker.
+## Drawn under the controls (DuelHud), on the 384x216 screen; PORTRAIT, what
+## falls between the pieces over them (the overlay). PLACEHOLDER.
+const DITHER_W := 8
+const DITHER_NEAR := Color("#3e4c2a")  # next to the view's line (DuelHud.MOSS)
+const DITHER_FAR := Color("#141a0f")  # at the band's far edge
+const DITHER_VARY := 0.12  # each pixel lighter or darker by up to this
+var _dither := {}  # cut (bool) -> [[point, colour] on the 384x216 screen, [point, colour] between the pieces on the cut one]
+
+
+## Pixel p, d px out from the view: its colour, or none (alpha 0).
+func _dithered(p: Vector2i, d: int) -> Color:
+	var t := (d + 0.5) / DITHER_W
+	# interleaved gradient noise: no pattern to it, and no clumps
+	var n := fposmod(52.9829189 * fposmod(0.06711056 * p.x + 0.00583715 * p.y, 1.0), 1.0)
+	if n > pow(1.0 - t, 1.6):
+		return Color(0, 0, 0, 0)
+	var col := DITHER_NEAR.lerp(DITHER_FAR, smoothstep(0.0, 1.0, t))
+	var h := fposmod(sin(p.x * 12.9898 + p.y * 78.233) * 43758.5453, 1.0)  # (its own lighter or darker)
+	return col.lightened((h - 0.5) * 2.0 * DITHER_VARY) if h > 0.5 else col.darkened((0.5 - h) * 2.0 * DITHER_VARY)
+
+
+## [points on the 384x216 screen, points between the pieces on the cut screen].
+func dither_points() -> Array:
+	var c := cut()
+	if _dither.has(c):
+		return _dither[c]
+	var game_pts := []
+	var gap_pts := []
+	if not c:
+		for d in DITHER_W:
+			for y in 216:
+				for x in [int(LAND_VIEW.position.x) - 1 - d, int(LAND_VIEW.end.x) + d]:  # (from the columns' edge lines out)
+					var col := _dithered(Vector2i(x, y), d)
+					if col.a > 0.0:
+						game_pts.append([Vector2(x, y), col])
+	else:
+		var v := Rect2(FineScreen.PIECES[0][1], Rect2(FineScreen.PIECES[0][0]).size)
+		for d in DITHER_W:
+			for y in [int(v.position.y) - 1 - d, int(v.end.y) + d]:
+				for x in int(v.size.x):
+					var p := Vector2(x, y)
+					var col := _dithered(Vector2i(p), d)
+					if col.a <= 0.0:
+						continue
+					var i := FineScreen.piece_of(p)
+					if i > 0:
+						game_pts.append([FineScreen.back_in(p, i), col])
+					elif i < 0:
+						gap_pts.append([p, col])
+	_dither[c] = [game_pts, gap_pts]
+	return _dither[c]
+
+
+## Drawn over the whole screen (FineScreen.overlay): a thin line round the
+## view (in a fight), and THUMBSTICK BOTTOM: the controls cut away round
+## it, its ring, and where it's pushed.
+func _draw_pad(ci: CanvasItem) -> void:
+	if mode == "duel" and duel != null and not settings_open:
+		if cut():
+			for p in dither_points()[1]:
+				ci.draw_rect(Rect2(p[0], Vector2.ONE), p[1])
+		var v: Rect2 = Rect2(FineScreen.PIECES[0][1], Rect2(FineScreen.PIECES[0][0]).size) if cut() else VIEW
+		for e in [Rect2(v.position, Vector2(v.size.x, 1)), Rect2(v.position + Vector2(0, v.size.y - 1), Vector2(v.size.x, 1)),
+				Rect2(v.position, Vector2(1, v.size.y)), Rect2(v.position + Vector2(v.size.x - 1, 0), Vector2(1, v.size.y))]:
+			ci.draw_rect(e, DuelHud.MOSS)
+	if not pad_on():
+		return
+	var c := pad_where()
+	for y in range(-int(PAD_CUT), int(PAD_CUT) + 1):
+		var w := floorf(sqrt(PAD_CUT * PAD_CUT - y * y))
+		ci.draw_rect(Rect2(c.x - w, c.y + y, 2.0 * w + 1.0, 1), Pal.BG)
+	var col: Color = DuelHud.LEAF if pad_held and held == "walk" and duel.run else Pal.DIM
+	for r in [[PAD_CUT, Pal.DARK], [STICK_RUN, col]]:
+		var n := int(r[0] * 6.0)
+		for i in n:
+			ci.draw_rect(Rect2((c + Vector2.from_angle(TAU * i / n) * float(r[0])).round(), Vector2.ONE), r[1])
+	var k := c
+	if pad_held and held == "walk":
+		k = (c + (hover - c).limit_length(STICK_RUN)).round()
+	ci.draw_rect(Rect2(k - Vector2(3, 3), Vector2(7, 7)), col)
+	ci.draw_rect(Rect2(k - Vector2(2, 2), Vector2(5, 5)), Pal.INK if pad_held else Pal.DIM.lerp(Pal.INK, 0.4))
 
 
 ## Let go of a held MOVE.
 func _let_go_walk() -> void:
-	if walk == "auto":
+	if walk == "auto" or pad_held:
 		duel.run = duel.easy
 		stick_tired = false
 
@@ -802,9 +968,10 @@ func _unhandled_input(ev: InputEvent) -> void:
 		if ev.pressed:
 			_press(get_global_mouse_position())
 		else:
-			var steered := held == "walk"
+			var steered := held == "walk" or pad_held
 			if steered:
 				_let_go_walk()
+				pad_held = false
 			if held == "draw":
 				(duel as CardDuel).loose()
 				aimed = false
@@ -847,8 +1014,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 ## Where each button is in the side columns: left MOVE, ROLL, the left
 ## hand; right FLASK, WAIT, the right hand.
 const PLACES := {"move": Rect2(4, 28, 76, 18), "roll": Rect2(4, 50, 76, 18), "hand:left": Rect2(4, 80, 76, 22),
-	"flask": Rect2(304, 28, 76, 18), "wait": Rect2(304, 50, 76, 18), "hand:right": Rect2(304, 80, 76, 22),
-	"back": Rect2(4, 194, 22, 18)}
+	"flask": Rect2(304, 28, 76, 18), "wait": Rect2(304, 50, 76, 18), "hand:right": Rect2(304, 80, 76, 22)}
 
 
 ## The fight's buttons: [rect, id, label]. A hand's button is named for
@@ -872,12 +1038,11 @@ func buttons() -> Array:
 			out.append([half if both else tr, "right:throw", "THROW" if not show_keys() else "V THROW"])
 		if (duel as CardDuel).shifted():
 			out.append([Rect2(half.position + Vector2(half.size.x + 2.0, 0), half.size) if both else tr, "turn back", "TURN BACK" if not show_keys() or both else "V TURN BACK"])
-		if not picks():
-			out.append([CARD_PLACES["new hand"], "new hand", "NEW HAND" if not show_keys() else "N NEW HAND"])
-		out.append([CARD_PLACES["back"], "back", "<"])
-		out.append([SETTINGS_AT, "settings", "SETTINGS"])
+		if not picks() and not (land_pad() and can_confirm()):
+			out.append([NEW_HAND_LAND if land_pad() else CARD_PLACES["new hand"], "new hand", "NEW HAND" if not show_keys() else "N NEW HAND"])
+		out.append([COG_CUT if cut() else SETTINGS_AT, "settings", ""])
 		if can_confirm():
-			out.append([CONFIRM_AT, "confirm", "CONFIRM"])
+			out.append([NEW_HAND_LAND if land_pad() else CONFIRM_AT, "confirm", "CONFIRM"])
 		out.append_array(tutorial_buttons())
 		return out
 	for t in TOOLS:
@@ -890,8 +1055,7 @@ func buttons() -> Array:
 			label = duel.item(h)["name"]
 		out.append([PLACES[id], id, label if not show_keys() else "%s %s" % [t[0], label]])
 	out.append([PLACES["wait"], "wait", "WAIT" if not show_keys() else "SPC WAIT"])
-	out.append([PLACES["back"], "back", "<"])
-	out.append([SETTINGS_AT, "settings", "SETTINGS"])
+	out.append([COG_CUT if cut() else SETTINGS_AT, "settings", ""])
 	if can_confirm():
 		out.append([CONFIRM_AT, "confirm", "CONFIRM"])
 	return out
@@ -942,7 +1106,7 @@ func _light_tool() -> String:
 	return "right:light" if duel.spec("right:backstab").is_empty() else "right:backstab"
 
 
-## His hand of cards and the READY slots, down the right: [rect, id].
+## His hand of cards (READIED ones too), down the right: [rect, id].
 func card_buttons() -> Array:
 	var out := []
 	if not cards:
@@ -952,11 +1116,8 @@ func card_buttons() -> Array:
 	var gap := minf(CARD_STEP, 4.0 * CARD_STEP / maxi(stack.size() - 1, 1))
 	for i in stack.size():
 		var h := CARD_AT.size.y if i == stack.size() - 1 else gap
-		out.append([Rect2(CARD_AT.position + Vector2(0, gap * i + (PICK_H + 4.0 if picks() else 0.0)), Vector2(CARD_AT.size.x, h)), "card:%d" % stack[i]])
-	for i in d.readied.size():
-		if i == 1 and can_confirm():
-			continue  # (CONFIRM's there)
-		out.append([Rect2(READY_AT.position + Vector2((READY_AT.size.x + 2) * i, 0), READY_AT.size), "ready:%d" % i])
+		var id := ("ready:%d" if d.readied.any(func(c): return int(c["n"]) == stack[i]) else "card:%d") % stack[i]
+		out.append([Rect2(CARD_AT.position + Vector2(0, gap * i + (PICK_H + 4.0 if picks() else 0.0)), Vector2(CARD_AT.size.x, h)), id])
 	if not d.flame.is_empty():
 		for t in FLAME_PLACES:
 			var label: String = "BREATHE" if t[1] == "flame:throw" and d.is_drake() else t[2]
@@ -1001,7 +1162,7 @@ func _pick_tap(p: Vector2) -> bool:
 ## else the newest, last.
 func card_stack() -> Array:
 	var out := []
-	for c in (duel as CardDuel).in_hand:
+	for c in (duel as CardDuel).hand():
 		out.append(int(c["n"]))
 	if front in out:
 		out.erase(front)
@@ -1009,17 +1170,17 @@ func card_stack() -> Array:
 	return out
 
 
-## Card (or READY slot) id tapped. A card comes to the front of the stack;
+## Card (or READIED card) id tapped. A card comes to the front of the stack;
 ## one that's aimed is picked to aim, one that isn't is played by tapping it
 ## again.
 func _card(id: String) -> void:
 	var d: CardDuel = duel
 	menu = ""
-	if (id.begins_with("ready:") and d.readied.is_empty()) or d.card_of(id).is_empty():
+	if d.card_of(id).is_empty():
 		return
 	var new := false
-	if id.begins_with("card:"):
-		var n := int(id.trim_prefix("card:"))
+	if id.begins_with("card:") or id.begins_with("ready:"):
+		var n := int(id.split(":")[1])
 		new = n != front
 		front = n
 	if new and not d.aimed_card(id):
@@ -1216,6 +1377,11 @@ func test_on(id: String) -> bool:
 	return false
 
 
+## The day bar's shown (and can be used).
+func shows_day() -> bool:
+	return duel != null and duel.day != null and testing and day_bar_on
+
+
 ## TESTING with FULL CARD SELECT: any one card picked from a list.
 func picks() -> bool:
 	return testing and test_cards
@@ -1301,7 +1467,9 @@ func _press(p: Vector2) -> void:
 	if offering() and duel.result == "":
 		_offer_tap(_hit(offer_buttons(), p))
 		return
-	if duel.day != null and DAY_BAR.has_point(p):
+	if not cut() and pad_event(p, "down"):
+		return  # (LANDSCAPE: then it's a held MOVE, let go as one)
+	if shows_day() and DAY_BAR.has_point(p):
 		if p.x < DAY_BAR.position.x + DAY_BUTTON:
 			day_runs = not day_runs
 		else:
@@ -1338,7 +1506,7 @@ func _press(p: Vector2) -> void:
 		return
 	var b := _hit(buttons(), p)
 	if b == "" and VIEW.has_point(p):
-		if tool == "move" and (walk == "hold" or walk in STICKS) and not picking:
+		if tool == "move" and (walk in ["hold", "pad"] or walk in STICKS) and not picking:
 			pressed_at = p  # steering until let go
 			hover = p
 			held = "walk"
@@ -1526,8 +1694,8 @@ func _card_key(k: int) -> void:
 		else:
 			tool = t
 			menu = ""
-	elif k >= KEY_1 and k <= KEY_9 and k - KEY_1 < d.in_hand.size():
-		_card("card:%d" % int(d.in_hand[k - KEY_1]["n"]))
+	elif k >= KEY_1 and k <= KEY_9 and k - KEY_1 < d.hand().size():
+		_card(d.hand_key(d.hand()[k - KEY_1]))
 	elif k == KEY_N:
 		_new_hand()
 	elif k == KEY_V:
@@ -1537,8 +1705,6 @@ func _card_key(k: int) -> void:
 			act("turn back", duel.hero.pos)
 			aimed = false
 			menu = ""
-	elif k == KEY_Z or k == KEY_X:
-		_card("ready:%d" % (0 if k == KEY_Z else 1))
 	elif not d.flame.is_empty() and k in [KEY_F, KEY_G]:
 		_card("flame:throw" if k == KEY_F else "flame:blade")
 	elif TOGGLE_KEYS.has(k):

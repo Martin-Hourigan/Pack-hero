@@ -77,7 +77,7 @@ func _one(d: CardDuel) -> void:
 
 
 func _all(d: CardDuel) -> int:
-	return d.deck.size() + d.in_hand.size() + d.used.size() + d.readied.filter(func(c): return not c.is_empty()).size() \
+	return d.deck.size() + d.in_hand.size() + d.used.size() \
 		+ (0 if d.weapon.is_empty() else 1) + (0 if d.flame.is_empty() else 1) + (0 if d.shield.is_empty() else 1)
 
 
@@ -305,33 +305,40 @@ func _run() -> void:
 	for k in ["heavy bolt", "poison darts"]:
 		d = _with([k], Vector2(-60, 0))
 		n = d.step_n
-		check(_play(d, "card:100") and d.readied[0].get("k", "") == k and d.in_hand.is_empty() \
-			and d.step_n - n == int(Acts.CARDS[k]["steps"]), k + ": readied, its wind-up paid")
+		check(_play(d, "card:100") and d.readied.size() == 1 and d.readied[0]["k"] == k and int(d.readied[0]["n"]) != 100 and d.in_hand.is_empty() and d.used.size() == 1 \
+			and d.step_n - n == int(Acts.CARDS[k]["steps"]), k + ": wound up: the card used, a READIED one in his hand")
 		var st := d.stamina
 		hp = d.knight.hp
-		d.plan("ready:0", d.knight.pos)
+		d.plan(d.hand_key(d.readied[0]), d.knight.pos)
 		for i in int(Acts.CARD_RULES["wind"]) + int(Acts.CARD_STAMINA["wind"]):
 			_one(d)
 			check(d.shots.is_empty(), k + ": still casting")
 		_one(d)
-		check(d.shots.size() == (3 if k == "poison darts" else 1) and d.stamina >= st and d.readied[0].is_empty() and d.used.size() == 1, k + ": then shot, nothing more to pay")
+		check(d.shots.size() == (3 if k == "poison darts" else 1) and d.stamina >= st and d.readied.is_empty() and d.used.size() == 1, k + ": then shot (gone), nothing more to pay")
 		for i in 10:
 			_one(d)
 		check(d.knight.hp < hp, k + ": it hits")
 	d = _with(["heavy bolt", "poison darts", "poison darts"])
-	_play(d, "card:100")
-	d.stamina = 100
-	_play(d, "card:101")
-	d.stamina = 100
-	check(not _play(d, "card:102") and d.wiggle.has("readied") and d.in_hand.size() == 1, "both slots full: no")
+	for i in 3:
+		d.stamina = 100
+		_play(d, "card:%d" % (100 + i))
+	check(d.readied.size() == 3 and d.hand().size() == 3, "as many READIED as he likes, in his hand")
+	d.deck = [{"n": 1, "k": "heavy"}, {"n": 2, "k": "heavy"}, {"n": 3, "k": "heavy"}]
+	for i in 3:
+		d.draw_card()
+	check(d.hand().size() == int(Acts.CARD_RULES["most"]), "they count in it: no more drawn past the most")
 	d._hurt(d.hero, d.knight, 10)
-	check(not d.readied[0].is_empty() and not d.readied[1].is_empty(), "being hit doesn't lose what's readied")
+	check(d.readied.size() == 3, "being hit doesn't lose them")
+	_go(d)
+	d.light_hits = int(Acts.CARD_RULES["new hand"])
+	var owned := _all(d)
+	check(d.new_hand() and d.readied.is_empty() and _all(d) == owned and not d.hand().any(func(c): return int(c["n"]) >= 100 and int(c["n"]) < 103 and c in d.readied), "NEW HAND: they're gone (not used)")
 	d = _with(["heavy bolt"])
 	d.plan("card:100", d.hero.pos)
 	_one(d)
 	d._hurt(d.hero, d.knight, 10)
 	_go(d)
-	check(d.in_hand.is_empty() and d.used.size() == 1 and d.readied[0].is_empty(), "hit while readying: not readied, the card's used")
+	check(d.in_hand.is_empty() and d.used.size() == 1 and d.readied.is_empty(), "hit while readying: not readied, the card's used")
 	_casting()
 
 	for k in ["greatsword", "saber", "pike", "ice dagger"]:
@@ -367,11 +374,9 @@ func _run() -> void:
 		d.stamina = d.stamina_max  # (not what this is about)
 		if d.hero.idle():
 			d.new_hand()
-			var ks := ["right:light", "right:light", "right:throw", "roll", "wait", "steer", "ready:0", "ready:1", "flame:throw", "flame:blade", "turn back"]
-			if not d.druid.is_empty():
-				ks = ks.filter(func(x): return not x.begins_with("ready:"))
-			for c in d.in_hand:
-				ks.append("card:%d" % int(c["n"]))
+			var ks := ["right:light", "right:light", "right:throw", "roll", "wait", "steer", "flame:throw", "flame:blade", "turn back"]
+			for c in d.hand():
+				ks.append(d.hand_key(c))
 			var k: String = ks[d.rng.randi() % ks.size()]
 			var c := d.card_of(k)
 			if d.plan(k, d.knight.pos) and not c.is_empty():
@@ -405,7 +410,7 @@ func _casting() -> void:
 			_one(d)
 			n += 1
 		check(n == int(t["steps"]) and d.hero.pos.distance_to(from) > 5.0, k + ": cast as he walks, no slower", "%d, %.1f" % [n, d.hero.pos.distance_to(from)])
-		check(not d.flame.is_empty() or not d.readied[0].is_empty() or not d.weapon.is_empty() or not d.shield.is_empty(), k + ": and he's got it")
+		check(not d.flame.is_empty() or not d.readied.is_empty() or not d.weapon.is_empty() or not d.shield.is_empty(), k + ": and he's got it")
 		for what in ["roll", "right:light", "flask", "card:101", "guard"]:
 			d = _with([k, "heavy"], Vector2(-100, 0))
 			d.stamina = 100
@@ -421,7 +426,7 @@ func _casting() -> void:
 				d.plan(what, d.knight.pos)
 			check(not d.mid_cast() and d.used.any(func(c): return c["n"] == 100), "%s: %s stops it, the card's used" % [k, what])
 			_go(d)
-			check(d.flame.is_empty() and d.readied[0].is_empty() and d.weapon.is_empty() and d.item_key("right") == OWN, k + ": and he hasn't got it")
+			check(d.flame.is_empty() and d.readied.is_empty() and d.weapon.is_empty() and d.item_key("right") == OWN, k + ": and he hasn't got it")
 		d = _with([k, "heavy"], Vector2(-100, 0))
 		d.plan("card:100", d.hero.pos)
 		_one(d)
@@ -501,15 +506,23 @@ func _taps() -> void:
 	check(m.tool == "move" and d.in_hand.size() == 2, "tap another: HEAVY isn't picked any more")
 	tap.call("card:103")
 	_go(d)
-	tap.call("ready:0")
-	check(m.tool == "ready:0", "readied, and tapped: picked to aim")
+	var rk: String = d.hand_key(d.readied[0])
+	tap.call(rk)
+	tap.call(rk)
+	check(m.tool == rk, "READIED, tapped (to the front, then again): picked to aim")
 	m.u = 1.0
 	check(m.act(m.tool, d.knight.pos) and d.hero.cur["as"] == "crossbow", "and it's shot")
 	check(m.day_runs, "the day runs by itself")
 	m._press(Vector2(m.DAY_TRACK.get_center().x, 207))
+	check(m.day_runs and m.held != "day", "not testing: no day bar")
+	m.held = ""
+	m.pressed_at = Vector2.INF
+	m.testing = true
+	m._press(Vector2(m.DAY_TRACK.get_center().x, 207))
 	check(not m.day_runs and absf(d.time - 0.5) < 0.01 and m.held == "day", "the bar tapped in the middle: noon, and it stops")
 	m._press(Vector2(92, 207))
 	check(m.day_runs, "its button runs it again")
+	m.testing = false
 	m.held = ""
 	while not d.hero.idle():
 		d.step()
@@ -619,9 +632,9 @@ func _areas() -> void:
 	d = _with(["heavy bolt"], Vector2(-60, 0))
 	_play(d, "card:100")
 	d.tick(9.5)
-	check(not d.readied[0].is_empty(), "readied: still there after 9.5 s")
+	check(not d.readied.is_empty(), "READIED: still there after 9.5 s")
 	d.tick(0.6)
-	check(d.readied[0].is_empty() and d.used.size() == 1, "gone after 10")
+	check(d.readied.is_empty() and d.used.size() == 1, "gone after 10")
 
 
 ## On the whole map.
@@ -1165,7 +1178,7 @@ func _floors() -> void:
 	d = _with(["poison darts"], Vector2(-90, 0))
 	d._gain("split seed")
 	_play(d, "card:100")
-	d.plan("ready:0", d.knight.pos)
+	d.plan(d.hand_key(d.readied[0]), d.knight.pos)
 	var most := 0
 	for i in 8:
 		_one(d)
@@ -1328,6 +1341,27 @@ func _runs() -> void:
 		check(is_equal_approx(ran, 8.0 if way == "auto" else 4.0), "%s: pushed far: %s" % [way, "runs" if way == "auto" else "still walks"], str(ran))
 		m.held = ""
 		m._let_go_walk()
+	# THUMBSTICK BOTTOM (LANDSCAPE): the right column's, whatever tool's picked.
+	m.begin()
+	m.walk = "pad"
+	m.tool = "right:light"
+	var h0: Vector2 = m.duel.hero.pos
+	m.u = 1.0
+	m._press(m.PAD_LAND)
+	m.hover = m.PAD_LAND + Vector2(10, 0)
+	m.u = 1.0
+	m._steer()
+	check(m.held == "walk" and m.pad_held and m.duel.hero.pos.x > h0.x and m.tool == "right:light", "THUMBSTICK BOTTOM: pushed right, he walks right", str(m.duel.hero.pos - h0))
+	var up := InputEventMouseButton.new()
+	up.button_index = MOUSE_BUTTON_LEFT
+	m._unhandled_input(up)
+	check(m.held == "" and not m.pad_held and m.duel.hero.idle(), "let go: he stops")
+	check(not m.buttons().any(func(b): return b[1] == "new hand" and Rect2(b[0]).has_point(m.PAD_LAND)), "NEW HAND out of its way")
+	m.walk = "hold"
+	# MAIN MENU is in SETTINGS.
+	tap.call(m.buttons(), "settings")
+	tap.call(m.settings_buttons(), "menu")
+	check(m.mode == "title" and not m.settings_open, "SETTINGS: MAIN MENU")
 	# Locked on: the first tap shows it, the next (anywhere) does it, at him.
 	m.begin()
 	var d2: CardDuel = m.duel

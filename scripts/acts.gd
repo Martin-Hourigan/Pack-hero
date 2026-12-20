@@ -230,7 +230,7 @@ const SUNS := {
 ## up; dawn: how far up the sun is (of 1) when it's full day; soft: px a
 ## shadow's edge blurs over; glow: px round an opening that's dim by day;
 ## person: how tall someone's shadow is. PLACEHOLDER.
-const DAY := {"length": 20.0, "start": 0.2, "wall": 28.0, "low": 8.0, "canopy": 36.0, "roof": 32.0, "sill": 8.0, "top": 26.0,
+const DAY := {"length": 100.0, "start": 0.2, "wall": 28.0, "low": 8.0, "canopy": 36.0, "roof": 32.0, "sill": 8.0, "top": 26.0,
 	"longest": 5.0, "dawn": 0.3, "soft": 4.0, "glow": 20.0, "person": 9.0}
 const TRUNK := 8.0  # px across a tree's trunk
 ## Someone dim is seen only within DIM_SIGHT px, dark within DARK_SIGHT
@@ -593,7 +593,7 @@ const FOES := {"knight": KNIGHT, "soldier": SOLDIER, "spearman": SPEARMAN, "arch
 ## on his weapon (COAT): coat: the BURNS entry his next melee hit puts
 ## on. Like what's readied, it's lost after CARD_RULES keep seconds.
 ## "ready": his wind-up now (`steps` of the item's clip `clip`), then it's
-## kept in one of the READY slots to be shot later, with only the last
+## used, and a READIED card of it is in his hand (temporary) to be shot later, with only the last
 ## step(s) of its wind-up (CARD_RULES wind). item, does: the ITEMS entry it
 ## shoots; shot: this SHOTS entry instead of its own; cast: its clip and
 ## steps when it's shot, instead of the end of the item's.
@@ -762,10 +762,10 @@ const RELICS := {
 	"quick sap": {"name": "QUICKSAP", "rarity": "rare", "does": "A NEW HAND DRAWS 2 MORE", "draws": 2},
 	"wild graft": {"name": "WILD GRAFT", "rarity": "rare", "does": "EVERY COMMON CARD IN YOUR DECK TURNS UNCOMMON", "graft": true},
 }
-## deal: the cards he starts holding; most: the most he can hold; readied:
-## how many at once; keep: s (while time's moving) a readied one lasts;
+## deal: the cards he starts holding; most: the most he can hold (READIED
+## ones too); keep: s (while time's moving) a READIED one lasts;
 ## draw: cards a LIGHT that hits draws; wind: steps of wind-up left on a
 ## readied one; hands: what he holds; new hand: LIGHTs that hit until he can
 ## swap his whole hand for `fresh` new cards.
-const CARD_RULES := {"new hand": 7, "fresh": 5, "deal": 3, "most": 5, "readied": 2, "keep": 10.0, "draw": 1, "wind": 3,
+const CARD_RULES := {"new hand": 7, "fresh": 5, "deal": 3, "most": 5, "keep": 10.0, "draw": 1, "wind": 3,
 	"hands": {"left": ["empty", "empty"], "right": ["stone dagger", "stone dagger"]}}

@@ -7,15 +7,20 @@ extends Node
 ## PORTRAIT (the phone held up, or picked in SETTINGS): the screen's 216x384.
 ## Menus are laid out for it (the game's that size too). The fight (cut) is
 ## still drawn as the 384x216 screen, with a shorter view (PIECES' first),
-## and shown in three pieces: the view on top, the two columns side by side
-## under it. A press is put back where it is on the 384x216 screen.
+## and shown in pieces: along the top the columns' tops (health, stamina;
+## the floor) side by side and SETTINGS' cog, then the view, then the two
+## columns side by side under it. A press is put back where it is on the
+## 384x216 screen.
 
 const LAND := Vector2i(384, 216)
 const TALL := Vector2i(216, 384)
 ## The cut: [from (on the 384x216 screen), to (on the 216x384 one)].
-const PIECES := [[Rect2(84, 24, 216, 168), Vector2(0, 0)],
-	[Rect2(0, 0, 84, 216), Vector2(16, 168)],
-	[Rect2(300, 0, 84, 216), Vector2(116, 168)]]
+const PIECES := [[Rect2(84, 24, 216, 168), Vector2(0, 20)],
+	[Rect2(0, 20, 84, 196), Vector2(16, 188)],
+	[Rect2(300, 20, 84, 196), Vector2(116, 188)],
+	[Rect2(0, 0, 83, 20), Vector2(4, 0)],  # (not the columns' edge lines)
+	[Rect2(301, 0, 83, 20), Vector2(92, 0)],
+	[Rect2(282, 1, 18, 18), Vector2(196, 1)]]  # (the cog: drawn there, above the view, when cut: DuelMain.COG_CUT)
 
 var game := SubViewport.new()
 var text := SubViewport.new()
@@ -23,6 +28,12 @@ var layer := TextLayer.new()
 var shows := Shows.new()
 var portrait := false  # the screen's 216x384
 var cut := false  # and the fight's being shown in pieces
+var held_piece := -1  # the piece a press (the first finger) started on, till it's let go (-2: pad's)
+## The game's thumbstick on the cut screen (between the pieces): pad.call(p, "down" / "move" / "up"),
+## p on the cut screen; "down" says whether it's taken. overlay.call(shows) draws it, over the pieces
+## (and over the text, cut or not).
+var pad := Callable()
+var overlay := Callable()
 
 
 ## Draws the game's picture and the text's over it: whole, or cut.
@@ -41,6 +52,8 @@ class Shows extends Node2D:
 			for pc in PIECES:
 				var from: Rect2 = pc[0]
 				draw_texture_rect_region(tex, Rect2(pc[1], from.size), Rect2(from.position * k, from.size * k))
+		if fine.overlay.is_valid():
+			fine.overlay.call(self)
 
 
 func _init() -> void:
@@ -96,9 +109,40 @@ func _resized() -> void:
 func _input(ev: InputEvent) -> void:
 	if cut and (ev is InputEventMouse or ev is InputEventScreenTouch or ev is InputEventScreenDrag):
 		ev = ev.duplicate()
-		ev.position = back(ev.position)
+		var first: bool = not (ev is InputEventScreenTouch or ev is InputEventScreenDrag) or ev.index == 0
+		var down: bool = (ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT) or ev is InputEventScreenTouch
+		if first and pad.is_valid():
+			if held_piece == -2:
+				if down and not ev.pressed:
+					held_piece = -1
+				pad.call(ev.position, ("down" if ev.pressed else "up") if down else "move")
+				get_viewport().set_input_as_handled()
+				return
+			if down and ev.pressed and pad.call(ev.position, "down"):
+				held_piece = -2
+				get_viewport().set_input_as_handled()
+				return
+		if first and down and ev.pressed:
+			held_piece = piece_of(ev.position)
+		# (a press dragged off its piece goes on as if that piece went on: a thumbstick held down stays with it)
+		ev.position = back(ev.position) if not first or held_piece < 0 else back_in(ev.position, held_piece)
+		if first and down and not ev.pressed:
+			held_piece = -1
 	game.push_input(ev, true)
 	get_viewport().set_input_as_handled()
+
+
+## The piece a point on the cut screen is on (-1: none).
+static func piece_of(p: Vector2) -> int:
+	for i in PIECES.size():
+		if Rect2(PIECES[i][1], Rect2(PIECES[i][0]).size).has_point(p):
+			return i
+	return -1
+
+
+## A point on the cut screen, on the 384x216 one, as if piece i went on past its edges.
+static func back_in(p: Vector2, i: int) -> Vector2:
+	return Rect2(PIECES[i][0]).position + (p - Vector2(PIECES[i][1]))
 
 
 ## A point on the cut screen, on the 384x216 one (off it if it's on none).

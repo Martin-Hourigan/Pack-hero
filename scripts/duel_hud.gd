@@ -57,11 +57,13 @@ func _screen() -> void:
 	draw_rect(Rect2(r.end.x, 0, 384 - r.end.x, 216), Pal.BG)
 	draw_rect(Rect2(r.position.x - 1, 0, 1, 216), Pal.DARK)
 	draw_rect(Rect2(r.end.x, 0, 1, 216), Pal.DARK)
+	for p in main.dither_points()[0]:
+		draw_rect(Rect2(p[0], Vector2.ONE), p[1])  # (under the controls)
 	_bars(d)
 	_alerts(d)
 	if main.tutorial != null:
 		_tutorial()
-	if d.day != null:
+	if main.shows_day():
 		_day(d)
 	_tools(d)
 	_stick(d)
@@ -109,7 +111,9 @@ func _bars(d: Duel) -> void:
 	for i in d.relics.size():
 		_gem(Vector2(80 - 6 * (d.relics.size() - i) + rx, 14), Color(Acts.RARITY[Acts.RELICS[d.relics[i]]["rarity"]]), 1.0)
 	if d is CardDuel and d.map.has("boss"):
-		Pal.text(self, Vector2(304, 13), "FLOOR %d" % (d as CardDuel).floor_n, Pal.DIM)
+		var fs := "FLOOR %d" % (d as CardDuel).floor_n
+		draw_rect(Rect2(302, 11, Pal.width(fs) + 4, 9), Color(Pal.BG, 0.7))  # (the dither faded behind it, in PORTRAIT)
+		Pal.text(self, Vector2(304, 13), fs, Pal.DIM.lightened(0.25))
 	var k := d.knight
 	if k == null or not k.alive():
 		return
@@ -219,7 +223,7 @@ func _alert(at: Vector2, up: float, rad := 5) -> void:
 
 ## The thumbstick while it's held: its ring, and where it's pushed.
 func _stick(d: Duel) -> void:
-	if main.held != "walk" or not main.walk in main.STICKS or main.pressed_at == Vector2.INF:
+	if main.held != "walk" or not main.walk in main.STICKS or main.pressed_at == Vector2.INF or main.pad_held:
 		return
 	var c: Vector2 = main.pressed_at.round()
 	var r: float = main.STICK_RUN
@@ -260,6 +264,10 @@ func _tools(d: Duel) -> void:
 		if id == "new hand":
 			_new_hand(d, r, b[2])
 			continue
+		if id == "settings":
+			_button(r, "", col)
+			_cog(r.position + Vector2(4, 4), col)
+			continue
 		_button(r, b[2], col, picked, under)
 		if id == "turn back":
 			# How long he's the beetle (or has the drake's head) for still.
@@ -293,6 +301,15 @@ func _tools(d: Duel) -> void:
 	Pal.text(self, Vector2(380 - Pal.width(s), 204), s, Pal.DARK.lightened(0.2))
 
 
+## SETTINGS' cog (9 px across) at p.
+const COG := ["...###...", ".#######.", ".#######.", "####.####", "###...###", "####.####", ".#######.", ".#######.", "...###..."]
+func _cog(p: Vector2, col: Color) -> void:
+	for y in COG.size():
+		for x in COG[y].length():
+			if COG[y][x] == "#":
+				draw_rect(Rect2(p + Vector2(x, y), Vector2.ONE), col)
+
+
 ## NEW HAND: a pip for each LIGHT that's hit; all of them, and it's lit.
 func _new_hand(d: CardDuel, r: Rect2, label: String) -> void:
 	var ready := d.can_new_hand()
@@ -318,9 +335,9 @@ func _light(d: CardDuel, r: Rect2, label: String, col: Color) -> void:
 		Pal.DIM if d.coat == "" else Color(Acts.BURNS[d.coat]["col"]))
 
 
-## His hand of cards and the READY slots. A card: its picture, its name,
-## its group's tag and the steps it takes, the stamina it takes. A readied
-## one shows the time it has left only over its last second.
+## His hand of cards. A card: its picture, its name, its group's tag and
+## the steps it takes, the stamina it takes. A READIED one says so, and a
+## line under its name is the time it has left (red over its last second).
 const LAST := 1.0
 func _cards(d: CardDuel) -> void:
 	for b in main.card_buttons():
@@ -337,25 +354,20 @@ func _cards(d: CardDuel) -> void:
 				draw_rect(r.grow(-0.5), Pal.DANGER, false)
 				draw_rect(Rect2(r.position + Vector2(0, r.size.y), Vector2(ceilf(r.size.x * last), 2)), Pal.DANGER)
 			continue
-		if id.begins_with("ready:"):
-			r.position.x += _wig(d, "readied")
-			draw_rect(r.grow(-0.5), LEAF_LIGHT if on else (MOSS_DARK if c.is_empty() else LEAF), false)
-			if not c.is_empty():
-				_card_icon(d, c, Rect2(r.position + Vector2(7, 0), Vector2(24, 24)))
-				# (which shot: the same bow shoots several)
-				draw_rect(Rect2(r.position + Vector2(3, r.size.y - 4), Vector2(r.size.x - 6, 1)), Color(Acts.SHOTS[d.spec(id)["shot"]]["col"]))
-				var left := float(c.get("t", LAST)) / LAST
-				if left < 1.0:
-					draw_rect(r.grow(-0.5), Pal.DANGER, false)
-					draw_rect(Rect2(r.position + Vector2(0, r.size.y + 1), Vector2(ceilf(r.size.x * left), 2)), Pal.DANGER)
-			if main.show_keys():
-				Pal.text(self, r.position + Vector2(3, 3), "Z" if id == "ready:0" else "X", Pal.DIM)
-			continue
 		_hand_card(d, id, c, r.position, on or int(c["n"]) == main.front)
 	card_y = now_y
 	now_y = {}
 	card_t = main.clock
 	if d.testing:
+		return
+	if main.land_pad():
+		if main.can_confirm():
+			return  # (CONFIRM's there)
+		# (the thumbstick's where they were: the deck's count and the used cards' in NEW HAND's ends)
+		var nh: Rect2 = main.NEW_HAND_LAND
+		Pal.text(self, nh.position + Vector2(3, 4), str(d.deck.size()), Pal.DIM)
+		var u := str(d.used.size())
+		Pal.text(self, Vector2(nh.end.x - 3 - Pal.width(u), nh.position.y + 4), u, Pal.DIM)
 		return
 	Pal.text(self, Vector2(304, 184), "DECK %d" % d.deck.size(), Pal.DIM)
 	var s := "USED %d" % d.used.size()
@@ -369,7 +381,13 @@ func _hand_card(d: CardDuel, id: String, c: Dictionary, p: Vector2, on: bool) ->
 	var y: float = card_y.get(n, p.y + 30.0)  # (a new one slides up)
 	y = lerpf(p.y, y, exp(-18.0 * minf(main.clock - card_t, 0.1)))
 	now_y[n] = y
-	_card_face(d, id, c, Vector2(p.x, roundf(y)), main.CARD_AT.size, on, d.in_hand.find(c) + 1)
+	_card_face(d, id, c, Vector2(p.x, roundf(y)), main.CARD_AT.size, on, d.hand().find(c) + 1)
+	if id.begins_with("ready:"):
+		# READIED: the time it has left, under its name (in its shot's colour; red at the end)
+		var t := float(c.get("t", 0.0))
+		var w: float = main.CARD_AT.size.x - 6.0
+		var col := Color(Acts.SHOTS[d.spec(id)["shot"]]["col"]) if t > LAST else Pal.DANGER
+		draw_rect(Rect2(Vector2(p.x + 3, roundf(y) + 13), Vector2(ceilf(w * clampf(t / float(Acts.CARD_RULES["keep"]), 0.0, 1.0)), 2)), col)
 
 
 ## A relic's gem: 5 px across (times sc), its top left at p.
@@ -468,9 +486,9 @@ func _card_face(d: CardDuel, id: String, c: Dictionary, p: Vector2, size: Vector
 	draw_rect(Rect2(pic.position, Vector2(pic.size.x, 1)), col.darkened(0.6))
 	draw_rect(Rect2(pic.position + Vector2(0, pic.size.y - 1), Vector2(pic.size.x, 1)), col.darkened(0.6))
 	_card_icon(d, c, pic)
-	var under := "%s %d" % [String(t["group"]).to_upper(), d.steps_of(id)]
+	var under := "%s %d" % ["READIED" if id.begins_with("ready:") else String(t["group"]).to_upper(), d.steps_of(id)]
 	Pal.text(self, r.position + Vector2(5, 59), under, col.darkened(0.6 if no else 0.1))
-	if t.get("walk", false):
+	if t.get("walk", false) and not id.begins_with("ready:"):
 		# Cast while he walks: a boot.
 		var at := Vector2(r.position.x + 9 + ceilf(Pal.width(under)), r.position.y + 58)
 		for y in BOOT.size():
@@ -727,7 +745,7 @@ func _settings() -> void:
 			Pal.text(self, r.position + Vector2(0, 5 if r.size.y > 12.0 else 1), b[2], LEAF)
 			continue
 		var on: bool = main.set_on(id)
-		_button(r, b[2], Pal.INK if on or id == "back" else Pal.DIM, on)
+		_button(r, b[2], Pal.INK if on or id in ["back", "menu"] else Pal.DIM, on)
 
 
 ## TUTORIAL: what to do now, over the top of the view (a line on what the

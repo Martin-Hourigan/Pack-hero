@@ -4,13 +4,14 @@ extends Duel
 ## Moving, ROLL, LIGHT (and BACKSTAB), GUARD, FLASK, LOCK, CROUCH and WAIT
 ## are always there (GUARD only with something to block with: his left hand's
 ## empty but for a shield card or a flame); the rest is cards. A LIGHT or BACKSTAB that hits draws
-## one; used cards are shuffled back in when the deck runs out. What's
-## readied is lost (used) after CARD_RULES "keep" seconds of time moving
-## (tick). Some cards grow areas on the ground (Acts.AREAS), and fire sets
+## one; used cards are shuffled back in when the deck runs out. A "ready"
+## card, once wound up, is used, and a READIED card of it (temporary: a
+## new n) is in his hand, counted in it, for CARD_RULES "keep" seconds of
+## time moving (tick); shot, run out or NEW HAND: it's gone (not used). Some cards grow areas on the ground (Acts.AREAS), and fire sets
 ## those alight.
 ##
 ## Tools on top of Duel's: "card:N" (the card in hand whose n is N) and
-## "ready:0" / "ready:1" (shoot what's readied in that slot), "flame:throw"
+## "ready:N" (shoot the READIED card whose n is N), "flame:throw"
 ## and "flame:blade" (the flame in his left hand: throw it, or put it on
 ## his weapon), "right:throw" (the weapon card he's holding, thrown and
 ## used). "offer:N" is the Nth thing offered (a chest he's opened, a room
@@ -42,7 +43,7 @@ var drawn := 0  # steps he has, once it's all the way back
 var deck: Array = []  # {n, k (Acts.CARDS)}: drawn from the back
 var in_hand: Array = []
 var used: Array = []
-var readied: Array = []  # a slot each: its card ({} = empty), with "t": s it has left
+var readied: Array = []  # the READIED cards in his hand ({"n", "k", "t": s it has left})
 var weapon := {}  # the weapon card he's holding ({} = his own weapon)
 var swings := 0  # swings it has left
 var shield := {}  # the shield card in his left hand ({} = none)
@@ -109,8 +110,6 @@ func _init(seed_ := 0, cards: Array = Acts.DECK, map_: Dictionary = KNIGHT_ROOM,
 	for at in map_.get("chests", []):
 		chests.append({"at": at, "open": false})
 	_shuffle(deck)
-	for i in int(Acts.CARD_RULES["readied"]):
-		readied.append({})
 	for i in int(Acts.CARD_RULES["deal"]):
 		draw_card()
 	_again()
@@ -236,7 +235,7 @@ func _shuffle(a: Array) -> void:
 func draw_card() -> void:
 	if testing:
 		return
-	if in_hand.size() >= int(Acts.CARD_RULES["most"]):
+	if hand().size() >= int(Acts.CARD_RULES["most"]):
 		return
 	if deck.is_empty():
 		deck = used
@@ -244,6 +243,16 @@ func draw_card() -> void:
 		_shuffle(deck)
 	if not deck.is_empty():
 		in_hand.append(deck.pop_back())
+
+
+## His hand: the cards in it, then the READIED ones.
+func hand() -> Array:
+	return in_hand + readied
+
+
+## The tool that plays (or shoots) card c of his hand.
+func hand_key(c: Dictionary) -> String:
+	return ("ready:%d" if c in readied else "card:%d") % int(c["n"])
 
 
 ## He's reached a chest: it opens.
@@ -298,7 +307,7 @@ func every_card() -> Array:
 		for k in ASIDE:
 			my[k] = get(k)
 	var out: Array = my["deck"] + my["in_hand"] + my["used"]
-	for c in my["readied"] + [my["weapon"], my["shield"], my["flame"], cast.get("card", {})]:
+	for c in [my["weapon"], my["shield"], my["flame"], cast.get("card", {})]:  # (not the READIED: they're not his to keep)
 		if not c.is_empty():
 			out.append(c)
 	return out
@@ -421,6 +430,7 @@ func new_hand() -> bool:
 	light_hits = 0
 	used.append_array(in_hand)
 	in_hand = []
+	readied = []  # (gone)
 	for i in int(Acts.CARD_RULES["fresh"]) + int(boon("draws", 0)):
 		draw_card()
 	return true
@@ -446,7 +456,9 @@ func card_of(k: String) -> Dictionary:
 		if cast.get("k", "") == k:
 			return cast["card"]
 	elif k.begins_with("ready:"):
-		return readied[int(k.trim_prefix("ready:"))]
+		for c in readied:
+			if int(c["n"]) == int(k.trim_prefix("ready:")):
+				return c
 	elif k.begins_with("offer:"):
 		return offer[int(k.trim_prefix("offer:"))]
 	elif k.begins_with("flame:"):
@@ -638,6 +650,9 @@ func spec(k: String) -> Dictionary:
 ## Steps tool k takes (a card's number).
 func steps_of(k: String) -> int:
 	var t := data(card_of(k))
+	if k.begins_with("ready:"):
+		var r := spec(k)  # (READIED: its shot)
+		return int(r["wind"]) + int(r["swing"]) + int(r["rec"])
 	match t["kind"]:
 		"attack":
 			var s := spec(k)
@@ -887,7 +902,7 @@ func _shot(k: String, t: Dictionary, at: Vector2) -> Dictionary:
 		st.erase("track")
 		st["mirror"] = int(Acts.ITEMS[t["item"]]["hands"]) == 1
 		if st.has("shoot"):
-			st["empties"] = int(k.trim_prefix("ready:"))
+			st["empties"] = card_of(k)
 			if t.has("shot"):
 				st["shoot"] = t["shot"]
 			if t["item"] == "crossbow":
@@ -1018,10 +1033,6 @@ func _plan_one(k: String, at: Vector2) -> bool:
 				if not flame.is_empty():
 					wiggle["flame"] = 0.4
 					return false
-			"ready":
-				if _free_slot() < 0:
-					wiggle["readied"] = 0.4
-					return false
 	stamina -= cost(k)
 	guard = false
 	hero.crouch = false
@@ -1039,14 +1050,6 @@ func _plan_one(k: String, at: Vector2) -> bool:
 	if t.get("item", "") == "crossbow":
 		loaded["left0"] = k.begins_with("ready:")  # (how it's drawn)
 	return true
-
-
-## The first empty READY slot (-1 = full).
-func _free_slot() -> int:
-	for i in readied.size():
-		if readied[i].is_empty():
-			return i
-	return -1
 
 
 ## Card c goes from his hand (or what he was casting) to the used ones.
@@ -1116,8 +1119,9 @@ func step() -> void:
 			drawing = false  # hit
 	if st.has("ready"):
 		cast = {}
-		st["ready"]["t"] = float(Acts.CARD_RULES["keep"])
-		readied[_free_slot()] = st["ready"]
+		used.append(st["ready"])
+		readied.append({"n": made, "k": st["ready"]["k"], "t": float(Acts.CARD_RULES["keep"])})
+		made += 1
 	if st.has("coat"):
 		coat = st["coat"]
 		var as_is := hero.pose  # (his hand's still at the tip)
@@ -1137,8 +1141,7 @@ func step() -> void:
 		if not st.has("shape") or not hero.alive():
 			_lose_cast()
 	if st.has("empties"):
-		used.append(readied[int(st["empties"])])
-		readied[int(st["empties"])] = {}
+		readied.erase(st["empties"])
 	if st.has("shape") and hero.alive():
 		_use(st["shape"])
 		if data(st["shape"]).get("form", "") == "drake":
@@ -1283,13 +1286,12 @@ func tick(dt: float) -> void:
 		flame["t"] = float(flame["t"]) - dt
 		if flame["t"] <= 0.0:
 			_spend_flame()
-	for i in readied.size():
-		if readied[i].is_empty() or String(hero.cur.get("k", "")) == "ready:%d" % i:
+	for c in readied.duplicate():
+		if String(hero.cur.get("k", "")) == hand_key(c):
 			continue
-		readied[i]["t"] = float(readied[i]["t"]) - dt
-		if readied[i]["t"] <= 0.0:
-			used.append(readied[i])
-			readied[i] = {}
+		c["t"] = float(c["t"]) - dt
+		if c["t"] <= 0.0:
+			readied.erase(c)
 
 
 func _shoot(k: String, unload: String, u: Unit = null) -> void:

@@ -1687,3 +1687,48 @@ ASSUMED (PLACEHOLDER)
 - Every attack or shot (a step with "live" or "shoot"): the extra wind-up step holds its first wind-up pose, the extra recovery step holds its last pose. Readied casts, the breath, throws and bows too; the bow takes 1 more step to come all the way back.
 BUILT
 - CardDuel.cost and run_st (Duel.run_st, new) times CARD_STAMINA times; CardDuel._plan adds the steps (_stand_after) to whatever it starts; _shoots_on counts the extra wind-up. Tests: running works its numbers out from run_st; the long random fight keeps his stamina full.
+
+DAY BAR TESTING ONLY, SLOWER DAY, THUMBSTICK STAYS ON (2026-12-20)
+DECIDED
+- The day bar is a setting only in TESTING; the day runs 5x slower.
+- A thumbstick held down doesn't come off when the finger goes outside its area.
+- An option for a thumbstick in the lower control area: at the bottom third of it, in the middle, the controls round it cut away (rounded). Then: up by half its width.
+ASSUMED (PLACEHOLDER)
+- SETTINGS (TESTING only) row DAY BAR ON / OFF, on by default; out of TESTING there's no bar, and the day always runs (a clock stopped on the bar while testing runs again in a normal fight).
+- Acts.DAY length 20 -> 100 s a whole day.
+BUILT
+- DuelMain.shows_day / day_bar_on; FineScreen.held_piece: in PORTRAIT a press dragged off the piece it started on goes on as if that piece went on (before, off a piece it went to -100,-100, and onto another piece it jumped there).
+- WALK choice THUMBSTICK BOTTOM ("pad"): PORTRAIT only (the lower control area); in LANDSCAPE it walks as HOLD. ASSUMED: pushed like THUMBSTICK AUTO (runs past the ring), works whatever tool's picked; on the view, MOVE walks as HOLD. Middle (108, 318) of the 216x384 screen (raised half its width from the bottom third's middle, 2026-12-20; 338 once the view and columns moved down 20 for the top strip), cut 30 px round, ring 18 (STICK_RUN): PLACEHOLDER. The cut-away buttons still work on what's left of them.
+- BUILT: DuelMain.pad_event / _draw_pad, FineScreen.pad / overlay (drawn and pressed at the PORTRAIT screen's pixels, between the pieces).
+
+THUMBSTICK IN LANDSCAPE, SETTINGS A COG, MAIN MENU IN SETTINGS (2026-12-20)
+DECIDED
+- A thumbstick in LANDSCAPE too, on the right. SETTINGS is a button with a cog; the back-to-main-menu button is in SETTINGS (clears room).
+ASSUMED (PLACEHOLDER)
+- LANDSCAPE THUMBSTICK BOTTOM: middle (342, 186), the bottom of the right column, same size and cut as PORTRAIT's (it cuts into the READY slots). NEW HAND then goes bottom left by the cog, the deck's count and the used cards' at its two ends (DECK / USED were where the thumbstick is).
+- The cog: 18x18 bottom left (where < and SETTINGS were). SETTINGS (in a fight): MAIN MENU by BACK.
+BUILT
+- DuelMain.land_pad / pad_where / PAD_LAND / NEW_HAND_LAND; a press in it in LANDSCAPE is a held MOVE (pad_held); FineScreen.overlay drawn cut or not (over the text). DuelHud._cog.
+
+READIED SPELLS AS TEMPORARY CARDS (2026-12-20)
+DECIDED
+- No READY slots (a dedicated place for something so infrequent): a readied spell becomes a temporary card in his hand.
+- It counts in the hand (CARD_RULES most); as many as the hand holds; NEW HAND: discarded and destroyed.
+ASSUMED (PLACEHOLDER)
+- Once wound up, the card played is used (as any card), and a READIED card of it (new n, not his to keep: not in every_card, not carried) is in his hand: shot, run out (keep s) or NEW HAND, it's gone, not used.
+- It can come back past the most (if he drew to the most while winding up).
+- Drawn like his other cards, in the stack: READIED and its shot's steps on it, a line under its name for the time left (the shot's colour, red over the last second). Stamina 0 to shoot (paid when readied). Keys: 1-5 over the hand, READIED after the rest (Z / X gone).
+- CONFIRM stays where the second READY slot was; LANDSCAPE with THUMBSTICK BOTTOM it's in NEW HAND's place while there's something aimed.
+BUILT
+- CardDuel.hand / hand_key; "ready:N" is N the READIED card's n; readied is a plain list (no slots, CARD_RULES readied gone).
+
+PORTRAIT TOP STRIP, A LINE ROUND THE VIEW (2026-12-20)
+DECIDED
+- PORTRAIT: health, stamina and the floor info above the view; SETTINGS' cog top right.
+- A thin border round the play area (hard to tell what's going on).
+ASSUMED (PLACEHOLDER)
+- The top strip is the columns' tops (20 px: bars, flasks, relics; the enemy bar, FLOOR) side by side, the cog at the right end; the view and the columns moved down 20 (THUMBSTICK BOTTOM with them, still in the same place among the controls).
+- The line: 1 px, MOSS (the cards' edge colour), just inside the view, both ways up.
+BUILT
+- FineScreen.PIECES (6 pieces), DuelMain.COG_CUT (the cog drawn above the view on the 384x216 screen, shown top right); the line in DuelMain._draw_pad (the overlay).
+- Then: pixel dither going away from the play area, mostly blending into the black; then a different dither, slightly varied, blending better into the border, gradient as well as dither. ASSUMED: 8 px (DITHER_W) from the columns' edge lines out; colour from #3e4c2a (by the border, MOSS) to #141a0f (smoothstep); interleaved gradient noise, (1-t)^1.6 of the pixels; each pixel up to 12% lighter or darker (fixed per pixel, no shimmer); drawn under the controls (they cover it). PLACEHOLDER.
