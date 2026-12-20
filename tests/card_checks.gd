@@ -1371,6 +1371,16 @@ func _runs() -> void:
 	check(m.aimed and d2.hero.idle(), "locked on: a tap shows the strike")
 	m._tap_view(m.VIEW.position + Vector2(200, 150))
 	check(not d2.hero.idle() and absf(angle_difference(float(d2.hero.cur["steps"][0]["face"]), (d2.foes[0].pos - d2.hero.pos).angle())) < 0.01, "the next, anywhere: done, at him")
+	# CONFIRM while he's still busy: done once he's free.
+	var st: int = d2.stamina
+	m.aimed = true
+	m._do_aimed()
+	check(not m.wanted.is_empty(), "CONFIRM while he's busy: kept")
+	for i in 40:
+		if m.wanted.is_empty():
+			break
+		m._process(0.02)
+	check(m.wanted.is_empty() and d2.stamina < st and not d2.hero.idle(), "then done once he can", str(d2.stamina))
 	m.free()
 
 

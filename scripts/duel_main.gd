@@ -162,6 +162,16 @@ const LEAN := 0.5
 var lean := Vector2.ZERO  # how far it leans now (px)
 var pressed_at := Vector2.INF  # a press on the view, until it's let go
 var dragged := false  # that press has become a drag
+var pressed_t := 0.0  # (clock) when it was pressed
+## SETTINGS' HOLD TO CONFIRM (the phone): a press on the view held this
+## long, not dragged, with a tool to aim picked, aims it there and does it
+## (as CONFIRM). On by default. PLACEHOLDER.
+var hold_confirm := true
+const HOLD_CONFIRM_T := 0.5
+## Done (CONFIRM, a second tap, a hold) while he's busy or between steps:
+## the tool and where, done as soon as he can, for WANT_T s at most.
+var wanted := {}
+const WANT_T := 0.6
 var touch := false  # taps: aim, then tap again to do it
 var aimed := false  # touch: a spot has been tapped
 var held := ""  # the button being held down
@@ -248,6 +258,7 @@ func _ready() -> void:
 			walk = w
 		keys = String(cfg.get_value("keys", "show", keys))
 		quick_lock = bool(cfg.get_value("lock", "quick", quick_lock))
+		hold_confirm = bool(cfg.get_value("confirm", "hold", hold_confirm))
 		font_k = String(cfg.get_value("text", "font", font_k))
 		nums = String(cfg.get_value("text", "numbers", nums))
 		orient = String(cfg.get_value("screen", "orient", orient))
@@ -378,6 +389,7 @@ func begin() -> void:
 	duel.time = day_t
 	mode = "duel"
 	tool = "move"
+	wanted = {}
 	u = 1.0
 	aimed = false
 	menu = ""
@@ -420,7 +432,21 @@ func _process(dt: float) -> void:
 		# a swing (or a walk) doesn't catch at every step.
 		var over := maxf((u + dt / step_t - 1.0) * step_t, 0.0) if u < 1.0 else 0.0
 		u = minf(u + dt / step_t, 1.0)
-		if u >= 1.0 and duel.result == "" and not duel.hero.idle():
+		if not wanted.is_empty():
+			wanted["t"] = float(wanted["t"]) - dt
+			if wanted["t"] <= 0.0 or duel.result != "":
+				wanted = {}
+		if hold_confirm and touch and pressed_at != Vector2.INF and not dragged and held == "" and clock - pressed_t >= HOLD_CONFIRM_T and holds_to_confirm():
+			hover = pressed_at  # aimed where it's held
+			aimed = true
+			pressed_at = Vector2.INF  # (let go: no tap)
+			_do_aimed()
+		if u >= 1.0 and duel.result == "" and duel.hero.idle() and not wanted.is_empty():
+			var w := wanted
+			wanted = {}
+			if act(String(w["k"]), w["at"]):
+				aimed = false
+		elif u >= 1.0 and duel.result == "" and not duel.hero.idle():
 			_step()
 		elif held == "wait" and duel.result == "" and duel.hero.idle() and (clock - waited_at >= HOLD_T or (duel.mid_cast() and u >= 1.0)):
 			_wait()
@@ -675,7 +701,8 @@ func settings_buttons() -> Array:
 	var y := 28.0 if not tall else 30.0
 	var rows := [["FONT", "font", FONT_SHOWS, 4], ["WORLD NUMBERS", "nums", NUM_SHOWS, 2],
 			["KEY LETTERS", "keys", KEY_SHOWS, 3], ["WALK", "walk", WALKS, 3], ["ORIENTATION", "orient", ORIENTS, 3],
-			["QUICK LOCK", "quicklock", [["on", "ON"], ["off", "OFF"]], 2]]
+			["QUICK LOCK", "quicklock", [["on", "ON"], ["off", "OFF"]], 2],
+			["HOLD TO CONFIRM", "holdok", [["on", "ON"], ["off", "OFF"]], 2]]
 	if mode == "duel":
 		out.append([Rect2(80, s.y - 24, 80, 18), "menu", "MAIN MENU"])
 	if testing and mode == "duel":
@@ -721,6 +748,8 @@ func set_on(id: String) -> bool:
 		return day_bar_on == (id == "daybar:on")
 	if id.begins_with("quicklock:"):
 		return quick_lock == (id == "quicklock:on")
+	if id.begins_with("holdok:"):
+		return hold_confirm == (id == "holdok:on")
 	return id in ["font:" + font_k, "nums:" + nums, "keys:" + keys, "walk:" + walk, "orient:" + orient]
 
 
@@ -745,6 +774,13 @@ func _settings_tap(id: String) -> void:
 			var cfg := ConfigFile.new()
 			cfg.load(SETTINGS)
 			cfg.set_value("lock", "quick", quick_lock)
+			cfg.save(SETTINGS)
+	elif id.begins_with("holdok:"):
+		hold_confirm = id == "holdok:on"
+		if DisplayServer.get_name() != "headless":
+			var cfg := ConfigFile.new()
+			cfg.load(SETTINGS)
+			cfg.set_value("confirm", "hold", hold_confirm)
 			cfg.save(SETTINGS)
 	elif id.begins_with("endless:"):
 		var e := id.trim_prefix("endless:")
@@ -793,6 +829,8 @@ func _set_walk(w: String) -> void:
 ## A held MOVE: a step straight toward where it's held (a thumbstick: the
 ## way it's pushed).
 func _steer() -> void:
+	if not wanted.is_empty():
+		return  # (something's to be done first)
 	var at := aim()
 	var runs := walk == "auto" or pad_held
 	if walk in STICKS or pad_held:
@@ -1546,6 +1584,10 @@ func _press(p: Vector2) -> void:
 			return
 		if _hit(buttons(), p) == "hand:" + was:
 			return  # its button again: just closed
+	if _hit(buttons(), p) == "confirm":
+		if not _draw_bow(hover):
+			_do_aimed()  # (before the cards: the picked one, longer, can reach it)
+		return
 	var tg := _hit(toggle_buttons(), p)
 	if tg != "":
 		toggle(tg)
@@ -1564,7 +1606,8 @@ func _press(p: Vector2) -> void:
 		elif _draw_bow(p):
 			pass
 		elif touch:
-			pressed_at = p  # a tap, or a drag to look around
+			pressed_at = p  # a tap, or a drag to look around (or held: HOLD TO CONFIRM)
+			pressed_t = clock
 			dragged = false
 		else:
 			_tap_view(p)
@@ -1597,11 +1640,28 @@ func _press(p: Vector2) -> void:
 		_set_walk(b.trim_prefix("tutwalk:"))
 	elif b == "confirm":
 		# (the bow: drawn while it's held, shot when let go)
-		if not _draw_bow(hover) and act(tool_k(), aim()):
-			aimed = false
+		if not _draw_bow(hover):
+			_do_aimed()
 	elif b != "":
 		tool = b
 		aimed = false
+
+
+## Does the aimed tool where it's aimed: now, or (he's busy, or between
+## steps) as soon as he can (wanted).
+func _do_aimed() -> void:
+	wanted = {}
+	if act(tool_k(), aim()):
+		aimed = false
+	elif duel.result == "" and (u < 1.0 or not duel.hero.idle()):
+		wanted = {"k": tool_k(), "at": aim(), "t": WANT_T}
+
+
+## HOLD TO CONFIRM can do what's picked (a tool to aim; not MOVE, not the
+## bow's draw, not while picking what to lock on to).
+func holds_to_confirm() -> bool:
+	return mode == "duel" and duel != null and tool != "move" and not picking and not (cards and (duel as CardDuel).draws_bow(tool)) \
+		and duel.result == "" and not offering()
 
 
 ## Pressed on the view at p with the bow's shot picked: he draws it until
@@ -1637,11 +1697,10 @@ func _tap_view(p: Vector2) -> void:
 		if not aimed:
 			hover = p
 			aimed = true
-		elif act(tool_k(), aim()):
-			aimed = false
+		else:
+			_do_aimed()
 	elif aimed and p.distance_to(hover) <= SAME_TAP:
-		if act(tool_k(), aim()):
-			aimed = false
+		_do_aimed()
 	else:
 		hover = p
 		aimed = true

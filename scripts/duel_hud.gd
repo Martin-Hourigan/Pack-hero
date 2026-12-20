@@ -67,6 +67,7 @@ func _screen() -> void:
 		_day(d)
 	_tools(d)
 	_stick(d)
+	_holding()
 	if d is CardDuel:
 		_casting(d)
 		_cards(d)
@@ -230,6 +231,21 @@ func _stick(d: Duel) -> void:
 	var k: Vector2 = (c + (main.hover - c).limit_length(r)).round()
 	draw_rect(Rect2(k - Vector2(2, 2), Vector2(5, 5)), col)
 	draw_rect(Rect2(k - Vector2(1, 1), Vector2(3, 3)), Pal.INK)
+
+
+## HOLD TO CONFIRM: round where it's held, a ring filling (clockwise from
+## the top) till it's done.
+func _holding() -> void:
+	if not (main.hold_confirm and main.touch and main.pressed_at != Vector2.INF and not main.dragged and main.held == "" and main.holds_to_confirm()):
+		return
+	var f: float = (main.clock - main.pressed_t) / main.HOLD_CONFIRM_T
+	if f < 0.2:
+		return  # (a tap: nothing)
+	var c: Vector2 = main.pressed_at.round()
+	var n := 28
+	for i in n:
+		var on := float(i) / n < (f - 0.2) / 0.8
+		draw_rect(Rect2((c + Vector2.from_angle(TAU * i / n - PI / 2.0) * 9.0).round(), Vector2.ONE), LEAF_LIGHT if on else Color(Pal.DIM, 0.5))
 
 
 func _wig(d: Duel, k: String) -> float:

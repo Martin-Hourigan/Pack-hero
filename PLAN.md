@@ -1757,3 +1757,15 @@ ASSUMED (PLACEHOLDER)
 - 16 px, 3 px in from the view's corner (over the day bar when it shows), an 11x11 crosshair (ring and four ticks) on a faded square; lit, dim and flickering just as LOCK. On by default, saved.
 BUILT
 - DuelMain.quick_lock, toggle "quick lock" (= "lock"), DuelHud._lock.
+
+CONFIRM FIXED, HOLD TO CONFIRM (2026-12-20)
+DECIDED
+- CONFIRM seemed bugged: fix it.
+- Another option: hold down on the play field to confirm (pick ATTACK, hold about half a second: the attack goes that way).
+FOUND
+- An action only starts between steps with him idle (DuelMain.act: u < 1 refused): CONFIRM (or the second tap) while he was still in a step, walking or finishing an attack, did nothing, with no sign. Also the picked card, longer, could reach over CONFIRM (cards are hit first).
+ASSUMED (PLACEHOLDER)
+- Done while he can't yet: kept and done as soon as he can, for 0.6 s at most (WANT_T); walking waits for it. CONFIRM is hit before the cards.
+- HOLD TO CONFIRM: SETTINGS row, on by default, saved; the phone only (a click does it at once on PC). Held 0.5 s on the view, not dragged, with a tool to aim (not MOVE, not the bow's shot: that draws while held, not while picking a lock): aimed where it's held and done. A ring round the finger fills from 0.1 s. A quick tap aims as before.
+BUILT
+- DuelMain.wanted / _do_aimed / holds_to_confirm / hold_confirm, DuelHud._holding.
