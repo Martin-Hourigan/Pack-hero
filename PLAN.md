@@ -1752,8 +1752,8 @@ BUILT
 
 QUICK LOCK (2026-12-20)
 DECIDED
-- A quick lock in the bottom right corner of the play screen: a little lock; tap it, then tap the enemy (as LOCK). SETTINGS: QUICK LOCK on or off.
+- A quick lock in the bottom right corner of the play screen: a little crosshair (not a lock); tap it, then tap the enemy (as LOCK). SETTINGS: QUICK LOCK on or off.
 ASSUMED (PLACEHOLDER)
-- 16 px, 3 px in from the view's corner (over the day bar when it shows), a 7x10 lock on a faded square; lit, dim and flickering just as LOCK. On by default, saved.
+- 16 px, 3 px in from the view's corner (over the day bar when it shows), an 11x11 crosshair (ring and four ticks) on a faded square; lit, dim and flickering just as LOCK. On by default, saved.
 BUILT
 - DuelMain.quick_lock, toggle "quick lock" (= "lock"), DuelHud._lock.

@@ -296,9 +296,9 @@ func _tools(d: Duel) -> void:
 		r.position.x += _wig(d, id)
 		var label: String = b[2]
 		if id == "quick lock":
-			# A lock, lit while it's locked on (or picking)
+			# A crosshair, lit while it's locked on (or picking)
 			draw_rect(r, Color(Pal.BG, 0.6))
-			_lock(r.position + Vector2(4, 3), col)
+			_lock(r.position + Vector2(2, 2), col)
 			continue
 		if id == "guard" and d is CardDuel and (d.guard_spec().get("hand", "") == "left" or not d.druid.is_empty()):
 			label += " %d" % d.blocks_left  # hits the shield has left
@@ -308,8 +308,8 @@ func _tools(d: Duel) -> void:
 	Pal.text(self, Vector2(380 - Pal.width(s), 185 if main.walk == "pad" and main.cut() else 204), s, Pal.DARK.lightened(0.2))
 
 
-## QUICK LOCK's lock (7x10) at p.
-const LOCK := ["..###..", ".#...#.", ".#...#.", ".#...#.", "#######", "###.###", "###.###", "####.##", "#######", "#######"]
+## QUICK LOCK's crosshair (11x11) at p (on the 16 px button: its middle at the button's).
+const LOCK := [".....#.....", ".....#.....", "...#####...", "..#.....#..", "..#.....#..", "###.....###", "..#.....#..", "..#.....#..", "...#####...", ".....#.....", ".....#....."]
 func _lock(p: Vector2, col: Color) -> void:
 	for y in LOCK.size():
 		for x in LOCK[y].length():
