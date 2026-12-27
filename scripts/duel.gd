@@ -88,6 +88,7 @@ const WALK_STOPS := (1 << WALL) | (1 << PILLAR) | (1 << DOOR) | (1 << LOW) | (1 
 const SHOT_STOPS := (1 << WALL) | (1 << PILLAR) | (1 << DOOR)
 const SOUND_STOPS := (1 << WALL) | (1 << DOOR)
 const LANTERNS_NEAR := 320.0
+const DAY_REDO := 40  # _day_level: blocks worked out again a step, at most
 const LOOK_FAR := 216.0  # px: the view's size; sight goes no further
 const SIDES := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
 
@@ -105,6 +106,8 @@ var sight := PackedByteArray()  # the squares seen now
 var view := PackedByteArray()  # the squares in his line of sight (seen if lit enough, or near enough)
 var dry := {}  # SHRUB FIRE: shrub (Rect2) -> steps of fire it's had
 var afire := {}  # shrub (Rect2) -> steps it'll still burn
+var _day_cells := {}  # _day_level's: block of squares -> the sun's light there
+var _day_budget := 0  # blocks of them still to be worked out again this step
 var fog_size := Vector2i.ZERO  # squares across, down
 var solid := PackedByteArray()  # each square: OPEN, WALL, PILLAR, DOOR (closed), LOW, SHRUB, HEARTH (a campfire)
 var light := PackedByteArray()  # each square: 0 dark, 1 dim, 2 lit (now)
@@ -1216,6 +1219,7 @@ func _doors() -> void:
 ## The squares (solid) and the ways round (paths), after a door changes.
 func _build() -> void:
 	_glows = {}
+	_day_cells = {}
 	_looked = []
 	var f := float(Acts.FOG)
 	solid.resize(fog_size.x * fog_size.y)
@@ -1799,23 +1803,43 @@ func _see() -> void:
 	var seen: PackedByteArray = memory[room_i]
 	var h := square(hero.pos)
 	var k := ceili(LOOK_FAR / Acts.FOG)
-	var near := [Acts.DARK_SIGHT / Acts.FOG, Acts.DIM_SIGHT / Acts.FOG]
+	_day_budget = DAY_REDO
+	var dark2 := int(pow(Acts.DARK_SIGHT / Acts.FOG, 2))
+	var dim2 := int(pow(Acts.DIM_SIGHT / Acts.FOG, 2))
+	var w := fog_size.x
 	for y in range(maxi(h.y - k, 0), mini(h.y + k, fog_size.y - 1) + 1):
-		for x in range(maxi(h.x - k, 0), mini(h.x + k, fog_size.x - 1) + 1):
-			var i := y * fog_size.x + x
+		var dy2 := (y - h.y) * (y - h.y)
+		for x in range(maxi(h.x - k, 0), mini(h.x + k, w - 1) + 1):
+			var i := y * w + x
 			if view[i] == 0:
 				continue
-			var l := int(light[i])
-			if l < 2:
-				var far := Vector2(x - h.x, y - h.y).length()
-				if far > near[l] and far > near[0]:
-					var c := area.position + (Vector2(x, y) + Vector2(0.5, 0.5)) * Acts.FOG
-					l = light_at(c)
-					if l < 2 and far > near[l]:
-						continue
+			var d2 := (x - h.x) * (x - h.x) + dy2
+			if d2 > dark2 and light[i] < 2:
+				# (beyond the dark's reach: lit enough? the sun's worked out
+				# a few squares at a time, and kept a while)
+				var l := maxi(light[i], _day_level(x, y))
+				if l == 0 or (l == 1 and d2 > dim2):
+					continue
 			sight[i] = 1
 			seen[i] = 1
 	memory[room_i] = seen
+
+
+## The sun's light at square (x, y), for _see: worked out for each block of
+## 4x4 squares and kept; once the time's moved on, a few blocks a step are
+## worked out again (all of them when a door changes).
+func _day_level(x: int, y: int) -> int:
+	if day == null:
+		return 0
+	var c := Vector2i(x >> 2, y >> 2)
+	var b := int(time * 400.0)
+	var had: Array = _day_cells.get(c, [])
+	if had.is_empty() or (int(had[1]) != b and _day_budget > 0):
+		if not had.is_empty():
+			_day_budget -= 1
+		had = [day.level(area.position + (Vector2(c * 4) + Vector2(2, 2)) * Acts.FOG, time), b]
+		_day_cells[c] = had
+	return had[0]
 
 
 ## The squares in his line of sight (view), from where he is.

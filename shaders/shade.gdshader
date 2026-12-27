@@ -124,12 +124,14 @@ void fragment() {
 	bool open = texture(solid, UV).r < 0.5 / 255.0;
 	// (what stands there is seen a whole square at a time: it's square)
 	bool now = open ? clear_to(p) : thing_seen(ivec2(p / square_px));
-	float s = sun_value(world);
-	float l = light_level(light, UV, squares, spread, world, s);
-	if (now && open) {
+	float s = 0.0;
+	float l = 2.0;
+	if (now) {
+		s = sun_value(world);
+		l = light_level(light, UV, squares, spread, world, s);
 		// (in the dark, only so far)
 		float dd = distance(p, hero);
-		if ((l < 0.5 && dd > dark_far) || (l < 1.5 && dd > dim_far)) {
+		if (open && ((l < 0.5 && dd > dark_far) || (l < 1.5 && dd > dim_far))) {
 			now = false;
 		}
 	}
