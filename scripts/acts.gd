@@ -101,7 +101,7 @@ const MAP := {
 	"pillars": [Rect2(600, 100, 40, 60), Rect2(520, 460, 36, 36), Rect2(700, 380, 36, 80),
 		Rect2(284, 132, 48, 4), Rect2(284, 176, 48, 4), Rect2(284, 136, 4, 12), Rect2(284, 160, 4, 16),
 		Rect2(328, 136, 4, 8), Rect2(328, 168, 4, 8)],
-	"shrubs": [Rect2(140, 40, 32, 32), Rect2(500, 180, 32, 32), Rect2(460, 560, 32, 32)],
+	"shrubs": [Rect2(136, 40, 38, 30), Rect2(170, 52, 30, 26)],
 	"low walls": [Rect2(20, 108, 8, 40), Rect2(100, 92, 8, 40), Rect2(180, 128, 8, 40), Rect2(284, 148, 4, 12), Rect2(680, 60, 8, 40), Rect2(580, 360, 8, 40), Rect2(760, 500, 40, 8)],
 	"outside": [0],
 	# Trees along the top of the first area: shade most of the way to the
@@ -168,6 +168,12 @@ const FROM_BEHIND := {"behind": 45.0, "bonus": 0.25, "sneak": 0.25}
 ## hold still for `hold` steps. Started crouching, he stays crouched.
 ## PLACEHOLDER.
 const BACKSTAB := {"reach": 16.0, "times": 2.0, "hold": 4}
+## SHRUB FIRE: fire touching a shrub dries it out; after `dry` steps of it
+## (all told) it catches, and an unlit shrub's drying wears off at `wear` a
+## step. Burning, it sets anyone in it alight and dries what it touches;
+## after `burn` steps it's gone. Shrubs only grow outside (map "outside").
+## PLACEHOLDER.
+const SHRUB_FIRE := {"dry": 43, "wear": 0.5, "burn": 43}
 ## From in a shrub you see only this far (px). PLACEHOLDER.
 const SHRUB_SIGHT := 40.0
 ## Standing, you see over shrubs and low walls, but someone crouching (or
@@ -234,7 +240,8 @@ const DAY := {"length": 100.0, "start": 0.2, "wall": 28.0, "low": 8.0, "canopy":
 	"longest": 5.0, "dawn": 0.3, "soft": 4.0, "glow": 20.0, "person": 9.0}
 const TRUNK := 8.0  # px across a tree's trunk
 ## Someone dim is seen only within DIM_SIGHT px, dark within DARK_SIGHT
-## (lit: as far as the one looking sees). The same for everyone.
+## (lit: as far as the one looking sees). The same for everyone, and for
+## the ground: he sees dim ground only that near, dark ground only that near.
 ## PLACEHOLDER.
 const DIM_SIGHT := 80.0
 const DARK_SIGHT := 40.0
@@ -305,9 +312,11 @@ const HERO := {
 	"stamina": 100,
 	"stamina_back": 4,  # a step, when not attacking, rolling or drinking
 	"guard_back": 2,  # instead, while GUARD is on
-	"flasks": 2,
-	"heal": 100,
-	"drink": 5,  # steps a flask takes
+	"fruit": 1,  # FRUIT he starts with
+	"bites": 2,  # bites a FRUIT has
+	"bite": 60,  # % of his most health a bite gives back
+	"drink": 3,  # steps a bite takes
+	"fill": 7,  # steps that health comes back over, after the bite (half a second)
 	"hurt": 2,  # steps lost when hit
 	"hurt_push": 6.0,  # px pushed away from the knight when hit
 	# 4 steps of `px`; hits miss on the first `safe` steps.
@@ -348,6 +357,8 @@ const CHANGE := {"swap": 1, "two hands": 1, "one hand": 1, "transform": 1}
 ## node that hits. does: its hand's menu, in order. two: a one-handed
 ## item's menu held in two hands. trick: what TRANSFORM turns it into.
 ## noise: how loud it is (the hero's noise is what he holds added up).
+## fill: the card mode's draw bar, what a LIGHT (or BACKSTAB, or a bow's
+## shot) of it that hits adds (CARD_RULES "bar"; none said: 2).
 ## split: the hands its halves go in (an item of two one-handed ones).
 ## An attack: clip, then (the clip of its swing back, done when it's used
 ## again straight after), wind, swing, rec (steps), live (swing steps that hit),
@@ -359,7 +370,7 @@ const CHANGE := {"swap": 1, "two hands": 1, "one hand": 1, "transform": 1}
 ## but walking or waiting drops GUARD, unless "keeps guard" (and then,
 ## with GUARD up, it doesn't lunge).
 const ITEMS := {
-	"longsword": {"name": "LONGSWORD", "hands": 1, "noise": 15, "key": "ls", "nodes": ["ls_hilt", "ls_blade"], "blade": "ls_blade", "does": {
+	"longsword": {"name": "LONGSWORD", "hands": 1, "noise": 15, "fill": 2, "key": "ls", "nodes": ["ls_hilt", "ls_blade"], "blade": "ls_blade", "does": {
 		"light": {"clip": "ls_light", "then": "ls_back", "wind": 2, "swing": 4, "rec": 2, "live": [1, 2, 3, 4], "lunge": 2.5, "dmg": 30, "st": 20},
 		"heavy": {"clip": "ls_heavy", "wind": 3, "swing": 5, "rec": 3, "live": [4, 5], "lunge": 3.5, "dmg": 55, "st": 35},
 	}, "two": {
@@ -373,7 +384,7 @@ const ITEMS := {
 		"block": {"clip": "sh_block", "block": 180.0, "st": 0, "arrows": true},  # (a weapon's block doesn't stop shots)
 	}},
 	# One-handed: about 1.5x the stamina and 0.7x the damage of two-handed.
-	"claymore": {"name": "CLAYMORE", "hands": 1, "noise": 30, "key": "cm", "nodes": ["cm_hilt", "cm_blade"], "blade": "cm_blade", "does": {
+	"claymore": {"name": "CLAYMORE", "hands": 1, "noise": 30, "fill": 3, "key": "cm", "nodes": ["cm_hilt", "cm_blade"], "blade": "cm_blade", "does": {
 		"light": {"clip": "cm_light", "then": "cm_back", "wind": 2, "swing": 5, "rec": 2, "live": [1, 2, 3, 4, 5], "lunge": 2.5, "dmg": 35, "st": 45},
 		"heavy": {"clip": "cm_heavy", "wind": 3, "swing": 5, "rec": 3, "live": [4, 5], "lunge": 3.5, "dmg": 63, "st": 68},
 	}, "two": {
@@ -390,12 +401,12 @@ const ITEMS := {
 	# swings it like a quarterstaff (the puppet's bow_swung, in its place):
 	# push: px whoever it hits is knocked away; back: px he steps back each
 	# step of its rec, safe from hits as in a ROLL.
-	"druid bow": {"name": "OAKEN BOW", "hands": 2, "noise": 5, "key": "bow", "nodes": ["bow", "bow_string", "arrow"], "blade": "bow_swung", "does": {
+	"druid bow": {"name": "OAKEN BOW", "hands": 2, "noise": 5, "fill": 2, "key": "bow", "nodes": ["bow", "bow_string", "arrow"], "blade": "bow_swung", "does": {
 		"light": {"clip": "bow_heavy", "wind": 9, "swing": 1, "rec": 3, "shot": "heavy arrow", "st": 30},
 		"heavy": {"clip": "qs_heavy", "wind": 2, "swing": 4, "rec": 2, "live": [1, 2, 3, 4], "dmg": 40, "st": 30, "push": 20.0, "back": 12.0},
 	}},
 	# A lighter one: two shots, each lighter and quicker to draw.
-	"light bow": {"name": "LIGHT BOW", "hands": 2, "noise": 5, "key": "bow", "nodes": ["bow", "bow_string", "arrow"], "blade": "bow_swung",
+	"light bow": {"name": "LIGHT BOW", "hands": 2, "noise": 5, "fill": 1, "key": "bow", "nodes": ["bow", "bow_string", "arrow"], "blade": "bow_swung",
 		"look": {"bow": "light_bow", "bow_swung": "light_bow_swung", "arrow": "light_arrow"}, "does": {
 		"light": {"clip": "bow_shot", "wind": 7, "swing": 1, "rec": 3, "shot": "light arrow", "st": 15},
 		"heavy": {"clip": "qs_heavy", "wind": 2, "swing": 4, "rec": 2, "live": [1, 2, 3, 4], "dmg": 40, "st": 30, "push": 20.0, "back": 12.0},
@@ -438,7 +449,7 @@ const ITEMS := {
 		"heavy bolt": {"clip": "st_heavy", "wind": 9, "swing": 1, "rec": 2, "shot": "heavy magic bolt", "st": 40, "casts": 20},
 	}},
 	# One-handed, so a shield can stay up: its LIGHT keeps GUARD on.
-	"pike": {"name": "PIKE", "hands": 1, "noise": 15, "key": "pk", "nodes": ["pk", "pk_head"], "blade": "pk_head", "does": {
+	"pike": {"name": "PIKE", "hands": 1, "noise": 15, "fill": 2, "key": "pk", "nodes": ["pk", "pk_head"], "blade": "pk_head", "does": {
 		"light": {"clip": "pk_light", "wind": 1, "swing": 2, "rec": 1, "live": [1, 2], "lunge": 2.0, "dmg": 25, "st": 15, "keeps guard": true},
 		"heavy": {"clip": "pk_heavy", "wind": 2, "swing": 3, "rec": 2, "live": [2, 3], "lunge": 3.0, "dmg": 50, "st": 30},
 	}},
@@ -448,7 +459,7 @@ const ITEMS := {
 	}},
 	# Quiet and quick, its LIGHT a long step in; its BACKSTAB does the most.
 	# The dagger again, made of ice (the card mode's).
-	"ice dagger": {"name": "ICE DAGGER", "hands": 1, "noise": 5, "key": "dg", "nodes": ["dg_hilt", "dg_blade"], "blade": "dg_blade", "backstab": 1.0,
+	"ice dagger": {"name": "ICE DAGGER", "hands": 1, "noise": 5, "fill": 1, "key": "dg", "nodes": ["dg_hilt", "dg_blade"], "blade": "dg_blade", "backstab": 1.0,
 		"look": {"dg_hilt_r": "ice_hilt", "dg_blade_r": "ice_blade"}, "type": "ice", "does": {
 		"light": {"clip": "dg_light", "wind": 1, "swing": 1, "rec": 1, "live": [1], "lunge": 12.0, "dmg": 12, "st": 10},
 		"heavy": {"clip": "dg_heavy", "wind": 2, "swing": 2, "rec": 2, "live": [1, 2], "lunge": 2.0, "dmg": 24, "st": 20},
@@ -456,20 +467,20 @@ const ITEMS := {
 	# The druid's own, what he starts with: a sickle, held and swung like the
 	# longsword but smaller, its hook leading each way (the puppet's sk_
 	# clips: the blade turns over for the swing back). Numbers PLACEHOLDER.
-	"sickle": {"name": "SICKLE", "hands": 1, "noise": 10, "key": "sk", "nodes": ["sk_hilt", "sk_blade"], "blade": "sk_blade", "does": {
+	"sickle": {"name": "SICKLE", "hands": 1, "noise": 10, "fill": 2, "key": "sk", "nodes": ["sk_hilt", "sk_blade"], "blade": "sk_blade", "does": {
 		"light": {"clip": "sk_light", "then": "sk_back", "wind": 2, "swing": 4, "rec": 2, "live": [1, 2, 3, 4], "lunge": 2.5, "dmg": 20, "st": 15},
 		"heavy": {"clip": "sk_heavy", "wind": 3, "swing": 5, "rec": 3, "live": [4, 5], "lunge": 3.5, "dmg": 40, "st": 30},
 	}},
 	# The dagger in stone, its LIGHT a short step in: kept for a worse
 	# weapon than the sickle (none gives it yet).
-	"stone dagger": {"name": "STONE DAGGER", "hands": 1, "noise": 5, "key": "dg", "nodes": ["dg_hilt", "dg_blade"], "blade": "dg_blade", "backstab": 1.0,
+	"stone dagger": {"name": "STONE DAGGER", "hands": 1, "noise": 5, "fill": 1, "key": "dg", "nodes": ["dg_hilt", "dg_blade"], "blade": "dg_blade", "backstab": 1.0,
 		"look": {"dg_hilt_r": "stone_hilt", "dg_blade_r": "stone_blade"}, "does": {
 		"light": {"clip": "dg_light", "wind": 1, "swing": 1, "rec": 1, "live": [1], "lunge": 4.0, "dmg": 12, "st": 10},
 		"heavy": {"clip": "dg_heavy", "wind": 2, "swing": 2, "rec": 2, "live": [1, 2], "lunge": 2.0, "dmg": 24, "st": 20},
 	}},
 	# The beetle's (BEETLE): blade "jaws" is both of them, "front" all of it
 	# (CardDuel blade()). Its block is the wing cases up, from any side.
-	"beetle jaws": {"name": "JAWS", "hands": 2, "noise": 15, "key": "", "nodes": [], "blade": "jaws", "does": {
+	"beetle jaws": {"name": "JAWS", "hands": 2, "noise": 15, "fill": 2, "key": "", "nodes": [], "blade": "jaws", "does": {
 		"light": {"clip": "snap", "wind": 1, "swing": 1, "rec": 1, "live": [1], "lunge": 4.0, "dmg": 20, "st": 12},
 		"heavy": {"clip": "heavy", "wind": 3, "swing": 2, "rec": 3, "live": [1, 2], "lunge": 3.0, "dmg": 75, "st": 35},
 		"charge": {"clip": "charge", "wind": 2, "swing": 6, "rec": 2, "live": [1, 2, 3, 4, 5, 6], "lunge": 12.0, "dmg": 40, "st": 35, "push": 16.0, "blade": "front"},
@@ -749,7 +760,9 @@ const RUN := {"pick": 3, "harder": 0.15,
 	"boss relic": {"rare": 1},
 	"boss cards": {"rare": 1}}
 ## Relics: kept for the run, each changes something. does: what it says.
-## hp, stamina, flasks: that many more. quiet: running's noise times this.
+## hp, stamina: that many more. bites: more a FRUIT. bite: % more of his
+## health a bite gives back. slow bite: a bite gives twice the health, over
+## this many steps. quiet: running's noise times this.
 ## hits: his LIGHT and HEAVY's damage times this. wider: areas' size times
 ## this. reach: how far off he can grow one, times this. blocks: a shield
 ## stops that many more hits. split: everything he shoots or throws (arrows,
@@ -757,12 +770,33 @@ const RUN := {"pick": 3, "harder": 0.15,
 ## many degrees apart. heal: health back for each room
 ## cleared. draws: a new hand has this many more. graft: once, when taken,
 ## every common card in the deck becomes a random uncommon one (none yet:
-## a random other common one). All PLACEHOLDER.
+## a random other common one). hit draws: cards more when the draw bar
+## fills. fill: added to what every hit puts in the draw bar. kill bite:
+## every this many kills (counted from when it's taken, on across floors)
+## a bite back. hurt draws: cards drawn when a hit gets through to him.
+## most: his hand holds this many more. sap fire / sap stick: a hit of his
+## blade sets the enemy alight / doubles its next wind-up, then not for this
+## many steps. roll hits: rolls go through enemies, each rolled through hit
+## as his LIGHT would (once a roll, filling the draw bar). mark: taken, he
+## picks a card he has (of this group; "": any) and it's dealt first every
+## fight; not offered if he has none of the group. first hit: the first hit
+## to get through to him each fight does this times the damage. free block:
+## once each fight, a GUARDed hit is stopped whole (arrows too, whatever he
+## guards with), before a shield's blocks are used; one at most, an unused
+## one doesn't add to the next fight's. backstab: BACKSTAB does this much more
+## (0.5 = 50%). roll st: a roll costs this much less stamina. wait back:
+## WAIT gives back stamina times this. guard back: stamina comes back at
+## its usual speed with GUARD on. hurt less: a hit stops him this many
+## steps less. spot steps: an enemy has to see him this many steps in a row
+## to notice him. kill fill: a kill (by anything) puts this in the draw bar.
+## first fill: his first hit on each enemy puts this more in the draw bar.
+## bite stamina: a bite gives back all his stamina too. deal: a fight's hand
+## has this many more. levels: it can be taken this many times, each adding
+## its numbers again. All PLACEHOLDER.
 const RELICS := {
 	"moss soles": {"name": "MOSS SOLES", "rarity": "common", "does": "RUNNING IS HALF AS LOUD", "quiet": 0.5},
 	"oak heart": {"name": "OAK HEART", "rarity": "common", "does": "+40 HEALTH", "hp": 40},
 	"wind seed": {"name": "WIND SEED", "rarity": "common", "does": "+25 STAMINA", "stamina": 25},
-	"gourd": {"name": "SPARE GOURD", "rarity": "common", "does": "+1 FRUIT", "flasks": 1},
 	"briar grip": {"name": "BRIAR GRIP", "rarity": "uncommon", "does": "ATTACK AND HEAVY HIT 20% HARDER", "hits": 1.2},
 	"deep soil": {"name": "DEEP SOIL", "rarity": "uncommon", "does": "AREAS GROW 25% WIDER", "wider": 1.25},
 	"far branch": {"name": "FAR BRANCH", "rarity": "uncommon", "does": "AREAS REACH 50% FURTHER", "reach": 1.5},
@@ -771,11 +805,41 @@ const RELICS := {
 	"bloom": {"name": "BLOOM", "rarity": "rare", "does": "EVERY ROOM CLEARED HEALS 50", "heal": 50},
 	"quick sap": {"name": "QUICKSAP", "rarity": "rare", "does": "A NEW HAND DRAWS 2 MORE", "draws": 2},
 	"wild graft": {"name": "WILD GRAFT", "rarity": "rare", "does": "EVERY COMMON CARD IN YOUR DECK TURNS UNCOMMON", "graft": true},
+	"hungry roots": {"name": "HUNGRY ROOTS", "rarity": "uncommon", "does": "WHEN HITS DRAW, DRAW 1 MORE CARD", "hit draws": 1},
+	"keen edge": {"name": "KEEN EDGE", "rarity": "rare", "does": "EVERY HIT FILLS THE DRAW BAR 1 MORE", "fill": 1},
+	"thick rind": {"name": "THICK RIND", "rarity": "uncommon", "does": "EVERY FRUIT HAS 1 MORE BITE", "bites": 1},
+	"soft moss": {"name": "SOFT MOSS", "rarity": "common", "does": "THE FIRST HIT YOU TAKE EACH FIGHT DOES HALF DAMAGE", "first hit": 0.5},
+	"hard bark": {"name": "HARD BARK", "rarity": "common", "does": "ONCE EACH FIGHT, GUARD STOPS A WHOLE HIT", "free block": true},
+	"sharp thorns": {"name": "SHARP THORNS", "rarity": "common", "does": "BACKSTAB DOES 50% MORE DAMAGE", "backstab": 0.5},
+	"light feet": {"name": "LIGHT FEET", "rarity": "common", "does": "A ROLL COSTS 10 LESS STAMINA", "roll st": 10},
+	"still water": {"name": "STILL WATER", "rarity": "common", "does": "WAIT GIVES BACK TWICE AS MUCH STAMINA", "wait back": 2},
+	"bark guard": {"name": "BARK GUARD", "rarity": "common", "does": "STAMINA COMES BACK AT FULL SPEED WITH GUARD UP", "guard back": true},
+	"tough skin": {"name": "TOUGH SKIN", "rarity": "common", "does": "A HIT STOPS YOU FOR 1 STEP LESS", "hurt less": 1},
+	"shade leaf": {"name": "SHADE LEAF", "rarity": "common", "does": "ENEMIES TAKE LONGER TO NOTICE YOU", "spot steps": 4},
+	"clean cut": {"name": "CLEAN CUT", "rarity": "common", "does": "A KILL FILLS THE DRAW BAR 1", "kill fill": 1},
+	"green shoot": {"name": "GREEN SHOOT", "rarity": "common", "does": "YOUR FIRST HIT ON EACH ENEMY FILLS THE DRAW BAR 1 MORE", "first fill": 1},
+	"hearty meal": {"name": "HEARTY MEAL", "rarity": "common", "does": "A BITE OF FRUIT GIVES BACK ALL YOUR STAMINA TOO", "bite stamina": true},
+	"seed pouch": {"name": "SEED POUCH", "rarity": "common", "does": "A FIGHT STARTS WITH 1 MORE CARD IN HAND", "deal": 1},
+	"sweet pulp": {"name": "SWEET PULP", "rarity": "common", "does": "A BITE HEALS 10% MORE (TAKE IT TWICE: 20%)", "bite": 10, "levels": 2},
+	"slow honey": {"name": "SLOW HONEY", "rarity": "uncommon", "does": "A BITE HEALS TWICE AS MUCH, OVER 5 SECONDS", "slow bite": 71},
+	"green blood": {"name": "GREEN BLOOD", "rarity": "rare", "does": "EVERY SECOND KILL GIVES BACK A BITE OF FRUIT", "kill bite": 2},
+	"reactive shell": {"name": "REACTIVE SHELL", "rarity": "rare", "does": "EVERY HIT YOU TAKE DRAWS A CARD", "hurt draws": 1},
+	"heartwood": {"name": "HEARTWOOD", "rarity": "rare", "does": "YOUR HAND HOLDS 2 MORE CARDS", "most": 2},
+	"burning sap": {"name": "BURNING SAP", "rarity": "rare", "does": "A HIT SETS THE ENEMY ALIGHT, ONCE EVERY 5 SECONDS", "sap fire": 71},
+	"sticky sap": {"name": "STICKY SAP", "rarity": "rare", "does": "AN ENEMY YOU HIT WINDS UP ITS NEXT ATTACK TWICE AS LONG, ONCE EVERY 5 SECONDS", "sap stick": 71},
+	"chosen seed": {"name": "CHOSEN SEED", "rarity": "rare", "does": "PICK A CARD: EVERY FIGHT IT'S DEALT FIRST", "mark": ""},
+	"chosen blade": {"name": "CHOSEN BLADE", "rarity": "uncommon", "does": "PICK A WEAPON CARD: EVERY FIGHT IT'S DEALT FIRST", "mark": "weapon"},
+	"chosen blow": {"name": "CHOSEN BLOW", "rarity": "uncommon", "does": "PICK A MELEE CARD: EVERY FIGHT IT'S DEALT FIRST", "mark": "melee"},
+	"chosen shape": {"name": "CHOSEN SHAPE", "rarity": "uncommon", "does": "PICK A SELF CARD: EVERY FIGHT IT'S DEALT FIRST", "mark": "self"},
+	"chosen shot": {"name": "CHOSEN SHOT", "rarity": "uncommon", "does": "PICK A TARGET CARD: EVERY FIGHT IT'S DEALT FIRST", "mark": "target"},
+	"chosen ground": {"name": "CHOSEN GROUND", "rarity": "uncommon", "does": "PICK AN AREA CARD: EVERY FIGHT IT'S DEALT FIRST", "mark": "area"},
+	"rolling thorn": {"name": "ROLLING THORN", "rarity": "rare", "does": "ROLL THROUGH ENEMIES, HITTING EACH AS YOUR ATTACK DOES", "roll hits": true},
 }
 ## deal: the cards he starts holding; most: the most he can hold (READIED
 ## ones too); keep: s (while time's moving) a READIED one lasts;
-## draw: cards a LIGHT that hits draws; wind: steps of wind-up left on a
+## draw: cards drawn each time the draw bar fills (to `bar`: each hit adds
+## its weapon's fill; past full, the rest stays in); wind: steps of wind-up left on a
 ## readied one; hands: what he holds; new hand: LIGHTs that hit until he can
 ## swap his whole hand for `fresh` new cards.
-const CARD_RULES := {"new hand": 7, "fresh": 5, "deal": 3, "most": 5, "keep": 10.0, "draw": 1, "wind": 3,
+const CARD_RULES := {"new hand": 7, "fresh": 5, "deal": 3, "most": 5, "keep": 10.0, "draw": 1, "bar": 3, "wind": 3,
 	"hands": {"left": ["empty", "empty"], "right": ["sickle", "sickle"]}}

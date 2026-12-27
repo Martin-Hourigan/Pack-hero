@@ -22,6 +22,8 @@ uniform float spread = 1.5;
 uniform float greyed = 0.65;
 uniform float dim_shade = 0.4;
 uniform float dark_shade = 0.7;
+uniform float dark_far = 40.0;  // px he sees dark ground within (Acts.DARK_SIGHT)
+uniform float dim_far = 80.0;  // and dim (Acts.DIM_SIGHT)
 uniform vec4 sunlight : source_color = vec4(1.0, 0.95, 0.78, 0.1);  // laid over the ground in the sun
 uniform vec4 skylight : source_color = vec4(0.5, 0.62, 0.75, 0.05);
 // A blast's glow on what it lights: where, how far, how strong (0 none).
@@ -122,12 +124,19 @@ void fragment() {
 	bool open = texture(solid, UV).r < 0.5 / 255.0;
 	// (what stands there is seen a whole square at a time: it's square)
 	bool now = open ? clear_to(p) : thing_seen(ivec2(p / square_px));
+	float s = sun_value(world);
+	float l = light_level(light, UV, squares, spread, world, s);
+	if (now && open) {
+		// (in the dark, only so far)
+		float dd = distance(p, hero);
+		if ((l < 0.5 && dd > dark_far) || (l < 1.5 && dd > dim_far)) {
+			now = false;
+		}
+	}
 	if (!now) {
 		bool before = open ? was_seen(p) : texture(seen, UV).r > 0.5 / 255.0;
 		COLOR = vec4(0.0, 0.0, 0.0, before ? greyed : 1.0);
 	} else {
-		float s = sun_value(world);
-		float l = light_level(light, UV, squares, spread, world, s);
 		COLOR = vec4(0.0, 0.0, 0.0, l >= 1.5 ? 0.0 : (l >= 0.5 ? dim_shade : dark_shade));
 		if (l >= 1.5 && s > 1.0) {
 			COLOR = vec4(sunlight.rgb, sunlight.a * (s - 1.0));

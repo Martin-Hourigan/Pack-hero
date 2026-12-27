@@ -47,6 +47,9 @@ var holds := false  # an enemy: it never leaves its post to come for the hero
 var arm := ""  # an archer: "dagger" while it's fighting with that
 var hit_way := INF  # the way (angle) the last hit on it came
 var fallen := false  # dead, and it's become one of Duel's bodies
+var sticky := false  # its next attack's wind-up is twice as long (STICKY SAP)
+var seeing := 0  # steps in a row it's seen the hero without noticing him (SHADE LEAF)
+var touched := false  # the hero's hit it already (GREEN SHOOT)
 var sketch := {}  # an enemy: {pos, ang, pose} where the hero last saw it ({}: none)
 
 

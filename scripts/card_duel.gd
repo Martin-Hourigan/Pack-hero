@@ -37,6 +37,15 @@ extends Duel
 ## (drake_left), keeping his cards; "turn back" ends that too.
 
 var light_hits := 0  # LIGHTs that have hit since his last new hand
+var bar := 0  # the draw bar
+var kills := 0  # since GREEN BLOOD was taken
+var marks := {}  # a mark relic -> the card key he picked for it (dealt first every fight)
+var fight_room := -1  # the area whose fight started last (-1: none yet)
+var fight_due := false  # a fight's started: the new hand once he's free
+var moss := false  # SOFT MOSS: the first hit this fight is still to come
+var bark := false  # HARD BARK: this fight's free block is still there
+var bark_step := -1  # the step it was used (the rest of that hit is stopped too)
+var sap_at := {}  # BURNING SAP's and STICKY SAP's field -> the step it can again: a card (or more) when it's CARD_RULES bar
 var drawing := false  # he's holding the bow drawn (aim_bow, loose)
 var drawn := 0  # steps he has, once it's all the way back
 
@@ -101,6 +110,10 @@ func _init(seed_ := 0, cards: Array = Acts.DECK, map_: Dictionary = KNIGHT_ROOM,
 	if testing:
 		cards = []
 		picked = Dictionary(carry_.get("picked", picked)).duplicate()
+	fruit = int(carry_.get("fruit", fruit))
+	kills = int(carry_.get("kills", 0))
+	marks = Dictionary(carry_.get("marks", {})).duplicate()
+	bites = bites_max()
 	for r in carry_.get("relics", []):
 		_gain(r)
 	hero.hp = mini(int(carry_.get("hp", hero.max_hp)), hero.max_hp)
@@ -110,7 +123,10 @@ func _init(seed_ := 0, cards: Array = Acts.DECK, map_: Dictionary = KNIGHT_ROOM,
 	for at in map_.get("chests", []):
 		chests.append({"at": at, "open": false})
 	_shuffle(deck)
-	for i in int(Acts.CARD_RULES["deal"]):
+	_marks_first()
+	fight_room = room_at(hero.pos)  # (starting in one: its fight's hand is this one)
+	_fight_boons()
+	for i in int(Acts.CARD_RULES["deal"]) + int(boon("deal", 0)):
 		draw_card()
 	_again()
 
@@ -235,7 +251,7 @@ func _shuffle(a: Array) -> void:
 func draw_card() -> void:
 	if testing:
 		return
-	if hand().size() >= int(Acts.CARD_RULES["most"]):
+	if hand().size() >= most():
 		return
 	if deck.is_empty():
 		deck = used
@@ -343,7 +359,7 @@ func _relic_offer(w: Dictionary, n: int) -> Array:
 	var ks := []
 	for i in n:
 		for r in _from(_roll(w)):
-			var can := Acts.RELICS.keys().filter(func(k): return Acts.RELICS[k]["rarity"] == r and not k in relics and not k in ks)
+			var can := Acts.RELICS.keys().filter(func(k): return Acts.RELICS[k]["rarity"] == r and relics.count(k) < int(Acts.RELICS[k].get("levels", 1)) and not k in ks and not (Acts.RELICS[k].has("mark") and mark_keys(k).is_empty()))
 			if not can.is_empty():
 				ks.append(can[rng.randi_range(0, can.size() - 1)])
 				break
@@ -355,14 +371,22 @@ func _relic_offer(w: Dictionary, n: int) -> Array:
 func take(i: int) -> int:
 	var o: Dictionary = offer[i]
 	_next_offer()
+	if o.has("mark"):
+		marks[o["mark"]] = o["k"]
+		return -1
 	if o.get("relic", false):
 		_gain(o["k"])
 		wiggle["relics"] = 0.4
 		return -1
+	if o.get("fruit", false):
+		fruit += 1
+		bites += bites_each()
+		wiggle["fruit"] = 0.4
+		return -1
 	var c := {"n": made, "k": o["k"]}
 	made += 1
 	var hand: Array = in_hand if druid.is_empty() else druid["in_hand"]  # (a beetle's: for when he's himself)
-	if hand.size() < int(Acts.CARD_RULES["most"]):
+	if hand.size() < most():
 		hand.append(c)
 	else:
 		(deck if druid.is_empty() else druid["deck"]).append(c)
@@ -379,7 +403,91 @@ func _next_offer() -> void:
 	offer = [] if rewards.is_empty() else rewards.pop_front()
 
 
+# ---------------------------------------------------------------- fights
+
+## The area p's in (-1: none, a hall).
+func room_at(p: Vector2) -> int:
+	var rs: Array = map.get("areas", [])
+	for i in rs.size():
+		if Rect2(rs[i]).has_point(p):
+			return i
+	return -1
+
+
+## Whether area i has an enemy of its own still alive.
+func room_live(i: int) -> bool:
+	for j in foes.size():
+		if homes[j] == i and foes[j].alive():
+			return true
+	return false
+
+
+## Walked into a room with enemies still in it: a fight starts. Its new
+## hand once he's free (not mid-swing or casting); as the beetle, none.
+func _fight_check() -> void:
+	if testing or not map.has("areas"):
+		return
+	var i := room_at(hero.pos)
+	if i >= 0 and i != fight_room and room_live(i):
+		fight_room = i
+		fight_due = druid.is_empty()
+	if fight_due and cast.is_empty() and offer.is_empty() and (hero.idle() or String(hero.cur.get("k", "")) == "move"):
+		fight_due = false
+		_new_fight()
+
+
+## A fight's new hand: the cards in his hand and those played back in the
+## deck, shuffled, the marked ones dealt first. (Everything else carries
+## on: READIED cards, a weapon, shield or flame he holds, a shift, the
+## draw bar.)
+func _new_fight() -> void:
+	deck.append_array(in_hand)
+	deck.append_array(used)
+	in_hand = []
+	used = []
+	_shuffle(deck)
+	_marks_first()
+	for i in int(Acts.CARD_RULES["deal"]) + int(boon("deal", 0)):
+		draw_card()
+	_fight_boons()
+	if hero.idle():
+		hero.pose = rest(hero)
+
+
+## SOFT MOSS and HARD BARK, back for a fight (one each, never more).
+func _fight_boons() -> void:
+	moss = boon("first hit", 0) > 0
+	bark = boon("free block", 0) > 0
+
+
+## The marked cards to the back of the deck (drawn first).
+func _marks_first() -> void:
+	var moved := 0
+	for k in marks.values():
+		for j in range(deck.size() - 1 - moved, -1, -1):
+			if deck[j]["k"] == k:
+				deck.append(deck.pop_at(j))
+				moved += 1
+				break
+
+
+## The card keys he could pick for mark relic r (of its group).
+func mark_keys(r: String) -> Array:
+	var g := String(Acts.RELICS[r]["mark"])
+	var out := []
+	for c in every_card():
+		if not c["k"] in out and (g == "" or Acts.CARDS[c["k"]]["group"] == g):
+			out.append(c["k"])
+	return out
+
+
+## The most cards his hand holds.
+func most() -> int:
+	return int(Acts.CARD_RULES["most"]) + int(boon("most", 0))
+
+
 ## Relic r is his: what it adds, and (once) what it does to the deck.
+## (Taken, a relic's added to bites: a FRUIT's are counted when it's taken.)
 func _gain(r: String) -> void:
 	relics.append(r)
 	var t: Dictionary = Acts.RELICS[r]
@@ -387,8 +495,18 @@ func _gain(r: String) -> void:
 	hero.hp += int(t.get("hp", 0))
 	stamina_max += int(t.get("stamina", 0))
 	stamina += int(t.get("stamina", 0))
-	flasks_max += int(t.get("flasks", 0))
-	flasks += int(t.get("flasks", 0))
+	bites += fruit * int(t.get("bites", 0))
+	if t.has("first hit"):
+		moss = true
+	if t.has("free block"):
+		bark = true
+	if t.has("mark") and not marks.has(r):
+		# (first: which card it's for)
+		var pick := mark_keys(r).map(func(k): return {"n": -1, "k": k, "mark": r, "must": true})
+		if not pick.is_empty():
+			if not offer.is_empty():
+				rewards.push_front(offer)
+			offer = pick
 	if t.get("graft", false):
 		for c in every_card():
 			if Acts.CARDS[c["k"]].get("rarity", "") != "common":
@@ -407,7 +525,7 @@ func floor_done() -> bool:
 
 ## What goes on to the next floor (CardDuel's carry_).
 func carry() -> Dictionary:
-	return {"floor": floor_n + 1, "relics": relics.duplicate(), "hp": hero.hp, "testing": testing, "picked": picked}
+	return {"floor": floor_n + 1, "relics": relics.duplicate(), "hp": hero.hp, "fruit": fruit, "kills": kills, "marks": marks.duplicate(), "testing": testing, "picked": picked}
 
 
 ## The keys of every card he has (the next floor's deck).
@@ -436,11 +554,29 @@ func new_hand() -> bool:
 	return true
 
 
-## A LIGHT of his has hit (draws: a card for it).
-func _light_hit(draws := true) -> void:
+## A LIGHT of his has hit: it fills the draw bar `fill` (and KEEN EDGE's),
+## and each time that's full, cards (the rest stays in). 0: from afar, it
+## only counts for REDRAW.
+func _light_hit(fill: int) -> void:
 	light_hits = mini(light_hits + 1, int(Acts.CARD_RULES["new hand"]))
-	for i in int(Acts.CARD_RULES["draw"]) if draws else 0:
-		draw_card()
+	if fill <= 0:
+		return
+	_fill(fill + int(boon("fill", 0)))
+
+
+## n more in the draw bar, and cards each time it's full.
+func _fill(n: int) -> void:
+	bar += n
+	var full := int(Acts.CARD_RULES["bar"])
+	while bar >= full:
+		bar -= full
+		for i in int(Acts.CARD_RULES["draw"]) + int(boon("hit draws", 0)):
+			draw_card()
+
+
+## What a hit with what's in his right hand puts in the draw bar.
+func fill_of() -> int:
+	return int(item("right").get("fill", 2))
 
 
 static func data(card: Dictionary) -> Dictionary:
@@ -484,9 +620,14 @@ func half_shield() -> bool:
 
 
 func guarding(v: Unit) -> Dictionary:
+	var g: Dictionary = super(v)
 	if v == hero and half_shield():
-		return Acts.ITEMS[data(cast["card"])["item"]]["does"]["block"]
-	return super(v)
+		g = Acts.ITEMS[data(cast["card"])["item"]]["does"]["block"]
+	if v == hero and not g.is_empty() and (bark or bark_step == step_n):
+		g = g.duplicate()
+		g["cut"] = 0.0  # HARD BARK: the whole hit
+		g["arrows"] = true
+	return g
 
 
 ## GUARD up stops a cast.
@@ -949,7 +1090,10 @@ func pose_for(u: Unit, st: Dictionary, a: Dictionary) -> Dictionary:
 
 
 func cost(k: String) -> int:
-	return int(Acts.CARD_STAMINA["times"]) * (super(k) if card_of(k).is_empty() else int(spec(k).get("st", 0)))
+	var c := int(Acts.CARD_STAMINA["times"]) * (super(k) if card_of(k).is_empty() else int(spec(k).get("st", 0)))
+	if k == "roll":
+		c = maxi(c - int(boon("roll st", 0)), 0)  # LIGHT FEET
+	return c
 
 
 func run_st() -> int:
@@ -1109,7 +1253,22 @@ func step() -> void:
 	if coat != "" and String(hero.cur.get("k", "")) in ["right:light", "right:heavy", "right:backstab"] and not hero.cur.has("flare"):
 		hero.cur["flare"] = coat  # (lit, and drawn, as it strikes: the coat is gone once it hits)
 	breaths = breaths.filter(func(b): return step_n - int(b["step"]) < BREATH_STEPS)
+	var up := foes.filter(func(f): return f.alive())
 	super()
+	_roll_hits()
+	_fight_check()
+	# GREEN BLOOD: every second kill (by anything), a bite back.
+	for f in up:
+		if not f.alive() and boon("kill fill", 0) > 0:
+			_fill(int(boon("kill fill", 0)))  # CLEAN CUT
+	var every := int(boon("kill bite", 0))
+	if every > 0:
+		for f in up:
+			if not f.alive():
+				kills += 1
+				if kills % every == 0:
+					bites = mini(bites + 1, bites_max())
+					wiggle["fruit"] = 0.4
 	if drawing:
 		if hero.cur.get("drawn", false):
 			if int(hero.cur["b"]) == _shoots_on():
@@ -1197,15 +1356,18 @@ func step() -> void:
 
 
 ## The run's rooms: one whose enemies are all dead gives its reward; the
-## boss dead, his (the fight isn't won: the floor goes on to the next).
+## boss dead, his (the fight is never won, then or after: the floor goes on
+## to the next once his rewards are taken).
 func _rooms() -> void:
 	if result == "lose":
 		return
-	for i in Array(map["areas"]).size():
-		if cleared.has(i) or i == int(map["boss"]):
-			continue
+	if result == "win":
+		result = ""
+	var dead := func(i: int) -> bool:
 		var mine := range(foes.size()).filter(func(j): return homes[j] == i)
-		if mine.is_empty() or mine.any(func(j): return foes[j].alive()):
+		return not mine.is_empty() and not mine.any(func(j): return foes[j].alive())
+	for i in Array(map["areas"]).size():
+		if cleared.has(i) or i == int(map["boss"]) or not dead.call(i):
 			continue
 		cleared[i] = true
 		_heal_room()
@@ -1216,12 +1378,13 @@ func _rooms() -> void:
 				r[0]["must"] = true
 				_offer_now(r)
 		_offer_now(_card_offer(Acts.RUN["room"]))
-	if result == "win" and not boss_down:
-		result = ""
+	var boss_dead := not knight.alive() if knight != null else foes.all(func(f): return not f.alive())
+	if not boss_down and boss_dead:
 		boss_down = true
 		_say(Acts.SLAIN["boss"])
 		_heal_room()
-		_offer_now(_relic_offer(Acts.RUN["boss relic"], int(Acts.RUN["pick"])))
+		# A FRUIT, one more choice (shown above the relics).
+		_offer_now(_relic_offer(Acts.RUN["boss relic"], int(Acts.RUN["pick"])) + [{"n": -1, "k": "fruit", "fruit": true}])
 		_offer_now(_card_offer(Acts.RUN["boss cards"]))
 
 
@@ -1270,6 +1433,15 @@ func _heal_room() -> void:
 
 func _blocked(at: Vector2) -> void:
 	super(at)
+	if bark:
+		bark = false  # (before the shield's)
+		bark_step = step_n
+		wiggle["guard"] = 0.4
+		if half_shield():
+			cast["stopped"] = true
+		return
+	if bark_step == step_n:
+		return  # (the same hit)
 	if half_shield():
 		cast["stopped"] = true  # (not one of its hits)
 		return
@@ -1303,6 +1475,7 @@ func _shoot(k: String, unload: String, u: Unit = null) -> void:
 		s["coat"] = coat  # (what's on it goes with the arrow)
 		coat = ""
 		s["light"] = true
+		s["fill"] = fill_of()
 	if s["by"] == hero and Acts.SHOTS[k].get("flame", false):
 		_spend_flame()
 	if Acts.SHOTS[k].has("wedge"):
@@ -1421,7 +1594,17 @@ func damage_type(by: Unit) -> String:
 
 
 func _hurt(v: Unit, by: Unit, d: int) -> void:
+	if v == hero and by != hero and moss:
+		moss = false
+		d = roundi(d * boon("first hit", 1.0))  # SOFT MOSS
 	super(v, by, d)
+	if by == hero and v != hero and not v.touched:
+		v.touched = true
+		if boon("first fill", 0) > 0:
+			_fill(int(boon("first fill", 0)))  # GREEN SHOOT
+	if v == hero and by != hero and hero.alive():
+		for i in int(boon("hurt draws", 0)):
+			draw_card()  # REACTIVE SHELL
 	var ens := String(Acts.SHOTS.get(String(flying.get("k", "")), {}).get("ensnare", ""))
 	if ens != "" and v.alive():
 		# (vines round the one it hit, holding it)
@@ -1431,16 +1614,53 @@ func _hurt(v: Unit, by: Unit, d: int) -> void:
 		if flying["coat"] != "":
 			v.burns[flying["coat"]] = int(Acts.BURNS[flying["coat"]]["steps"])
 		if flying.get("light", false):
-			_light_hit(false)  # (from afar: it draws no card)
+			_light_hit(int(flying.get("fill", 0)))  # (thrown: only REDRAW's)
+		if Acts.SHOTS.get(String(flying.get("k", "")), {}).get("thrown", false):
+			_sap(v)  # (a throw: the saps too)
 		return
 	if by != hero or _not_blade:
 		return
+	_sap(v)
 	if coat != "":
 		v.burns[coat] = int(Acts.BURNS[coat]["steps"])
 		coat = ""
 	if String(hero.cur.get("k", "")) in ["right:light", "right:backstab"] and not hero.cur.has("drew"):
 		hero.cur["drew"] = true  # (once a swing)
-		_light_hit()
+		_light_hit(fill_of())
+
+
+## BURNING SAP and STICKY SAP: v, hit by his blade, set alight / its next
+## wind-up twice as long, if they're ready.
+func _sap(v: Unit) -> void:
+	if not v.alive():
+		return
+	for f in ["sap fire", "sap stick"]:
+		var wait := int(boon(f, 0))
+		if wait <= 0 or step_n < int(sap_at.get(f, 0)):
+			continue
+		sap_at[f] = step_n + wait
+		if f == "sap fire":
+			v.burns["fire"] = int(Acts.BURNS["fire"]["steps"])
+		else:
+			v.sticky = true
+
+
+## ROLLING THORN: every enemy he's rolled through, once a roll, hit as his
+## LIGHT would (a bow: its shot's damage, undrawn, using no shot).
+func _roll_hits() -> void:
+	if not rolls_through():
+		return
+	var light: Dictionary = item("right").get("does", {}).get("light", {})
+	var dmg := int(light.get("dmg", Acts.SHOTS.get(String(light.get("shot", "")), {}).get("dmg", 0)))
+	if dmg <= 0:
+		return
+	var done: Array = hero.cur.get("thorned", [])
+	for v in foes:
+		if v.alive() and not v in done and hero.pos.distance_to(v.pos) < _radius(hero) + _radius(v):
+			done.append(v)
+			_hurt(v, hero, roundi(dmg * hit_times(v)))  # (the saps too)
+			_light_hit(fill_of())
+	hero.cur["thorned"] = done
 
 
 ## A shot that hit no one: VINE SHOT's vines where it ended, for the
@@ -1568,6 +1788,25 @@ func _combust() -> void:
 
 ## The open flames on the ground and the walls (campfires, torches, ones
 ## dropped that still burn): {at, r}.
+## SHRUB FIRE: and a burning area over it, the flame in his hand in it, a
+## fire breath reaching it, a torch or campfire touching it.
+func _heated(r: Rect2) -> bool:
+	if super(r):
+		return true
+	for a in areas:
+		if a["fire"] and r.grow(radius(a)).has_point(a["at"]):
+			return true
+	if flame.get("k", "") == "fire" and in_shrub(r, hero.pos):
+		return true
+	for b in breaths:
+		if Acts.SHOTS[b["k"]].get("burn", "") == "fire" and in_wedge(b, null, r.get_center(), minf(r.size.x, r.size.y) / 2.0) != Vector2.INF:
+			return true
+	for f in flames():
+		if r.grow(float(f["r"])).has_point(f["at"]):
+			return true
+	return false
+
+
 func flames() -> Array:
 	var out := []
 	for l in lights + dropped.filter(func(x): return burning(x) > 0.0):

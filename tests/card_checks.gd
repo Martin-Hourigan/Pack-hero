@@ -97,17 +97,37 @@ func _run() -> void:
 	check(st0 - d.stamina <= 2 * int(lt["st"]) and d.hero.cur.is_empty() and busy == lt_steps + int(Acts.CARD_STAMINA["wind"]) + int(Acts.CARD_STAMINA["rec"]) and d.cost("right:light") == 2 * int(lt["st"]), "his LIGHT: twice its stamina, winding up and recovering longer", "%d %d" % [d.cost("right:light"), busy])
 	d = _with([])
 	var hp := d.knight.hp
-	check(_play(d, "right:light") and d.knight.hp < hp and d.in_hand.size() == 1, "a LIGHT that hits draws one", str(d.in_hand.size()))
+	var fill := int(Acts.ITEMS[OWN]["fill"])
+	check(_play(d, "right:light") and d.knight.hp < hp and d.bar == fill and d.in_hand.is_empty(), "a LIGHT that hits fills the draw bar", "%d %d" % [d.bar, d.in_hand.size()])
+	_play(d, "right:light")
+	check(d.in_hand.size() == 1 and d.bar == 2 * fill - int(Acts.CARD_RULES["bar"]), "full: a card, what's past full stays in", "%d %d" % [d.bar, d.in_hand.size()])
+	d.bar = 0
+	d._light_hit(int(Acts.ITEMS["claymore"]["fill"]))
+	check(d.in_hand.size() == 2 and d.bar == 0, "a greatsword's hit: a card each time")
+	d.bar = 1
+	d._hold_item("ice dagger")
+	check(d.bar == 1, "a weapon swapped: the bar keeps what it has")
+	d._light_hit(d.fill_of())
+	check(d.bar == 2 and d.in_hand.size() == 2, "the dagger's hit: 1 more")
+	d.relics = ["keen edge"]
+	d._light_hit(d.fill_of())
+	check(d.bar == 1 and d.in_hand.size() == 3, "KEEN EDGE: each hit 1 more")
+	d.relics = ["hungry roots"]
+	d.bar = 2
+	d._light_hit(d.fill_of())
+	check(d.bar == 0 and d.in_hand.size() == 5, "HUNGRY ROOTS: full, 1 more card")
 	d = _with([], Vector2(-100, 0))
 	_play(d, "right:light")
 	check(d.in_hand.is_empty(), "one that misses doesn't")
 	d = _with(["heavy", "heavy", "heavy", "heavy", "heavy"])
+	d.bar = 2
 	_play(d, "right:light")
 	check(d.in_hand.size() == 5, "a full hand draws nothing")
 	d = _with([])
 	d.used = d.deck
 	d.deck = []
 	var had := d.used.size()
+	d.bar = 2
 	_play(d, "right:light")
 	check(d.in_hand.size() == 1 and d.used.is_empty() and d.deck.size() == had - 1, "the used ones shuffled back in")
 
@@ -648,6 +668,7 @@ func _map() -> void:
 	d.hero.pos = f.pos + Vector2(-12, 0)
 	f.aware = false
 	var n := d.in_hand.size()
+	d.bar = 2
 	check(d.plan("right:backstab", f.pos), "BACKSTAB's there")
 	for i in 12:
 		d.step()
@@ -748,7 +769,7 @@ func _bow() -> void:
 		for i in 12:
 			_one(d)
 		did.append(hp - d.knight.hp)
-		check(d.item_key("right") == OWN and d.used.size() == 1 and d.in_hand.size() == 0 and d.light_hits == 1 and d.hero.idle(), "one shot and it's gone, his own weapon back; it hit, but shot: no card drawn")
+		check(d.item_key("right") == OWN and d.used.size() == 1 and d.in_hand.size() == 0 and d.light_hits == 1 and d.bar == int(Acts.ITEMS["druid bow"]["fill"]) and d.hero.idle(), "one shot and it's gone, his own weapon back; it hit: the bow's fill in the bar")
 	check(did[0] == 50 and did[1] == 50 and did[2] > 50 and did[2] < 100 and did[3] == 100, "harder the longer, up to twice, where it's aimed by then", str(did))
 	# LIGHT BOW: two shots, then it's gone.
 	var lb := _with(["light bow"], Vector2(-60, 0))
@@ -1136,11 +1157,14 @@ func _floors() -> void:
 	d.skip()
 	d.knight.hp = 0
 	d.step()
-	check(d.result == "" and d.boss_down and d.offer.size() == 3 and d.offer.all(func(o): return o["relic"] and Acts.RELICS[o["k"]]["rarity"] == "rare"),
-		"the boss dead: a choice of three rare relics", str(d.offer))
+	check(d.result == "" and d.boss_down and d.offer.size() == 4 and d.offer.slice(0, 3).all(func(o): return o["relic"] and Acts.RELICS[o["k"]]["rarity"] == "rare") and d.offer[3].get("fruit", false),
+		"the boss dead: a choice of three rare relics, or a FRUIT", str(d.offer))
+	for i in 3:
+		d.step()
+	check(d.result == "" and d.offer.size() == 4, "steps on: still not won, the rewards still there")
 	check(not d.floor_done(), "not done yet")
-	var r2: String = d.offer[2]["k"]
-	d.take(2)
+	var r2: String = d.offer[1]["k"]
+	d.take(1)
 	check(d.offer.size() == 3 and not d.offer[0].get("relic", false), "then cards (no rare ones yet: commons)")
 	var cards := d.every_card().size()
 	d.take(0)
@@ -1148,7 +1172,7 @@ func _floors() -> void:
 	d.hero.hp = 77
 	var d2 := CardDuel.new(1, d.all_cards(), Acts.MAP, 0, {}, d.carry())
 	check(d2.floor_n == 2 and d2.every_card().size() == cards + 1 and d2.relics == [r, r2], "the next floor: his cards and relics")
-	check(d2.hero.hp == mini(77, d2.hero.max_hp) and d2.flasks == d2.flasks_max, "his health carried over, the flasks full")
+	check(d2.hero.hp == mini(77, d2.hero.max_hp) and d2.bites == d2.bites_max(), "his health carried over, the bites full")
 	check(d2.knight.max_hp == roundi(600 * 1.15) and d2.knight.hp == d2.knight.max_hp, "enemies 15% more health", str(d2.knight.max_hp))
 	var d3 := CardDuel.new(1, Acts.DECK, Acts.MAP, 0, {}, {"floor": 3})
 	check(d3.knight.max_hp == roundi(600 * 1.15 * 1.15), "and more again on the one after")
@@ -1157,9 +1181,243 @@ func _floors() -> void:
 	d2._hurt(d2.hero, d2.foes[0], 100)
 	check(d2.hero.hp == 385, "and 15% more damage", str(d2.hero.hp))
 	# Relics.
-	d = CardDuel.new(1, Acts.DECK, Acts.MAP, 0, {}, {"relics": ["oak heart", "wind seed", "gourd"]})
-	check(d.hero.max_hp == 240 and d.hero.hp == 240 and d.stamina_max == int(Acts.HERO["stamina"]) + 25 and d.flasks_max == 3 and d.flasks == 3,
-		"OAK HEART, WIND SEED, SPARE GOURD")
+	d = CardDuel.new(1, Acts.DECK, Acts.MAP, 0, {}, {"relics": ["oak heart", "wind seed"]})
+	check(d.hero.max_hp == 240 and d.hero.hp == 240 and d.stamina_max == int(Acts.HERO["stamina"]) + 25, "OAK HEART, WIND SEED")
+	# A FRUIT from the boss: its bites, kept on the next floor.
+	d = CardDuel.new(1, Acts.DECK, Acts.MAP)
+	d.offer = [{"n": -1, "k": "fruit", "fruit": true}]
+	var b0 := d.bites
+	d.take(0)
+	check(d.fruit == 2 and d.bites == b0 + int(Acts.HERO["bites"]), "a FRUIT taken: its bites")
+	d.bites = 0
+	d2 = CardDuel.new(1, Acts.DECK, Acts.MAP, 0, {}, d.carry())
+	check(d2.fruit == 2 and d2.bites == 2 * int(Acts.HERO["bites"]), "the next floor: both, full")
+	d._gain("thick rind")
+	check(d.bites == 2 and d.bites_max() == 2 * (int(Acts.HERO["bites"]) + 1), "THICK RIND: a bite more a FRUIT", str(d.bites))
+	var mx := d.hero.max_hp
+	check(d.bite()["hp"] == mx * int(Acts.HERO["bite"]) / 100 and d.bite()["left"] == int(Acts.HERO["fill"]), "a bite")
+	d._gain("sweet pulp")
+	check(d.bite()["hp"] == mx * (int(Acts.HERO["bite"]) + 10) / 100, "SWEET PULP: more")
+	var again := false
+	for i in 200:
+		again = again or d._relic_offer({"common": 1}, 1).any(func(o): return o["k"] == "sweet pulp")
+	d._gain("sweet pulp")
+	check(again and d.bite()["hp"] == mx * (int(Acts.HERO["bite"]) + 20) / 100, "offered again, and twice as much")
+	var third := false
+	for i in 200:
+		third = third or d._relic_offer({"common": 1}, 1).any(func(o): return o["k"] == "sweet pulp")
+	check(not third, "not a third time")
+	d._gain("slow honey")
+	check(d.bite()["hp"] == 2 * (mx * (int(Acts.HERO["bite"]) + 20) / 100) and d.bite()["left"] == 71, "SLOW HONEY: twice, slower")
+	# A fight: walking into a room with enemies still in it, his hand and
+	# the played cards back and a new hand (a marked one first); the rest
+	# carries on. A cleared room doesn't.
+	d = CardDuel.new(1, Acts.DECK, Acts.MAP)
+	var room := -1
+	for i in Acts.MAP["areas"].size():
+		if i != d.fight_room and d.room_live(i):
+			room = i
+			break
+	d.offer = []
+	d._gain("chosen blow")
+	check(d.offer.size() == 1 and d.offer[0]["k"] == "heavy" and d.offer[0]["must"], "CHOSEN BLOW: pick one of his MELEE cards", str(d.offer))
+	d.take(0)
+	check(d.marks == {"chosen blow": "heavy"} and d.mark_keys("chosen shot").is_empty(), "marked; CHOSEN SHOT: none he could pick")
+	var all := d.every_card().size()
+	d.used.append_array(d.in_hand)
+	d.in_hand = []
+	d.hero.pos = Rect2(Acts.MAP["areas"][room]).get_center()
+	for f in d.foes:
+		f.aware = false
+	d.bar = 2
+	d.light_hits = 4
+	d.weapon = {"n": 98, "k": "ice dagger"}
+	d.swings = 3
+	d.step()
+	check(d.weapon.get("n", -1) == 98, "a weapon of a card carries on")
+	d.weapon = {}
+	d.swings = 0
+	check(d.fight_room == room and d.in_hand.size() == int(Acts.CARD_RULES["deal"]) and d.in_hand[0]["k"] == "heavy" and d.used.is_empty()
+		and d.every_card().size() == all and d.bar == 2 and d.light_hits == 4, "into a fight: a new hand, the marked card first; the bar as it was", str(d.in_hand))
+	for j in d.foes.size():
+		if d.homes[j] == room:
+			d.foes[j].hp = 0
+	var held2 := d.in_hand.duplicate()
+	d.fight_room = -1
+	d.step()
+	check(d.in_hand == held2, "a room with none left: nothing")
+	# GREEN BLOOD: every second kill a bite, counted on across floors.
+	d = CardDuel.new(1, Acts.DECK, Acts.MAP, 0, {}, {"relics": ["green blood"]})
+	d.bites = 0
+	d.foes[1].hp = 1
+	d.foes[1].burns["fire"] = 1
+	d.step()
+	check(d.bites == 0 and d.kills == 1, "GREEN BLOOD: one kill, nothing yet")
+	d2 = CardDuel.new(1, Acts.DECK, Acts.MAP, 0, {}, d.carry())
+	d2.bites = 0
+	d2.foes[1].hp = 1
+	d2.foes[1].burns["fire"] = 1
+	d2.step()
+	check(d2.bites == 1, "the second, on the next floor: a bite back")
+	# REACTIVE SHELL: a hit he takes draws.
+	d = CardDuel.new(1, Acts.DECK, Acts.MAP, 0, {}, {"relics": ["reactive shell"]})
+	var held := d.in_hand.size()
+	d._hurt(d.hero, d.foes[0], 5)
+	check(d.in_hand.size() == held + 1, "REACTIVE SHELL: hit, a card")
+	d._gain("heartwood")
+	check(d.most() == int(Acts.CARD_RULES["most"]) + 2, "HEARTWOOD: 2 more held")
+	# SHRUB FIRE: only outside; fire on one long enough and it catches, burns,
+	# spreads, and is gone.
+	check(Acts.MAP["shrubs"].all(func(r): return Acts.MAP["outside"].any(func(i): return Rect2(Acts.MAP["areas"][i]).encloses(r))), "shrubs only outside")
+	d = CardDuel.new(1, Acts.DECK, Acts.MAP, 0, {}, {})
+	var sr: Rect2 = d.shrubs[0]
+	check(not d.in_shrub(sr, sr.position + Vector2(0.5, 0.5)) and d.in_shrub(sr, sr.get_center()), "a shrub's not a box")
+	d.areas.append({"k": "roots", "at": sr.get_center(), "left": 999, "fire": true, "r": 6.0})
+	for i in int(Acts.SHRUB_FIRE["dry"]) - 1:
+		d._shrub_fire()
+	check(not d.afire.has(sr), "fire on it: not at once")
+	d._shrub_fire()
+	check(d.afire.has(sr), "long enough: it catches")
+	d.areas = []
+	d.foes[0].pos = sr.get_center()
+	d._shrub_fire()
+	check(d.foes[0].burns.has("fire") and d.dry.has(d.shrubs[1]), "anyone in it alight, the next one drying")
+	for i in int(Acts.SHRUB_FIRE["burn"]):
+		d._shrub_fire()
+	check(not sr in d.shrubs and d.shrub_at(sr.get_center()) == Rect2(), "burnt: gone")
+	# Darkness: in his line of sight, dark ground only near him.
+	d.day = null
+	d.light.fill(0)
+	d._see()
+	var h := d.square(d.hero.pos)
+	var near_ok := true
+	var far_hid := true
+	var any_far := false
+	for i in d.view.size():
+		if d.view[i] == 0:
+			continue
+		var dd := Vector2(i % d.fog_size.x - h.x, i / d.fog_size.x - h.y).length() * Acts.FOG
+		if dd <= Acts.DARK_SIGHT - Acts.FOG:
+			near_ok = near_ok and d.sight[i] == 1
+		elif dd > Acts.DARK_SIGHT + Acts.FOG:
+			any_far = true
+			far_hid = far_hid and d.sight[i] == 0
+	check(near_ok and far_hid and any_far, "dark: only near him")
+	# The commons.
+	d = CardDuel.new(1, Acts.DECK, Acts.MAP, 0, {}, {"relics": ["soft moss", "hard bark", "seed pouch"]})
+	check(d.in_hand.size() == int(Acts.CARD_RULES["deal"]) + 1, "SEED POUCH: a card more")
+	var hpm := d.hero.hp
+	d._hurt(d.hero, d.foes[0], 10)
+	d._hurt(d.hero, d.foes[0], 10)
+	check(hpm - d.hero.hp == 15, "SOFT MOSS: the first hit half", str(hpm - d.hero.hp))
+	d.shield = {"k": "shield"}
+	d.blocks_left = 5
+	d.gear["left"] = ["kite shield", "kite shield"]
+	d.guard = true
+	var g0: Dictionary = d.guarding(d.hero)
+	check(not g0.is_empty() and float(g0.get("cut", 0.0)) == 0.0 and g0.get("arrows", false), "HARD BARK: GUARD stops it all, arrows too", str(g0))
+	d._blocked(d.hero.pos)
+	check(d.blocks_left == 5 and not d.bark, "used before the shield's")
+	d.step_n += 1
+	check(d.guarding(d.hero) == d.guard_spec(), "once")
+	d._new_fight()
+	check(d.moss and d.bark, "back for the next fight")
+	d._new_fight()
+	check(d.bark, "(one, not two)")
+	d = CardDuel.new(1, Acts.DECK, Acts.MAP, 0, {}, {"relics": ["light feet", "tough skin", "hearty meal", "clean cut", "green shoot"]})
+	check(d.cost("roll") == int(Acts.CARD_STAMINA["times"]) * int(Acts.HERO["roll"]["st"]) - 10, "LIGHT FEET")
+	d._hurt(d.hero, d.foes[0], 1)
+	check(d.hero.cur["steps"].size() == int(Acts.HERO["hurt"]) - 1, "TOUGH SKIN")
+	d.bar = 0
+	d._hurt(d.foes[1], d.hero, 1)
+	var b1 := d.bar
+	d._hurt(d.foes[1], d.hero, 1)
+	check(b1 == 1 and d.bar == 1, "GREEN SHOOT: only the first hit", "%d %d" % [b1, d.bar])
+	d.foes[1].hp = 1
+	d.foes[1].burns["fire"] = 1
+	d.step()
+	check(d.bar == 2, "CLEAN CUT: a kill, 1", str(d.bar))
+	d.hero.cur = {}
+	d.stamina = 0
+	d.mends = []
+	d.hero.cur = d._act("drink", [{"ph": "drink", "bite": true}])
+	d.step()
+	check(d.stamina == d.stamina_max, "HEARTY MEAL: a bite, all the stamina")
+	d = CardDuel.new(1, Acts.DECK, Acts.MAP, 0, {}, {"relics": ["still water", "bark guard"]})
+	d.stamina = 0
+	d.plan("wait", d.hero.pos)
+	d.step()
+	check(d.stamina == 2 * int(Acts.HERO["stamina_back"]), "STILL WATER: WAIT, twice", str(d.stamina))
+	d.stamina = 0
+	d.guard = true
+	d.step()
+	check(d.stamina == int(Acts.HERO["stamina_back"]), "BARK GUARD: full speed with GUARD", str(d.stamina))
+	d = CardDuel.new(1, Acts.DECK, Acts.MAP, 0, {}, {"relics": ["shade leaf"]})
+	var sf: Unit = d.foes[0]
+	sf.aware = false
+	d.hero.pos = sf.pos + Vector2.from_angle(sf.ang) * 40.0
+	d.step()
+	check(not sf.aware, "SHADE LEAF: not on first sight")
+	for i in 3:
+		d.step()
+	check(sf.aware, "a little later, it has")
+	# BURNING SAP and STICKY SAP: his blade's hit, then not for a while.
+	d = CardDuel.new(1, Acts.DECK, Acts.MAP, 0, {}, {"relics": ["burning sap", "sticky sap"]})
+	var f: Unit = d.foes[1]
+	d._hurt(f, d.hero, 1)
+	check(f.burns.has("fire") and f.sticky, "BURNING SAP, STICKY SAP: alight, slowed")
+	f.burns = {}
+	f.sticky = false
+	d._hurt(f, d.hero, 1)
+	check(not f.burns.has("fire") and not f.sticky, "not again so soon")
+	d.step_n += 71
+	d._hurt(f, d.hero, 1)
+	check(f.burns.has("fire") and f.sticky, "5 seconds on: again")
+	var tk := ""
+	for k2 in Acts.SHOTS:
+		if Acts.SHOTS[k2].get("thrown", false):
+			tk = k2
+			break
+	f.burns = {}
+	f.sticky = false
+	d.step_n += 71
+	d.flying = {"k": tk, "coat": ""}
+	d._hurt(f, d.hero, 1)
+	d.flying = {}
+	check(f.burns.has("fire") and f.sticky, "a throw too", tk)
+	var k := String(d.foe_data(f)["attacks"][0])
+	d.start_attack(k, f)
+	var atk: Dictionary = d.foe_data(f)[k]
+	check(d.attack_steps(atk).size() + int(atk.get("hold", 0)) + int(atk["wind"]) == f.cur["steps"].size() and not f.sticky, "its next wind-up twice as long")
+	# ROLLING THORN: through an enemy, hitting it once.
+	d = CardDuel.new(1, Acts.DECK, Acts.MAP, 0, {}, {"relics": ["rolling thorn"]})
+	f = d.foes[1]
+	d.bar = 0
+	d.hero.pos = f.pos + Vector2(-14, 0)
+	f.cur = d._act("stagger", range(20).map(func(_i): return {"ph": "stagger"}))
+	f.ang = PI  # (facing him: not from behind)
+	f.aware = true
+	var hp0 := f.hp
+	d.plan("roll", f.pos + Vector2(40, 0))
+	for i in int(Acts.HERO["roll"]["steps"]):
+		d.step()
+	check(d.hero.pos.x > f.pos.x and f.hp == hp0 - int(Acts.ITEMS[OWN]["does"]["light"]["dmg"]) and d.bar == d.fill_of(),
+		"ROLLING THORN: through it, hit once as a LIGHT", "%s %s %d" % [d.hero.pos, f.pos, f.hp])
+	# With a bow: its shot's damage, no shot used.
+	d = CardDuel.new(1, Acts.DECK, Acts.MAP, 0, {}, {"relics": ["rolling thorn"]})
+	d.weapon = {"n": 99, "k": "bow"}
+	d.gear["right"][d.up["right"]] = "druid bow"
+	d.swings = 1
+	f = d.foes[1]
+	d.hero.pos = f.pos + Vector2(-14, 0)
+	f.cur = d._act("stagger", range(20).map(func(_i): return {"ph": "stagger"}))
+	f.ang = PI
+	f.aware = true
+	hp0 = f.hp
+	d.plan("roll", f.pos + Vector2(40, 0))
+	for i in int(Acts.HERO["roll"]["steps"]):
+		d.step()
+	check(f.hp == hp0 - int(Acts.SHOTS["heavy arrow"]["dmg"]) and d.swings == 1, "with a bow: its shot's damage, no shot used", str(hp0 - f.hp))
 	d = CardDuel.new(1, Acts.DECK, Acts.MAP)
 	var loud := d.noise(true)
 	d._gain("moss soles")
@@ -1225,7 +1483,7 @@ func _floors() -> void:
 	check(m.duel.message["s"] == "BOSS SLAIN" and m.offer_buttons().is_empty(), "the boss dead: the words first")
 	_settle(m)
 	check(m.duel.message.is_empty(), "which fade away")
-	check(m.offering() and m.offer_buttons().size() == 4, "on the screen: three relics and SKIP")
+	check(m.offering() and m.offer_buttons().size() == 5, "on the screen: three relics, a FRUIT above them, and SKIP")
 	for t in 2:
 		var at: Vector2 = Rect2(m.offer_buttons()[0][0]).get_center()
 		m._press(at)
@@ -1514,8 +1772,9 @@ func _beetle() -> void:
 		check((d.knight.pos.x > x) == (c[0] == "charge"), "and pushes him only if it's CHARGE")
 	d.hero.pos = d.knight.pos + Vector2(-18, 0)
 	var held := d.in_hand.size()
+	d.bar = 1
 	_play(d, "right:light")
-	check(d.in_hand.size() == held + 1, "LIGHT snaps, and draws")
+	check(d.in_hand.size() == held + 1, "LIGHT snaps, and fills the bar 2: draws")
 	# Its block: 3 hits, any side.
 	check(d.toggle_guard() and d.hero.pose["shell"]["part"] == "shell_open" and d.hero.pose["wing_l"]["part"] == "wing_l", "GUARD: the wing cases are up")
 	d.hero.ang = PI

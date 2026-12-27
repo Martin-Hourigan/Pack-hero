@@ -17,7 +17,7 @@ const STEPS := [
 	{"k": "run", "pc": "WITH WALK SELECTED, CLICKING WALK AGAIN WILL TOGGLE TO RUN. THEN RUN A BIT", "phone": "WITH WALK SELECTED, TAPPING WALK AGAIN WILL TOGGLE TO RUN. THEN RUN A BIT"},
 	{"k": "look", "pc": "DRAG WITH THE RIGHT BUTTON TO LOOK AROUND", "phone": "DRAG A SECOND FINGER TO LOOK AROUND"},
 	{"k": "light", "pc": "PICK ATTACK, THEN CLICK THE DUMMY", "phone": "PICK ATTACK, TAP THE DUMMY TO AIM, THEN CONFIRM"},
-	{"k": "draw", "pc": "AN ATTACK THAT HITS DRAWS A CARD. HIT IT TWICE MORE", "phone": "AN ATTACK THAT HITS DRAWS A CARD. HIT IT TWICE MORE"},
+	{"k": "draw", "pc": "HITS FILL THE BAR UNDER ATTACK. FULL, IT DRAWS A CARD. HIT IT TWICE MORE", "phone": "HITS FILL THE BAR UNDER ATTACK. FULL, IT DRAWS A CARD. HIT IT TWICE MORE"},
 	{"k": "roll", "pc": "PICK ROLL, THEN CLICK WHERE TO ROLL. IT DODGES HITS", "phone": "PICK ROLL, THEN TAP WHERE TO ROLL. IT DODGES HITS"},
 	{"k": "guard", "card": "shield", "pc": "PLAY THE OAKEN SHIELD CARD, THEN GUARD: HOLD THE SHIELD UP", "phone": "PLAY THE OAKEN SHIELD CARD, THEN TAP GUARD: HOLD THE SHIELD UP"},
 	{"k": "wait", "pc": "TIME ONLY MOVES WITH EACH ACTION. HOLD WAIT TO LET IT PASS", "phone": "TIME ONLY MOVES WITH EACH ACTION. HOLD WAIT TO LET IT PASS"},
@@ -54,7 +54,7 @@ var i := 0  # the step he's on
 var from := Vector2.ZERO  # where he was when it started
 var hits := 0  # LIGHT hits when it started
 var did := {}  # what he's done in this step (action keys seen)
-var flasks := 0
+var bites := 0
 var steps_at := 0  # the fight's step when it started
 var spell := ""  # the kind picked on the "spells" step ("" = none yet)
 var practised := {}  # kinds of spell ticked
@@ -109,13 +109,13 @@ func begin(d: CardDuel) -> void:
 	hits = d.light_hits
 	did = {}
 	steps_at = d.step_n
-	flasks = d.flasks
+	bites = d.bites
 	match step_k():
 		"flask":
 			d.hero.hp = int(d.hero.max_hp * 0.5)
-			if d.flasks <= 0:
-				d.flasks = 1
-			flasks = d.flasks
+			if d.bites <= 0:
+				d.bites = 1
+			bites = d.bites
 		"guard":
 			had_shield = not d.shield.is_empty()
 			d.guard = false
@@ -187,7 +187,7 @@ func _is_done(m) -> bool:
 		"wait":
 			return d.step_n - steps_at >= 4
 		"flask":
-			return d.flasks < flasks
+			return d.bites < bites
 		"lock":
 			return d.target != null
 		"crouch":

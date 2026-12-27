@@ -92,7 +92,7 @@ func _casting(d: CardDuel) -> void:
 		draw_rect(Rect2(at + Vector2(4 * i, 0), Vector2(3, 2)), LEAF_LIGHT if i <= int(d.cast["b"]) else MOSS)
 
 
-## Health and stamina atop the left column (the flasks on FRUIT); the knight's health
+## Health and stamina atop the left column (the bites left on FRUIT); the knight's health
 ## (poise, burns) atop the right one when he's here.
 func _bars(d: Duel) -> void:
 	var h := d.hero
@@ -267,7 +267,7 @@ func _tools(d: Duel) -> void:
 			col = Pal.INK  # a BACKSTAB to do: it flickers
 		if id == "right:backstab" and fmod(main.clock, 0.6) < 0.3:
 			col = Pal.INK  # a BACKSTAB to do: it flickers
-		if (id in ["roll", "right:light", "right:backstab", "right:throw"] and d.cost(id) > d.stamina) or (id == "flask" and d.flasks <= 0):
+		if (id in ["roll", "right:light", "right:backstab", "right:throw"] and d.cost(id) > d.stamina) or (id == "flask" and d.bites <= 0):
 			col = Pal.DIM.darkened(0.45)
 		var r: Rect2 = b[0]
 		r.position.x += _wig(d, id)
@@ -282,10 +282,11 @@ func _tools(d: Duel) -> void:
 			continue
 		_button(r, b[2], col, picked, under)
 		if id == "flask":
-			# The fruit (flasks) he has: a dot each, at its right end.
-			var fx := _wig(d, "flasks")
-			for i in d.flasks_max:
-				draw_rect(Rect2(r.end.x - 4 - 5 * (d.flasks_max - i) + fx, r.position.y + 6, 3, 4), Pal.DANGER if i < d.flasks else Pal.DARK)
+			# The bites he has left: a dot each, at its right end.
+			var fx := _wig(d, "fruit")
+			var n := d.bites_max()
+			for i in n:
+				draw_rect(Rect2(r.end.x - 4 - 5 * (n - i) + fx, r.position.y + 6, 3, 4), Pal.DANGER if i < d.bites else Pal.DARK)
 		if id == "turn back":
 			# How long he's the beetle (or has the drake's head) for still.
 			var cd := d as CardDuel
@@ -362,9 +363,17 @@ func _light(d: CardDuel, r: Rect2, label: String, col: Color) -> void:
 		s += " %d" % d.swings
 	draw_rect(r.grow(-1), Pal.BG)
 	Pal.cover(self, r.grow(-1))
-	Pal.text(self, r.position + Vector2(round((r.size.x - Pal.width(label)) / 2.0), 4), label, col)
-	Pal.text(self, r.position + Vector2(round((r.size.x - Pal.width(s)) / 2.0), 10), s,
+	var up := 0 if d.testing else 1  # (room for the draw bar)
+	Pal.text(self, r.position + Vector2(round((r.size.x - Pal.width(label)) / 2.0), 4 - up), label, col)
+	Pal.text(self, r.position + Vector2(round((r.size.x - Pal.width(s)) / 2.0), 10 - up), s,
 		Pal.DIM if d.coat == "" else Color(Acts.BURNS[d.coat]["col"]))
+	if d.testing:
+		return
+	# (the draw bar: a pip for each it's filled)
+	var n := int(Acts.CARD_RULES["bar"])
+	var x: float = r.position.x + round((r.size.x - n * 7 + 2) / 2.0)
+	for i in n:
+		draw_rect(Rect2(x + 7 * i, r.end.y - 3, 5, 2), LEAF if i < d.bar else MOSS_DARK)
 
 
 ## His hand of cards. A card: its picture, its name, its group's tag and
@@ -452,18 +461,27 @@ func _offer(d: CardDuel) -> void:
 			continue
 		var i := int(id.trim_prefix("offer:"))
 		var on: bool = main.chosen == i
+		if d.offer[i].has("mark"):
+			if i == 0:
+				var title := String(Acts.RELICS[d.offer[i]["mark"]]["name"]) + ": PICK A CARD"
+				Pal.text(self, Vector2(v.position.x + 6, v.position.y + 6), title, Pal.INK)
+			var ck := String(d.offer[i]["k"])
+			_button(r, ("%d " % (i + 1) if main.show_keys() and i < 9 else "") + String(Acts.CARDS[ck]["name"]), GROUP_COL[Acts.CARDS[ck]["group"]], on)
+			continue
+		if d.offer[i].get("fruit", false):
+			_button(r, ("%d " % (i + 1) if main.show_keys() else "") + "+1 FRUIT", Pal.DANGER, on)
+			continue
 		var p := r.position - Vector2(0, 4 if on else 0)
 		if d.offer[i].get("relic", false):
-			_relic_face(String(d.offer[i]["k"]), p, r.size, on, i + 1)
+			var t: Dictionary = Acts.RELICS[d.offer[i]["k"]]
+			_relic_face(String(t["name"]), String(t["does"]), Color(Acts.RARITY[t["rarity"]]), p, r.size, on, i + 1)
 		else:
 			_card_face(d, id, d.offer[i], p, r.size, on, i + 1)
 
 
-## Relic k offered, at p: its name, its gem, what it does.
-func _relic_face(k: String, p: Vector2, size: Vector2, on: bool, num: int) -> void:
+## A relic offered, at p: its name, its gem, what it does.
+func _relic_face(title: String, does: String, col: Color, p: Vector2, size: Vector2, on: bool, num: int) -> void:
 	var r := Rect2(p, size)
-	var t: Dictionary = Acts.RELICS[k]
-	var col := Color(Acts.RARITY[t["rarity"]])
 	_card_shape(r.grow(1), Pal.BG)
 	_card_shape(r, LEAF_LIGHT if on else col.darkened(0.3))
 	_card_shape(r.grow(-1), Color("#1a2114"))
@@ -471,9 +489,9 @@ func _relic_face(k: String, p: Vector2, size: Vector2, on: bool, num: int) -> vo
 	if main.show_keys():
 		Pal.text(self, Vector2(x, r.position.y + 5), str(num), Pal.DIM)
 		x += 6
-	Pal.text(self, Vector2(x, r.position.y + 5), String(t["name"]), Pal.INK)
+	Pal.text(self, Vector2(x, r.position.y + 5), title, Pal.INK)
 	_gem(Vector2(r.get_center().x - 7.5, r.position.y + 15), col, 3.0)
-	var lines := _wrap(String(t["does"]), r.size.x - 8)
+	var lines := _wrap(does, r.size.x - 8)
 	for i in lines.size():
 		Pal.text(self, Vector2(r.position.x + 4, r.position.y + 34 + 7 * i), lines[i], Pal.DIM)
 

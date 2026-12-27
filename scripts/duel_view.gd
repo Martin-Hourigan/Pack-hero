@@ -19,6 +19,8 @@ const GRASS := Color("#2f3b20")
 ## a pillar). PLACEHOLDER.
 const SHRUB := Color("#2e3626")
 const SHRUB_LEAF := Color("#4c5a3c")
+const SHRUB_DRY := Color("#4a3a24")  # dried out by fire, about to catch
+const SHRUB_DRY_LEAF := Color("#7a6238")
 const LOW_WALL := Color("#3a3732")
 const LOW_EDGE := Color("#8a8478")
 ## Where an enemy was last seen: its puppet in one flat colour. PLACEHOLDER.
@@ -70,6 +72,8 @@ func _ready() -> void:
 	m.set_shader_parameter("greyed", 0.65)
 	m.set_shader_parameter("dim_shade", DIM_SHADE)
 	m.set_shader_parameter("dark_shade", DARK_SHADE)
+	m.set_shader_parameter("dark_far", Acts.DARK_SIGHT)
+	m.set_shader_parameter("dim_far", Acts.DIM_SIGHT)
 	_shade.material = m
 	add_child(_dark)
 	_dark.draw.connect(func(): if _drawing(): _outlines(main.duel))
@@ -87,7 +91,7 @@ func _process(_dt: float) -> void:
 		_fog_key = []
 		return
 	var d: Duel = main.duel
-	var gk := [d, d.doors.map(func(dr): return dr["open"]),
+	var gk := [d, d.doors.map(func(dr): return dr["open"]), d.shrubs.map(func(r): return int(d.dryness(r) * 8.0)),
 		(d as CardDuel).chests.map(func(c): return c["open"]) if d is CardDuel else []]
 	if gk != _ground_key:
 		_ground_key = gk
@@ -290,10 +294,24 @@ func _room(c: CanvasItem, d: Duel) -> void:
 		c.draw_rect(Rect2(lw).grow(-0.5), LOW_EDGE, false)
 	for sh in d.shrubs:
 		var r: Rect2 = sh
-		c.draw_rect(r, SHRUB)
+		# A lumpy round, browning as fire dries it out.
+		var t := d.dryness(r)
+		var body := SHRUB.lerp(SHRUB_DRY, t)
+		var leaf := SHRUB_LEAF.lerp(SHRUB_DRY_LEAF, t)
+		for y in range(int(r.position.y), int(r.end.y)):
+			var x0 := -1
+			for x in range(int(r.position.x), int(r.end.x) + 1):
+				var on := x < int(r.end.x) and Duel.in_shrub(r, Vector2(x + 0.5, y + 0.5))
+				if on and x0 < 0:
+					x0 = x
+				elif not on and x0 >= 0:
+					c.draw_rect(Rect2(x0, y, x - x0, 1), body)
+					x0 = -1
 		for x in range(int(r.position.x) + 2, int(r.end.x) - 1, 4):
 			for y in range(int(r.position.y) + 2, int(r.end.y) - 1, 4):
-				c.draw_rect(Rect2(x + ((y / 4) % 2) * 2, y, 1, 1), SHRUB_LEAF)
+				var p := Vector2(x + ((y / 4) % 2) * 2, y)
+				if Duel.in_shrub(r, p + Vector2(0.5, 0.5)):
+					c.draw_rect(Rect2(p, Vector2.ONE), leaf)
 	if d is CardDuel:
 		for ch in (d as CardDuel).chests:
 			_chest(c, ch["at"], ch["open"])
@@ -396,6 +414,18 @@ func _held(d: CardDuel) -> void:
 ## The torches and the campfire (where seen, now or before).
 func _flames(d: Duel) -> void:
 	var flick := int(main.world * 8.0) % 2
+	for sh in d.afire:
+		# A shrub burning: flames all over it.
+		var r: Rect2 = sh
+		var q := d.square(r.get_center())
+		if d.fog_at(q.x, q.y) == 0:
+			continue
+		var i := 0
+		for y in range(int(r.position.y) + 4, int(r.end.y) - 2, 7):
+			for x in range(int(r.position.x) + 3 + (i % 2) * 3, int(r.end.x) - 2, 7):
+				if Duel.in_shrub(r, Vector2(x, y)):
+					FireArt.tongue(self, Vector2(x, y), 0.8, main.world, i % 4)
+				i += 1
 	for l in d.lights:
 		var at := _px(l["at"])
 		var q := d.square(l["at"])

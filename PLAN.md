@@ -1805,3 +1805,132 @@ DECIDED: the druid starts with a SICKLE. Held diagonal like the longsword and sw
 BUILT: Acts.ITEMS "sickle" (key sk); the druid's and hero's rigs have sk_hilt / sk_blade parts and nodes and sk_hold / sk_light / sk_back / sk_heavy (copies of the longsword's clips). sk_blade@out (hook to one side) is shown for LIGHT, sk_blade (the other side) for the swing back, @edge between. HEAVY is the longsword's overhead chop.
 
 ASSUMED (PLACEHOLDER): its numbers. LIGHT 20 damage, 15 stamina; HEAVY 40, 30; noise 10; the longsword's timings and lunges. Its shape and bone colour (the longsword's).
+
+## BOSS REWARDS SKIPPED
+
+FOUND: after the boss died, the next tap started a new run before his relics and cards could be picked. With the knight dead the fight was marked won again on every step after his death (only the first was undone), so if anything was still moving (the rest of a swing) the win screen came up and a tap restarted.
+
+BUILT: on a map with a boss the fight is never won; his death gives his rewards, and taking them goes to the next floor.
+
+## DRAW BAR
+
+DECIDED:
+- Hits fill a bar that draws a card when full (3). It keeps what it has when weapons are swapped.
+- A hit adds: ice dagger 1; sickle, thorn pike, bone saber 2; bone greatsword 3; light bow 1; oaken bow 2; the beetle's snap 2.
+- Charm: when hits draw, draw 1 more card (HUNGRY ROOTS, name a draft).
+- Charm: every hit adds 1 more to the bar (a medium weapon then draws on every hit).
+
+- A hit past full carries over into the next fill. HEAVY doesn't fill it. REDRAW stays at 7 hits.
+
+BUILT: CARD_RULES "bar" 3; Acts.ITEMS "fill" per weapon; CardDuel.bar, _light_hit(fill). A LIGHT or BACKSTAB that hits, or a bow's shot that hits, fills it; a thrown weapon only counts for REDRAW, as before. The bar isn't put aside for SHIFT BEETLE (the snap fills the same bar). Three pips along the bottom of ATTACK. Tutorial's draw step reworded.
+
+ASSUMED (PLACEHOLDER): charm names HUNGRY ROOTS (uncommon) and KEEN EDGE (rare), and their rarities; the drake's ATTACK fills as the weapon in hand; anything without a fill adds 2; a thrown weapon fills nothing.
+
+## FRUIT BITES
+
+DECIDED:
+- A FRUIT has 2 bites; each bite gives back 60% of his health, not at once but over half a second of time passing.
+- He starts with 1 FRUIT.
+- Charms: another bite per FRUIT; more back per bite; a slow bite (twice the health, 120%, over about 5 seconds).
+- A new FRUIT is not a charm: an upgrade from bosses and the store. (SPARE GOURD as a charm goes.)
+- A new FRUIT is one of the choices among the boss rewards (not given every boss), and now and then a special reward from an event room. (There are no event rooms yet.)
+- The bite takes 3 steps; after it the health comes back over 0.5 s (7 steps) while he's free. A hit doesn't stop it.
+- All FRUIT fill back at each floor's start, as before.
+- No limit on how many FRUIT he can have.
+
+ASSUMED (PLACEHOLDER):
+- Charm names and rarities: THICK RIND (uncommon, +1 bite a FRUIT), SWEET PULP (common, +20%, so 80%), SLOW HONEY (uncommon, twice the health over 71 steps, about 5 s).
+- The eating clip's 5 frames are spread over the 3 bite steps.
+
+BUILT: the boss's FRUIT is a fourth choice, a button above the three charms. FRUIT dots on the button show bites left; the "+N" shows the bite's whole health when it's eaten. No event rooms yet, so no event FRUIT.
+
+## CHARM DRAFTS
+
+DECIDED:
+- GREEN BLOOD: every second kill gives back a bite of FRUIT.
+- THORN HIDE: each hit he takes draws a card. Keep the effect; the name has to change.
+- HEARTWOOD: the hand holds 2 more cards (5 to 7). No full hand at each room.
+- BURNING SAP: a hit sets the enemy alight, with a wait before it can again.
+- STICKY SAP: an enemy hit winds up its next attack twice as long, with a wait before it can again.
+- ROLLING THORN: rolling through an enemy hits it with his LIGHT. Rolls would have to go through enemies (today a roll stops at a body like walking does).
+- BRIAR TRAIL: cut (too strong; it would make the fights we have trivial).
+- ECHO SEED: cut (doesn't fit this game).
+- OLD GROWTH: cut as a charm. Keep the idea for a CARD: if it kills an enemy, +3 most health (like Slay the Spire's FEAST).
+- The FRUIT charms (THICK RIND, SWEET PULP, SLOW HONEY) are good.
+
+- THORN HIDE is named REACTIVE SHELL.
+- BURNING SAP and STICKY SAP wait 5 seconds of time passing to start.
+- Rolls never go through enemies unless a charm or card makes them. ROLLING THORN does: its hit works like a LIGHT (fills the draw bar).
+- All of these are rare.
+
+- GREEN BLOOD's kill count carries from one floor to the next.
+
+BUILT: GREEN BLOOD, REACTIVE SHELL, HEARTWOOD, BURNING SAP, STICKY SAP, ROLLING THORN (all rare). The OLD GROWTH card is not built.
+
+ASSUMED (PLACEHOLDER):
+- GREEN BLOOD: a kill by anything counts (burning too); the count starts when it's taken; a bite back can't go past his most bites.
+- REACTIVE SHELL: only a hit that gets through draws; a hit on his shield doesn't.
+- BURNING SAP and STICKY SAP: his blade's hits (LIGHT, HEAVY, BACKSTAB, ROLLING THORN) and throws (decided); not arrows or other shots. Each has one 5 s wait for all enemies. The fire is the usual fire burn. Twice the wind-up holds its first frame for the extra steps.
+- ROLLING THORN: each enemy is hit once a roll, for the right-hand weapon's LIGHT damage (from behind and BRIAR GRIP count). With a bow, its shot's damage undrawn, using no shot (decided). A roll can end inside an enemy; he walks out of it.
+
+## COMMON CHARMS
+
+DECIDED:
+- SOFT MOSS: the first hit he takes each fight does half damage.
+- A free block: each fight, one GUARDed hit is stopped whole. It's used before a shield's blocks. A weapon's GUARD stops the whole hit too, arrows included. An unused one doesn't carry into the next room: never more than one.
+- SHARP THORNS: BACKSTAB does 50% more (it's hard to pull off).
+- LIGHT FEET: a roll costs 10 less stamina.
+- Also wanted: STILL WATER, BARK GUARD, TOUGH SKIN, SHADE LEAF, CLEAN CUT, HEARTY MEAL, GREEN SHOOT, SEED POUCH (back now that a fight deals a new hand).
+
+BUILT: all twelve, common: SOFT MOSS, HARD BARK (the free block), SHARP THORNS, LIGHT FEET, STILL WATER (WAIT gives back twice the stamina), BARK GUARD (stamina comes back at full speed with GUARD up), TOUGH SKIN (a hit stops him 1 step, not 2), SHADE LEAF, CLEAN CUT (a kill puts 1 in the draw bar), HEARTY MEAL (a bite gives back all his stamina), GREEN SHOOT (his first hit on each enemy puts 1 more in the draw bar), SEED POUCH (a fight's hand has 1 more card).
+
+ASSUMED (PLACEHOLDER):
+- The names (HARD BARK is new).
+- "Each fight" is each room with enemies (the start room counts), the same rooms that deal a new hand. In the KNIGHT room or tutorial, once.
+- SOFT MOSS: a hit that gets through; chip through a GUARD doesn't use it.
+- HARD BARK does nothing without a GUARD to put up (the SICKLE has none; a shield or a two-handed weapon does).
+- LIGHT FEET: 10 off the cost shown in cards mode (50 to 40).
+- SHADE LEAF: an enemy has to see him 4 steps in a row (about a quarter second) to notice him. Hits and yells still alert at once.
+- CLEAN CUT: a kill by anything counts (burning too).
+- GREEN SHOOT: any hit of his counts (thrown, shot, areas he made).
+- SWEET PULP: two levels, 10% each (decided, built). It can be offered again until he has both; each copy is its own gem in the top bar.
+
+## A NEW HAND EACH FIGHT
+
+FOUND: today the deck is shuffled once a floor (3 dealt); hand, deck and played cards carry on from room to room.
+
+DECIDED:
+- When a fight starts, the cards in his hand and those played go back into the deck, it's shuffled, and a new hand is dealt. Nothing else changes (changed: at first READIED cards, weapons, the flame, the draw bar and REDRAW's count reset too, and hits between fights filled nothing). A fight starts on walking into a room with enemies still in it; later other things can start one (an event room that turns into a fight). Cleared rooms and halls don't.
+- A charm: pick a card from the deck when it's taken; it's marked, and it's the first card dealt every fight.
+- The marked card can be any card that isn't temporary (READIED cards are). That charm is rare.
+- More charms like it, one for each kind of card (weapon, melee, self, target, area): the same, but the card picked must be of that kind. Not offered if the deck has none of that kind. These are uncommon.
+- LATER (idea, not now): cards that carry on from fight to fight and only go back on a new floor, perhaps with a timer so they can't be fished for in the first fight and kept for the boss.
+
+BUILT: all of the above but the LATER idea. The charms: CHOSEN SEED (any card, rare), CHOSEN BLADE (WEAPON), CHOSEN BLOW (MELEE), CHOSEN SHAPE (SELF), CHOSEN SHOT (TARGET), CHOSEN GROUND (AREA). Taken, a list of his cards to pick from (no SKIP).
+
+ASSUMED (PLACEHOLDER):
+- The charm names.
+- The room he starts a floor in counts as its first fight: the floor's first hand is its hand (marked cards first there too).
+- The new hand waits until he's not mid-swing or casting. As the beetle there's no new hand for that fight (its own cards carry on).
+- Walking back into a room whose fight started last (enemies still there) doesn't deal again.
+
+## DARKNESS, SHRUB FIRE
+
+DECIDED:
+- He shouldn't see fully in the dark.
+- Shrubs can be set on fire, but not at once: fire around one long enough dries it out, then it catches.
+- No shrubs or bushes in the inside rooms.
+- Shrubs aren't square.
+
+BUILT:
+- In his line of sight, dark ground is seen only within 40 px of him (DARK_SIGHT), dim ground within 80 px (DIM_SIGHT); lit ground as far as before. The rest is black, or greyed where he's been. Enemies there aren't shown (as before: they're seen only that near in the dark too).
+- SHRUB FIRE: fire touching a shrub dries it (it browns); after 3 s of fire all told it catches. Unlit, the drying wears off at half that speed. Burning 3 s, it sets anyone in it alight, lights the ground round it like a campfire and dries shrubs touching it; then it's gone.
+- The two shrubs in roofed rooms are gone. The first area's one is now two touching shrubs, so fire spreading can be seen. A check fails if a shrub is in a roofed room.
+- Shrubs are lumpy rounds in their box; hiding in one goes by the round.
+
+ASSUMED (PLACEHOLDER):
+- The numbers: 40 px, 80 px, 3 s to catch, 3 s burning, wearing off at half speed.
+- What dries a shrub: a burning area over it, someone alight in it, a fire shot flying through it, a fire breath reaching it, the flame in his hand while he's in it, a torch or campfire touching it, a burning shrub touching it.
+- A burning shrub keeps anyone in it alight (the usual fire burn).
+- The second shrub in the first area (added).
+- Shadows by day still fall from a shrub's box.

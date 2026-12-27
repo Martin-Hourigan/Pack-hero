@@ -43,9 +43,10 @@ var units: Array = []
 var step_n := 0
 var result := ""  # "", "win", "lose"
 var stamina := 0
-var flasks := 0
+var fruit := 0  # the FRUIT he has
+var bites := 0  # the bites left in them
+var mends: Array = []  # health coming back from bites: {hp, left (steps)}
 var stamina_max := 0  # Acts.HERO's, and the relics'
-var flasks_max := 0
 var relics: Array = []  # Acts.RELICS keys he has
 var hard := 1.0  # the enemies' health and damage, times this (the floor)
 var rng := RandomNumberGenerator.new()
@@ -101,6 +102,9 @@ var doors: Array = []  # {rect, open, boss, shut (the boss door, shut behind him
 var boss_area := Rect2()  # (none: empty)
 var memory := {}  # room_i -> PackedByteArray: the squares (Acts.FOG) seen
 var sight := PackedByteArray()  # the squares seen now
+var view := PackedByteArray()  # the squares in his line of sight (seen if lit enough, or near enough)
+var dry := {}  # SHRUB FIRE: shrub (Rect2) -> steps of fire it's had
+var afire := {}  # shrub (Rect2) -> steps it'll still burn
 var fog_size := Vector2i.ZERO  # squares across, down
 var solid := PackedByteArray()  # each square: OPEN, WALL, PILLAR, DOOR (closed), LOW, SHRUB, HEARTH (a campfire)
 var light := PackedByteArray()  # each square: 0 dark, 1 dim, 2 lit (now)
@@ -130,9 +134,9 @@ func _init(seed_ := 0, gear_ := Acts.HANDS, map_: Dictionary = KNIGHT_ROOM, firs
 	hero = _add(hero_kind(), Vector2.ZERO, 0.0)
 	hero.side = "hero"
 	stamina_max = int(Acts.HERO["stamina"])
-	flasks_max = int(Acts.HERO["flasks"])
+	fruit = int(Acts.HERO["fruit"])
 	stamina = stamina_max
-	flasks = flasks_max
+	bites = bites_max()
 	map = map_
 	memory = memory_
 	floors = Array(map.get("areas", [map.get("area", Rect2())])) + Array(map.get("halls", []))
@@ -142,7 +146,9 @@ func _init(seed_ := 0, gear_ := Acts.HANDS, map_: Dictionary = KNIGHT_ROOM, firs
 	area = area.grow(Acts.FOG)
 	trees = map.get("trees", [])
 	pillars = Array(map.get("pillars", [])) + trees.map(func(t): return trunk(t))
-	shrubs = map.get("shrubs", [])
+	shrubs = Array(map.get("shrubs", []))
+	dry = {}
+	afire = {}
 	low_walls = map.get("low walls", [])
 	lights = map.get("lights", [])
 	for l in lights:
@@ -198,10 +204,31 @@ static func foe_data(u: Unit) -> Dictionary:
 
 ## What his relics make `field` (Acts.RELICS): the one that has it says
 ## (none does: `none`).
+## Whether he goes through enemies now (a roll, with ROLLING THORN).
+func rolls_through() -> bool:
+	return boon("roll hits", 0) > 0 and String(current(hero).get("ph", "")) == "roll"
+
+
+## Bites a FRUIT has.
+func bites_each() -> int:
+	return int(Acts.HERO["bites"]) + int(boon("bites", 0))
+
+
+func bites_max() -> int:
+	return fruit * bites_each()
+
+
+## A bite: the health it gives back, and the steps that takes.
+func bite() -> Dictionary:
+	var hp := hero.max_hp * (int(Acts.HERO["bite"]) + int(boon("bite", 0))) / 100
+	var slow := int(boon("slow bite", 0))
+	return {"hp": hp * 2, "left": slow} if slow > 0 else {"hp": hp, "left": int(Acts.HERO["fill"])}
+
+
 func boon(field: String, none: float) -> float:
 	for r in relics:
 		if Acts.RELICS[r].has(field):
-			return float(Acts.RELICS[r][field])
+			return float(Acts.RELICS[r][field]) * (relics.count(r) if Acts.RELICS[r].has("levels") else 1)
 	return none
 
 
@@ -277,7 +304,7 @@ func options(h: String) -> Dictionary:
 	var out := {}
 	var light: Dictionary = does.get("light", {})
 	if light.has("live") and backstab_target() != null:
-		out["backstab"] = {"backstab": light, "times": float(Acts.BACKSTAB["times"]) + float(it.get("backstab", 0.0)), "st": light.get("st", 0)}
+		out["backstab"] = {"backstab": light, "times": (float(Acts.BACKSTAB["times"]) + float(it.get("backstab", 0.0))) * (1.0 + boon("backstab", 0.0)), "st": light.get("st", 0)}
 	out.merge(does)
 	if it.has("two"):
 		var g := "one hand" if two_handed(h) else "two hands"
@@ -600,12 +627,13 @@ func shape(k: String, at: Vector2) -> Dictionary:
 					"to": u.pos + Vector2.from_angle(aim) * float(r["px"]) * i, "safe": i <= int(r["safe"])})
 			return _act(k, steps)
 		"flask":
-			if flasks <= 0:
+			if bites <= 0:
 				return {}
 			var steps := []
 			for i in int(Acts.HERO["drink"]):
-				steps.append({"ph": "drink", "clip": "drink", "frame": i + 1})
-			steps[steps.size() - 1]["heal"] = int(Acts.HERO["heal"])
+				# (the clip's 5 frames spread over the bite's steps)
+				steps.append({"ph": "drink", "clip": "drink", "frame": 5.0 * (i + 1) / int(Acts.HERO["drink"])})
+			steps[steps.size() - 1]["bite"] = true
 			return _act(k, steps)
 		"wait":
 			return _act(k, [{"ph": "wait"}])
@@ -694,7 +722,7 @@ func plan(k: String, at: Vector2) -> bool:
 	var a := shape(k, at)
 	if a.is_empty():
 		if k == "flask":
-			wiggle["flasks"] = 0.4
+			wiggle["fruit"] = 0.4
 		return false
 	stamina -= cost(k)
 	if not k in ["move", "steer", "wait"] and not s.get("keeps guard", false):
@@ -706,7 +734,7 @@ func plan(k: String, at: Vector2) -> bool:
 	if casts_left(k) > 0:
 		casts[item_key(h) + ":" + k.split(":")[1]] = casts_left(k) - 1
 	if k == "flask":
-		flasks -= 1
+		bites -= 1
 	hero.cur = a
 	return true
 
@@ -880,7 +908,13 @@ func start_attack(k: String, u: Unit = null) -> void:
 	if u == null:
 		u = knight
 	var a: Dictionary = foe_data(u)[k]
-	u.cur = _act(k, attack_steps(a))
+	var steps := attack_steps(a)
+	if u.sticky:
+		# (twice the wind-up: held on its first frame as long again)
+		u.sticky = false
+		for i in int(a.get("hold", 0)) + int(a["wind"]):
+			steps.push_front({"clip": a["clip"], "frame": 1, "ph": "wind", "track": true})
+	u.cur = _act(k, steps)
 	if a.has("blade"):
 		u.cur["blade"] = a["blade"]
 	u.last = k
@@ -907,7 +941,11 @@ func step() -> void:
 		if u.calm >= int(foe_data(u)["calm"]):
 			u.taken = 0
 		if not u.aware and spots(u):
-			_alarm(u)
+			u.seeing += 1
+			if u.seeing >= int(boon("spot steps", 1)):
+				_alarm(u)  # (SHADE LEAF: only once it's seen him a while)
+		elif not u.aware:
+			u.seeing = 0
 		if not u.aware:
 			_hear(u, loud)
 		if u.idle():
@@ -920,6 +958,7 @@ func step() -> void:
 	var walking := String(hero.cur.get("k", "")) == "move"
 	var running: bool = current(hero).get("run", false)
 	var paid := running and not free_run()
+	var waiting := String(hero.cur.get("k", "")) == "wait"  # (WAIT: one step, over by the time stamina comes back)
 	var resting := not paid and not mid_cast() and not String(current(hero).get("ph", "")) in ["wind", "act", "rec", "roll", "drink", "reload"]
 	for u in units:
 		if u.alive():
@@ -985,6 +1024,13 @@ func step() -> void:
 					v.burns[st["burn"]] = int(Acts.BURNS[st["burn"]]["steps"])
 				if st.has("push") and v.alive():
 					_walk(v, v.pos + (v.pos - u.pos).normalized() * float(st["push"]))
+	# Health coming back from bites, a share a step (a hit doesn't stop it).
+	for m in mends:
+		if hero.alive():
+			hero.hp = mini(hero.hp + int(m["hp"]) / int(m["left"]), hero.max_hp)
+		m["hp"] = int(m["hp"]) - int(m["hp"]) / int(m["left"])
+		m["left"] = int(m["left"]) - 1
+	mends = mends.filter(func(m): return int(m["left"]) > 0)
 	for u in units:
 		if u.idle():
 			continue
@@ -992,9 +1038,13 @@ func step() -> void:
 			u.cur = {}
 			continue
 		var st := current(u)
-		if st.has("heal"):
-			hero.hp = mini(hero.hp + int(st["heal"]), hero.max_hp)
-			_number(hero.pos + Vector2(0, -10), "+%d" % int(st["heal"]), Pal.INK)
+		if st.has("bite"):
+			var m := bite()
+			mends.append(m)
+			if boon("bite stamina", 0) > 0:
+				stamina = stamina_max  # HEARTY MEAL
+				wiggle["stamina"] = 0.4
+			_number(hero.pos + Vector2(0, -10), "+%d" % int(m["hp"]), Pal.INK)
 		u.cur["b"] = int(u.cur["b"]) + 1
 		if int(u.cur["b"]) >= u.cur["steps"].size():
 			if u == hero and u.cur.get("then", false):
@@ -1002,8 +1052,11 @@ func step() -> void:
 			u.cur = {}
 	_fly()
 	_burn()
+	_shrub_fire()
 	if resting:
-		var back := int(Acts.HERO["guard_back" if guard else "stamina_back"])
+		var back := int(Acts.HERO["guard_back" if guard and boon("guard back", 0) <= 0 else "stamina_back"])
+		if waiting:
+			back = roundi(back * boon("wait back", 1.0))  # STILL WATER
 		stamina = mini(stamina + back, stamina_max)
 	if paid:
 		stamina = maxi(stamina - run_st(), 0)
@@ -1087,7 +1140,7 @@ func _walk(u: Unit, to: Vector2) -> void:
 				if absf(go.y) < 0.05 or not _in_arena(u, p):
 					return
 		for v in units:
-			if v == u or not v.alive() or (u == knight and v == hero):
+			if v == u or not v.alive() or (u == knight and v == hero) or (u == hero and rolls_through()):
 				continue
 			if p.distance_to(v.pos) < _radius(u) + _radius(v) and p.distance_to(v.pos) < u.pos.distance_to(v.pos):
 				return
@@ -1180,7 +1233,7 @@ func _build() -> void:
 					if Rect2(lw).has_point(c):
 						t = LOW
 				for sh in shrubs:
-					if Rect2(sh).has_point(c):
+					if in_shrub(sh, c):
 						t = SHRUB
 				for he in hearths:
 					if Rect2(he).has_point(c):
@@ -1464,9 +1517,72 @@ static func _gap(r: Rect2, u: Unit) -> float:
 ## The shrub p is in (an empty Rect2 if none).
 func shrub_at(p: Vector2) -> Rect2:
 	for sh in shrubs:
-		if Rect2(sh).has_point(p):
+		if in_shrub(sh, p):
 			return sh
 	return Rect2()
+
+
+## Whether p is in the shrub filling r: a lumpy round, not the box.
+static func in_shrub(r: Rect2, p: Vector2) -> bool:
+	if not r.has_point(p):
+		return false
+	var q := (p - r.get_center()) / (r.size / 2.0)
+	var l := q.length()
+	if l < 0.6:
+		return true
+	var s := r.position.x * 0.37 + r.position.y * 0.71
+	var th := q.angle()
+	return l <= 1.0 - 0.14 * (0.5 + 0.5 * sin(3.0 * th + s)) - 0.08 * (0.5 + 0.5 * sin(5.0 * th + s * 1.7))
+
+
+## SHRUB FIRE, a step of it.
+func _shrub_fire() -> void:
+	if shrubs.is_empty():
+		return
+	var gone := []
+	for sh in shrubs:
+		var r: Rect2 = sh
+		if afire.has(r):
+			afire[r] = int(afire[r]) - 1
+			for u in units:
+				if u.alive() and in_shrub(r, u.pos):
+					u.burns["fire"] = int(Acts.BURNS["fire"]["steps"])
+			if int(afire[r]) <= 0:
+				gone.append(r)
+		elif _heated(r):
+			dry[r] = float(dry.get(r, 0.0)) + 1.0
+			if dry[r] >= float(Acts.SHRUB_FIRE["dry"]):
+				dry.erase(r)
+				afire[r] = int(Acts.SHRUB_FIRE["burn"])
+		elif dry.has(r):
+			dry[r] = float(dry[r]) - float(Acts.SHRUB_FIRE["wear"])
+			if dry[r] <= 0.0:
+				dry.erase(r)
+	if not gone.is_empty():
+		for r in gone:
+			afire.erase(r)
+		shrubs = shrubs.filter(func(x): return not x in gone)
+		_build()
+
+
+## Whether fire's touching shrub r this step: one burning next to it,
+## someone alight in it, a flame flying through it.
+func _heated(r: Rect2) -> bool:
+	for k in afire:
+		if Rect2(k).grow(2.0).intersects(r):
+			return true
+	for u in units:
+		if u.alive() and u.burns.has("fire") and in_shrub(r, u.pos):
+			return true
+	for s in shots:
+		if Acts.SHOTS[s["k"]].get("flame", false) and r.has_point(s["p"]):
+			return true
+	return false
+
+
+## How dry shrub r is (0 to 1; 1 burning).
+func dryness(r: Rect2) -> float:
+	return 1.0 if afire.has(r) else float(dry.get(r, 0.0)) / float(Acts.SHRUB_FIRE["dry"])
 
 
 ## Whether a straight line from a to b goes through r.
@@ -1530,6 +1646,9 @@ func _light() -> void:
 	for f in foes:
 		if f.alive() and f.light != "none" and f.pos.distance_to(hero.pos) <= LANTERNS_NEAR:
 			_glow(f.pos, Acts.LIGHTS[f.light], kept)
+	for r in afire:
+		if Rect2(r).get_center().distance_to(hero.pos) <= LANTERNS_NEAR:
+			_glow(Rect2(r).get_center(), Acts.LIGHTS["campfire"], kept)
 	for l in dropped:
 		var left := burning(l)
 		if left > 0.0 and hero.pos.distance_to(l["at"]) <= LANTERNS_NEAR:
@@ -1665,13 +1784,45 @@ func can_see(p: Vector2) -> bool:
 func _look() -> void:
 	# The same square, nothing opened: he sees what he saw.
 	var from := [square(hero.pos), shrub_at(hero.pos), hero.crouch, room_i]
-	if from == _looked:
-		return
-	_looked = from
+	if from != _looked:
+		_looked = from
+		_line_of_sight()
+	_see()
+
+
+## The squares in his line of sight (view) seen now: lit ones; dim ones
+## only within DIM_SIGHT, dark ones within DARK_SIGHT. They're remembered.
+func _see() -> void:
 	var n := fog_size.x * fog_size.y
 	sight.resize(n)
 	sight.fill(0)
 	var seen: PackedByteArray = memory[room_i]
+	var h := square(hero.pos)
+	var k := ceili(LOOK_FAR / Acts.FOG)
+	var near := [Acts.DARK_SIGHT / Acts.FOG, Acts.DIM_SIGHT / Acts.FOG]
+	for y in range(maxi(h.y - k, 0), mini(h.y + k, fog_size.y - 1) + 1):
+		for x in range(maxi(h.x - k, 0), mini(h.x + k, fog_size.x - 1) + 1):
+			var i := y * fog_size.x + x
+			if view[i] == 0:
+				continue
+			var l := int(light[i])
+			if l < 2:
+				var far := Vector2(x - h.x, y - h.y).length()
+				if far > near[l] and far > near[0]:
+					var c := area.position + (Vector2(x, y) + Vector2(0.5, 0.5)) * Acts.FOG
+					l = light_at(c)
+					if l < 2 and far > near[l]:
+						continue
+			sight[i] = 1
+			seen[i] = 1
+	memory[room_i] = seen
+
+
+## The squares in his line of sight (view), from where he is.
+func _line_of_sight() -> void:
+	var n := fog_size.x * fog_size.y
+	view.resize(n)
+	view.fill(0)
 	var h := square(hero.pos)
 	var mine := shrub_at(hero.pos)
 	var far := Acts.SHRUB_SIGHT / Acts.FOG if mine.has_area() else INF
@@ -1700,8 +1851,7 @@ func _look() -> void:
 			var i := y * fog_size.x + x
 			if Vector2(x - h.x, y - h.y).length() > far:
 				break
-			sight[i] = 1
-			seen[i] = 1
+			view[i] = 1
 			var c := area.position + (Vector2(x, y) + Vector2(0.5, 0.5)) * Acts.FOG
 			if (stops >> solid[i]) & 1 and Vector2i(x, y) != h and not mine.has_point(c):
 				break
@@ -1709,8 +1859,7 @@ func _look() -> void:
 				for b in 4:
 					if touches[i] & (1 << b):
 						var j: int = i + SIDES[b].x + SIDES[b].y * fog_size.x
-						sight[j] = 1
-						seen[j] = 1
+						view[j] = 1
 			if x == e.x and y == e.y:
 				break
 			var e2 := 2 * err
@@ -1731,12 +1880,10 @@ func _look() -> void:
 				var i := y * fog_size.x + x
 				if solid[i] == SHRUB:
 					cells.append(i)
-					any = any or sight[i] == 1
+					any = any or view[i] == 1
 		if any:
 			for i in cells:
-				sight[i] = 1
-				seen[i] = 1
-	memory[room_i] = seen
+				view[i] = 1
 
 
 ## Square (x, y): 2 seen now, 1 seen before, 0 never.
@@ -1812,7 +1959,7 @@ func _hurt(v: Unit, by: Unit, d: int) -> void:
 		# Knocked back, and what it was doing stops.
 		var way := (v.pos - by.pos).normalized()
 		var steps := []
-		for i in int(Acts.HERO["hurt"]):
+		for i in maxi(int(Acts.HERO["hurt"]) - int(boon("hurt less", 0)), 1):
 			steps.append({"ph": "hurt"})
 		v.cur = _act("hurt", steps)
 		v.cur["b"] = -1  # (counted up at the end of this step)

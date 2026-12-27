@@ -186,17 +186,24 @@ func _hero() -> void:
 	for i in 7:
 		d.step()
 	check(d.knight.hp == d.knight.max_hp - int(Acts.ITEMS["longsword"]["does"]["light"]["dmg"]), "the light attack hits the knight once", str(d.knight.max_hp - d.knight.hp))
-	# A flask heals, and there are only so many.
+	# A bite of FRUIT: the health comes back after it, over steps; there are
+	# only so many bites.
 	d = Duel.new(1)
-	d.hero.hp = 50
+	d.hero.hp = 20
 	d.knight.pos = Vector2(360, 160)
+	check(d.bites == int(Acts.HERO["fruit"]) * int(Acts.HERO["bites"]), "he starts with his FRUIT's bites")
 	d.plan("flask", d.hero.pos)
-	for i in int(Acts.HERO["drink"]):
+	var back := d.hero.max_hp * int(Acts.HERO["bite"]) / 100
+	for i in int(Acts.HERO["drink"]) + 1:
 		d.knight.cur = {"k": "wait", "label": "", "b": 0, "hit": false, "steps": [{"ph": "wait"}]}
 		d.step()
-	check(d.hero.hp == 50 + int(Acts.HERO["heal"]) and d.flasks == int(Acts.HERO["flasks"]) - 1, "a flask heals")
-	d.flasks = 0
-	check(not d.plan("flask", d.hero.pos), "no flasks left: no")
+	check(d.hero.hp > 20 and d.hero.hp < 20 + back and d.hero.idle(), "the bite eaten: some back, he's free", str(d.hero.hp))
+	for i in int(Acts.HERO["fill"]):
+		d.knight.cur = {"k": "wait", "label": "", "b": 0, "hit": false, "steps": [{"ph": "wait"}]}
+		d.step()
+	check(d.hero.hp == 20 + back and d.bites == int(Acts.HERO["fruit"]) * int(Acts.HERO["bites"]) - 1, "then all of it", str(d.hero.hp))
+	d.bites = 0
+	check(not d.plan("flask", d.hero.pos), "no bites left: no")
 	# GUARD on, facing the swing: no damage, whatever he's doing. Turned
 	# away: hit.
 	for away in [false, true]:
@@ -542,7 +549,7 @@ func _rooms() -> void:
 		n += 1
 	check(d.doors[0]["open"], "walking into a door opens it")
 	check(d.hero.pos.distance_to(to) < 1.0, "and on through", str(d.hero.pos))
-	check(d.can_see(Vector2(a2.position.x + 60, 60)), "through the open door, seen")
+	check(d.can_see(Vector2(a2.position.x + 50, 90)), "through the open door, seen (near: it's dark in there)")
 	# The archer's little room: it shoots out of the slit, and stays in.
 	var slit: Unit = d.foes.filter(func(f): return f.holds)[0]
 	check(d.route(d.hero, slit.pos + Vector2(12, 0)).size() > 1, "the archer's little room: in, by going round")
@@ -569,8 +576,9 @@ func _rooms() -> void:
 	var pl: Rect2 = m["pillars"][0]
 	d.hero.pos = Vector2(pl.position.x - 20, pl.get_center().y)
 	var behind := Vector2(pl.end.x + 20, pl.get_center().y)
+	d._look()
 	check(not d.can_see(behind), "a pillar hides what's behind it")
-	check(d.can_see(Vector2(pl.position.x - 20, pl.position.y - 30)), "and not what isn't")
+	check(d.can_see(Vector2(pl.position.x - 20, pl.position.y - 4)), "and not what isn't")
 	check(d.plan("move", behind), "walking to behind a pillar")
 	n = 0
 	while not d.hero.idle() and n < 60:

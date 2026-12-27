@@ -548,11 +548,23 @@ func offer_buttons() -> Array:
 	var out := []
 	if duel.settling():
 		return out  # (once everyone's down)
-	var n := (duel as CardDuel).offer.size()
+	var o: Array = (duel as CardDuel).offer
+	if o[0].has("mark"):
+		# Which card a mark relic is for: a list of them down the view.
+		var rows := floori((VIEW.size.y - 24.0) / 13.0)
+		for i in o.size():
+			out.append([Rect2(VIEW.position.x + 6.0 + 102.0 * (i / rows), VIEW.position.y + 18.0 + 13.0 * (i % rows), 98, 12), "offer:%d" % i, ""])
+		return out
+	var n := o.filter(func(c): return not c.get("fruit", false)).size()  # (a FRUIT: above them)
 	var w := CARD_AT.size.x - 8.0
 	var x := VIEW.position.x + roundf((VIEW.size.x - n * w - (n - 1) * 3.0) / 2.0)
-	for i in n:
-		out.append([Rect2(x + (w + 3.0) * i, 62, w, CARD_AT.size.y), "offer:%d" % i, ""])
+	var at := 0
+	for i in o.size():
+		if o[i].get("fruit", false):
+			out.append([Rect2(VIEW.get_center().x - 40, 38, 80, 18), "offer:%d" % i, ""])
+			continue
+		out.append([Rect2(x + (w + 3.0) * at, 62, w, CARD_AT.size.y), "offer:%d" % i, ""])
+		at += 1
 	if not (duel as CardDuel).offer[0].get("must", false):
 		out.append([Rect2(VIEW.get_center().x - 30, 142, 60, 18), "skip", "SKIP" if not show_keys() else "S SKIP"])
 	return out
@@ -1792,7 +1804,7 @@ func _flask(was_ready: bool) -> void:
 	if not cards or was_ready:
 		flask_ready = false
 		act("flask", duel.hero.pos)
-	elif (duel as CardDuel).flasks > 0:
+	elif (duel as CardDuel).bites > 0:
 		flask_ready = true
 
 
