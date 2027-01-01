@@ -35,6 +35,8 @@ extends Duel
 ## the druid's are put aside (druid). "turn back" is the tool that ends it.
 ## SHIFT DRAKE (Acts.DRAKE): for a while he has a drake's head and tail
 ## (drake_left), keeping his cards; "turn back" ends that too.
+## A shift card played goes into exile, not the used ones: it's back in the
+## deck at the next fight he starts as himself.
 
 var light_hits := 0  # LIGHTs that have hit since his last new hand
 var bar := 0  # the draw bar
@@ -52,6 +54,12 @@ var drawn := 0  # steps he has, once it's all the way back
 var deck: Array = []  # {n, k (Acts.CARDS)}: drawn from the back
 var in_hand: Array = []
 var used: Array = []
+var parts := {}  # the shifter's parts on him this fight (Acts.PARTS; a part's card key -> true)
+var plates := 0  # PLATING's blocks left this fight
+var horn_at := 0  # HORNS: the step its ram works again from
+var wing_at := 0  # WINGS: the step its jump works again from
+var _plate_hit := false  # the hit blocks() just stopped was PLATING's (or the plated wings'), not GUARD's
+var exile: Array = []  # shift cards played: out of the deck till the next fight once he's himself again
 var readied: Array = []  # the READIED cards in his hand ({"n", "k", "t": s it has left})
 var weapon := {}  # the weapon card he's holding ({} = his own weapon)
 var swings := 0  # swings it has left
@@ -80,6 +88,8 @@ var offer: Array = []  # what's offered now: {n (-1), k (Acts.CARDS key, or Acts
 var rewards: Array = []  # offers still to come after it
 var made := 0  # cards there have been: the next one's n
 var floor_n := 1  # the run's floor
+var slain := 0  # enemies killed this run (for the summary when he dies)
+var rooms_before := 0  # rooms cleared on the floors before this one
 var homes: Array = []  # each enemy (as foes): the area it started in (-1: none)
 var cleared := {}  # area -> true: its reward's been given
 var boss_down := false  # the boss is dead: his rewards, then the next floor
@@ -112,6 +122,8 @@ func _init(seed_ := 0, cards: Array = Acts.DECK, map_: Dictionary = KNIGHT_ROOM,
 		picked = Dictionary(carry_.get("picked", picked)).duplicate()
 	fruit = int(carry_.get("fruit", fruit))
 	kills = int(carry_.get("kills", 0))
+	slain = int(carry_.get("slain", 0))
+	rooms_before = int(carry_.get("rooms", 0))
 	marks = Dictionary(carry_.get("marks", {})).duplicate()
 	bites = bites_max()
 	for r in carry_.get("relics", []):
@@ -203,6 +215,111 @@ func _become() -> void:
 	for i in int(Acts.CARD_RULES["deal"]):
 		draw_card()
 	_changed_shape()
+
+
+# ---------------------------------------------------------------- parts
+
+## Whether the shifter's part k is on him now (not as the beetle).
+func has_part(k: String) -> bool:
+	return parts.has(k) and druid.is_empty()
+
+
+## Part k put on him for the rest of the fight (again: nothing new).
+func _put_on(k: String) -> void:
+	if parts.has(k):
+		return
+	parts[k] = true
+	if k == "plating":
+		plates = int(Acts.PARTS["plating"]["blocks"])
+	hero.pose = rest(hero) if hero.idle() else hero.pose
+	for i in 2:
+		_sparks(hero.pos, 6, Color(["#7fa650", "#6b4a2f"][i]))
+
+
+## SCALES: no fire on him; FUR: no poison.
+func _shed() -> void:
+	if has_part("scales"):
+		hero.burns.erase("fire")
+	if has_part("fur"):
+		hero.burns.erase("poison")
+
+
+## Whether he's in the air (a WINGS jump).
+func airborne() -> bool:
+	return hero != null and hero.cur.get("air", false) and not hero.idle()
+
+
+## HORNS: rolling into an enemy, the first one's hit and pushed, he's
+## knocked back, and the roll's over.
+func _ram() -> void:
+	if not hero.cur.get("ram", false) or hero.cur.get("rammed", false) or hero.idle():
+		return
+	var h: Dictionary = Acts.PARTS["horns"]
+	for v in foes:
+		if v.alive() and hero.pos.distance_to(v.pos) <= _radius(hero) + _radius(v) + 1.5:
+			hero.cur["rammed"] = true
+			horn_at = step_n + int(h["cool"])
+			var way: Vector2 = (v.pos - hero.pos).normalized()
+			_hurt(v, hero, int(h["dmg"]))
+			if v.alive():
+				_walk(v, v.pos + way * float(h["push"]))
+			_walk(hero, hero.pos - way * float(h["back"]))
+			hero.cur = {}  # (the roll's over)
+			hero.pose = rest(hero)
+			return
+
+
+## ROLL with parts: WINGS ready, a jump; HORNS ready, a ram.
+func _part_roll(at: Vector2) -> Dictionary:
+	if has_part("wings") and step_n >= wing_at:
+		var w: Dictionary = Acts.PARTS["wings"]
+		var way: float = (at - hero.pos).angle() if at.distance_to(hero.pos) > 1.0 else hero.ang
+		var far := clampf(at.distance_to(hero.pos), float(w["min"]), float(w["max"]))
+		var from := hero.pos
+		var land := _landing(from, from + Vector2.from_angle(way) * far)
+		var n := int(w["steps"])
+		var steps := []
+		for i in range(1, n + 1):
+			steps.append({"ph": "roll", "clip": "roll", "frame": 4.0 * i / n, "face": way,
+				"to": from.lerp(land, float(i) / n), "safe": i <= int(w["safe"])})
+		var a := _act("roll", steps)
+		a["air"] = true
+		wing_at = step_n + int(w["cool"])
+		return a
+	var r := super.shape("roll", at)
+	if has_part("horns") and step_n >= horn_at and not r.is_empty():
+		r["ram"] = true
+	return r
+
+
+## Where a jump from `from` toward `to` comes down: the furthest point along
+## it he fits (clear of walls, low walls and everyone), none: where he is.
+func _landing(from: Vector2, to: Vector2) -> Vector2:
+	var r := _radius(hero)
+	var n := ceili(from.distance_to(to))
+	for i in range(n, 0, -1):
+		var p := from.lerp(to, float(i) / n)
+		if fits(r, p) and not units.any(func(v): return v != hero and v.alive() and p.distance_to(v.pos) < r + _radius(v)) \
+				and _air_clear(from, p):
+			return p
+	return from
+
+
+## Whether the way from a to b is clear for a jump: over low walls and
+## everyone, not through walls, pillars or closed doors.
+func _air_clear(a: Vector2, b: Vector2) -> bool:
+	var n := ceili(a.distance_to(b) / 2.0)
+	for i in range(n + 1):
+		var p := a.lerp(b, float(i) / maxi(n, 1))
+		if not on_floor(p):
+			return false
+		for pl in pillars + hearths:
+			if Rect2(pl).has_point(p):
+				return false
+		for dr in doors:
+			if not dr["open"] and Rect2(dr["rect"]).has_point(p):
+				return false
+	return true
 
 
 ## The druid again, with all he'd put aside; the beetle's cards are gone.
@@ -322,7 +439,7 @@ func every_card() -> Array:
 		my = {}
 		for k in ASIDE:
 			my[k] = get(k)
-	var out: Array = my["deck"] + my["in_hand"] + my["used"]
+	var out: Array = my["deck"] + my["in_hand"] + my["used"] + exile
 	for c in [my["weapon"], my["shield"], my["flame"], cast.get("card", {})]:  # (not the READIED: they're not his to keep)
 		if not c.is_empty():
 			out.append(c)
@@ -441,6 +558,9 @@ func _fight_check() -> void:
 ## on: READIED cards, a weapon, shield or flame he holds, a shift, the
 ## draw bar.)
 func _new_fight() -> void:
+	if not shifted():
+		deck.append_array(exile)  # (the shift cards back)
+		exile = []
 	deck.append_array(in_hand)
 	deck.append_array(used)
 	in_hand = []
@@ -450,6 +570,10 @@ func _new_fight() -> void:
 	for i in int(Acts.CARD_RULES["deal"]) + int(boon("deal", 0)):
 		draw_card()
 	_fight_boons()
+	parts = {}
+	plates = 0
+	horn_at = 0
+	wing_at = 0
 	if hero.idle():
 		hero.pose = rest(hero)
 
@@ -525,7 +649,13 @@ func floor_done() -> bool:
 
 ## What goes on to the next floor (CardDuel's carry_).
 func carry() -> Dictionary:
-	return {"floor": floor_n + 1, "relics": relics.duplicate(), "hp": hero.hp, "fruit": fruit, "kills": kills, "marks": marks.duplicate(), "testing": testing, "picked": picked}
+	return {"floor": floor_n + 1, "relics": relics.duplicate(), "hp": hero.hp, "fruit": fruit, "kills": kills, "slain": slain, "rooms": rooms_before + cleared.size(), "marks": marks.duplicate(), "testing": testing, "picked": picked}
+
+
+## The run so far, for the screen when he dies: [label, number].
+func summary() -> Array:
+	return [["FLOOR", floor_n], ["ROOMS CLEARED", rooms_before + cleared.size()], ["ENEMIES SLAIN", slain],
+		["CARDS", every_card().size()], ["CHARMS", relics.size()]]
 
 
 ## The keys of every card he has (the next floor's deck).
@@ -627,7 +757,38 @@ func guarding(v: Unit) -> Dictionary:
 		g = g.duplicate()
 		g["cut"] = 0.0  # HARD BARK: the whole hit
 		g["arrows"] = true
+	if v == hero and (_plate_hit or (g.is_empty() and _plated())):
+		return PLATE_BLOCK
 	return g
+
+
+## PLATING's block: the whole hit, arrows too, from any side.
+const PLATE_BLOCK := {"block": 360.0, "cut": 0.0, "arrows": true}
+
+
+## Whether PLATING could stop a hit now (blocks left, or the plated wings).
+func _plated() -> bool:
+	return has_part("plating") and not current(hero).get("safe", false) and (plates > 0 or has_part("wings"))
+
+
+## GUARD's block first; then PLATING: the plated wings stop one from behind
+## (none used), GUARD up stops one without using any, else one's used.
+func blocks(v: Unit, at: Vector2) -> bool:
+	_plate_hit = false
+	if v != hero:
+		return super(v, at)
+	if guarding(v) != PLATE_BLOCK and super(v, at):
+		return true
+	if not _plated():
+		return false
+	var behind := absf(angle_difference(v.ang, (at - v.pos).angle())) > PI / 2.0
+	if (has_part("wings") and behind) or plates > 0:
+		_plate_hit = true
+		if not (has_part("wings") and behind) and not guard:
+			plates -= 1
+			wiggle["guard"] = 0.4
+		return true
+	return false
 
 
 ## GUARD up stops a cast.
@@ -683,7 +844,7 @@ func blade(u: Unit, pose: Dictionary, p: Vector2, a: float, node := "blade") -> 
 	if not node in ["jaws", "front"]:
 		return super(u, pose, p, a, node)
 	var out := []
-	for n in ["mand_l", "mand_r"] + (["head", "shell"] if node == "front" else []):
+	for n in ["mand_l", "mand_r", "head"] + (["shell"] if node == "front" else []):  # (the two claws and the head between them; a charge rams with the shell too)
 		out.append_array(super(u, pose, p, a, n))
 	return out
 
@@ -704,6 +865,7 @@ func hero_pose(k: String, f: float, mirror: bool, parts := {}) -> Dictionary:
 			for n in Acts.ITEMS[item_key("right")]["nodes"]:
 				if out.has(n + "_r"):
 					out[n + "_r"]["vis"] = false
+	_parts_pose(out)
 	# The bow swung: gripped by its end.
 	out["bow_swung"]["vis"] = is_bow(item_key("right")) and k.begins_with("qs_")
 	if out["bow_swung"]["vis"]:
@@ -715,6 +877,25 @@ func hero_pose(k: String, f: float, mirror: bool, parts := {}) -> Dictionary:
 			if out.has(n + "_l"):
 				out[n + "_l"]["vis"] = false
 	return out
+
+
+## The shifter's parts on his puppet; FANGS' bite (the drake's chomp) with
+## his own head, not the drake's.
+func _parts_pose(out: Dictionary) -> void:
+	if not is_drake() and String(out["head"]["part"]).begins_with("drake_head"):
+		out["head"]["part"] = "helm"
+		out["jaw"]["vis"] = false
+	for k in ["wings", "scales", "fur", "plating", "horns", "fangs"]:
+		out[k]["vis"] = has_part(k)
+	if has_part("wings") and has_part("plating"):
+		out["wings"]["part"] = "part_wings_plated"
+	if has_part("talons") and weapon.is_empty():
+		out["claw_r"]["vis"] = true
+		out["claw_r"]["part"] = "part_talons"  # (shaded dark to the tips; the drake's own are plain)
+		out["claw_l"]["vis"] = held("left") == "empty" and flame.is_empty()
+		for n in Acts.ITEMS[item_key("right")]["nodes"]:
+			if out.has(n + "_r"):
+				out[n + "_r"]["vis"] = false
 
 
 ## The flame's gone from his hand (its card used).
@@ -751,8 +932,17 @@ func spec(k: String) -> Dictionary:
 		hurl.erase("back")
 		return hurl
 	if c.is_empty():
+		if weapon.is_empty() and k == "right:light" and has_part("talons"):
+			if held("left") == "empty" and flame.is_empty():
+				return Acts.CARD_DOES["talon swipe"]  # TALONS
+			var one: Dictionary = Acts.CARD_DOES["talon swipe"].duplicate()
+			one["then"] = "talon_backhand"  # (the left hand's full: the right hand swipes back itself)
+			one.erase("then blade")
+			return one
 		if is_drake() and weapon.is_empty() and k in ["right:light", "right:heavy"]:
 			return Acts.CARD_DOES[Acts.DRAKE[k.trim_prefix("right:")]]
+		if weapon.is_empty() and k == "right:heavy" and has_part("fangs"):
+			return Acts.CARD_DOES["chomp"]  # FANGS
 		if k.begins_with("right:") and Acts.CARD_DOES.has(k.trim_prefix("right:")):
 			return Acts.CARD_DOES[k.trim_prefix("right:")]
 		if not throws(k):
@@ -798,7 +988,7 @@ func steps_of(k: String) -> int:
 		"attack":
 			var s := spec(k)
 			return int(s["wind"]) + int(s["swing"]) + int(s["rec"])
-		"hand", "ready", "area", "shape", "weapon", "shield":
+		"hand", "ready", "area", "shape", "part", "weapon", "shield":
 			return int(t["steps"])
 	return 0
 
@@ -807,6 +997,8 @@ func shape(k: String, at: Vector2) -> Dictionary:
 	if k == "turn back":
 		return {} if not shifted() else _act(k, [{"ph": "change", "turn back": true}])
 	var c := card_of(k)
+	if k == "roll" and druid.is_empty():
+		return _part_roll(at)
 	if c.is_empty():
 		var b := super(k, at)
 		if k == "right:throw" and not b.is_empty() and data(weapon).has("spin"):
@@ -822,11 +1014,11 @@ func shape(k: String, at: Vector2) -> Dictionary:
 	match t["kind"]:
 		"attack":
 			return super("right:" + String(t.get("does", "heavy")), at)
-		"shape":
+		"shape", "part":
 			var sh := []
 			for i in int(t["steps"]):
 				sh.append({"ph": "wind", "clip": t["clip"], "frame": i + 1})
-			sh[sh.size() - 1]["shape"] = c
+			sh[sh.size() - 1][t["kind"]] = c
 			var turn := _act(k, sh)
 			turn["label"] = t["name"]
 			return turn
@@ -1240,6 +1432,7 @@ func _change(h: String, what: String) -> void:
 func step() -> void:
 	if result != "":
 		return
+	_plate_hit = false
 	var st := current(hero)
 	if mid_cast() and not hero.idle() and String(hero.cur["k"]) != "hurt":
 		# The cast goes on with whatever he's doing; its last step does it.
@@ -1257,6 +1450,7 @@ func step() -> void:
 	super()
 	_roll_hits()
 	_fight_check()
+	slain += up.filter(func(f): return not f.alive()).size()
 	# GREEN BLOOD: every second kill (by anything), a bite back.
 	for f in up:
 		if not f.alive() and boon("kill fill", 0) > 0:
@@ -1297,12 +1491,19 @@ func step() -> void:
 		_use(st["card"])
 	# Hit: what he was casting is lost.
 	if not cast.is_empty() and (not hero.alive() or String(hero.cur.get("k", "")) == "hurt" or (not mid_cast() and hero.idle())):
-		if not st.has("shape") or not hero.alive():
+		if not (st.has("shape") or st.has("part")) or not hero.alive():
 			_lose_cast()
 	if st.has("empties"):
 		readied.erase(st["empties"])
+	if st.has("part") and hero.alive():
+		_use(st["part"])
+		_put_on(String(data(st["part"])["part"]))
+	_ram()
 	if st.has("shape") and hero.alive():
 		_use(st["shape"])
+		if not testing:
+			used.erase(st["shape"])
+			exile.append(st["shape"])  # (not to be drawn again while he's shifted)
 		if data(st["shape"]).get("form", "") == "drake":
 			_drake()
 		else:
@@ -1433,6 +1634,8 @@ func _heal_room() -> void:
 
 func _blocked(at: Vector2) -> void:
 	super(at)
+	if _plate_hit:
+		return  # (PLATING's: no shield or bark used)
 	if bark:
 		bark = false  # (before the shield's)
 		bark_step = step_n
@@ -1689,7 +1892,7 @@ func hit_times(v: Unit) -> float:
 
 ## Whether u's middle is in area a.
 func inside(a: Dictionary, u: Unit) -> bool:
-	return u.alive() and u.pos.distance_to(a["at"]) <= radius(a)
+	return u.alive() and u.pos.distance_to(a["at"]) <= radius(a) and not (u == hero and airborne())
 
 
 ## Whether roots hold enemy u where it is (vines: only the one they've got).
@@ -1698,8 +1901,12 @@ func is_held(u: Unit) -> bool:
 		and (not a.has("only") or a["only"] == u))
 
 
+## (Held by roots: no moving. In the air, a WINGS jump: straight there, over
+## bodies and low walls.)
 func _walk(u: Unit, to: Vector2) -> void:
-	if not is_held(u):
+	if u == hero and airborne():
+		u.pos = to
+	elif not is_held(u):
 		super(u, to)
 
 
@@ -1871,6 +2078,7 @@ func _burn() -> void:
 			f.burns["fire"] = int(Acts.BURNS["fire"]["steps"])
 	_combust()
 	areas = areas.filter(func(a): return int(a["left"]) > 0)
+	_shed()
 	if hero.burns.has("fire") and not shield.is_empty() and flame.is_empty():
 		shield_burnt += 1
 		if shield_burnt >= Acts.SHIELD_BURN:

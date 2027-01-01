@@ -481,8 +481,8 @@ const ITEMS := {
 	# The beetle's (BEETLE): blade "jaws" is both of them, "front" all of it
 	# (CardDuel blade()). Its block is the wing cases up, from any side.
 	"beetle jaws": {"name": "JAWS", "hands": 2, "noise": 15, "fill": 2, "key": "", "nodes": [], "blade": "jaws", "does": {
-		"light": {"clip": "snap", "wind": 1, "swing": 1, "rec": 1, "live": [1], "lunge": 4.0, "dmg": 20, "st": 12},
-		"heavy": {"clip": "heavy", "wind": 3, "swing": 2, "rec": 3, "live": [1, 2], "lunge": 3.0, "dmg": 75, "st": 35},
+		"light": {"clip": "swipe", "then": "swipe_back", "wind": 1, "swing": 2, "rec": 1, "live": [1, 2], "lunge": 4.0, "dmg": 20, "st": 12},
+		"heavy": {"clip": "heavy", "wind": 4, "swing": 2, "rec": 2, "live": [1, 2], "lunge": 7.5, "dmg": 75, "st": 35},
 		"charge": {"clip": "charge", "wind": 2, "swing": 6, "rec": 2, "live": [1, 2, 3, 4, 5, 6], "lunge": 12.0, "dmg": 40, "st": 35, "push": 16.0, "blade": "front"},
 		"spit": {"clip": "spit", "wind": 2, "swing": 1, "rec": 1, "shot": "spit", "st": 15},
 		"block": {"clip": "guard", "block": 360.0, "st": 0, "arrows": true},
@@ -690,6 +690,14 @@ const CARDS := {
 	"charge": {"name": "CHARGE", "text": "RUSH FORWARD, HITTING AND PUSHING", "group": "melee", "kind": "attack", "does": "charge", "pic": ["charge", 4]},
 	"spit": {"name": "SPIT", "text": "SPIT AT WHERE YOU AIM", "group": "target", "kind": "attack", "does": "spit", "pic": ["spit", 3]},
 	"vine shot": {"name": "VINE SHOT", "text": "A SHOT: VINES HOLD WHO IT HITS", "group": "target", "rarity": "common", "kind": "attack", "does": "vine shot"},
+	# The shifter's parts (Acts.PARTS): each put on him for the rest of the fight.
+	"horns": {"name": "HORNS", "text": "HORNS: A ROLL RAMS THE FIRST ENEMY, KNOCKING YOU BOTH BACK", "part": "horns", "group": "self", "rarity": "common", "kind": "part", "clip": "cast_shape", "steps": 4, "st": 10},
+	"wings": {"name": "WINGS", "text": "WINGS: ROLL IS A JUMP, AS FAR AS YOU AIM, OVER ENEMIES", "part": "wings", "group": "self", "rarity": "common", "kind": "part", "clip": "cast_shape", "steps": 4, "st": 10},
+	"plating": {"name": "PLATING", "text": "PLATING: STOPS 3 HITS WITHOUT GUARD", "part": "plating", "group": "self", "rarity": "common", "kind": "part", "clip": "cast_shape", "steps": 4, "st": 10},
+	"scales": {"name": "SCALES", "text": "SCALES: FIRE DOESN'T CATCH ON YOU", "part": "scales", "group": "self", "rarity": "common", "kind": "part", "clip": "cast_shape", "steps": 4, "st": 10},
+	"fur": {"name": "FUR", "text": "FUR: POISON DOESN'T TAKE HOLD", "part": "fur", "group": "self", "rarity": "common", "kind": "part", "clip": "cast_shape", "steps": 4, "st": 10},
+	"fangs": {"name": "FANGS", "text": "FANGS: WITH NO WEAPON CARD, HEAVY BITES", "part": "fangs", "group": "self", "rarity": "common", "kind": "part", "clip": "cast_shape", "steps": 4, "st": 10},
+	"talons": {"name": "TALONS", "text": "TALONS: WITH NO WEAPON CARD, ATTACK IS A CLAW SWIPE", "part": "talons", "group": "self", "rarity": "common", "kind": "part", "clip": "cast_shape", "steps": 4, "st": 10},
 }
 ## SHIFT BEETLE: the druid as a beetle for `steps` steps (or until he TURNS
 ## BACK). All he had (cards, hand, weapon, shield, what's readied) is put
@@ -706,6 +714,22 @@ const BEETLE := {"steps": 120, "blocks": 3, "extra": 100,
 ## card's "breath", a wedge) instead of thrown. Played again as a drake,
 ## the time starts over. The tail is only for show. `head forward`: px the
 ## head sits further forward than his own. PLACEHOLDER numbers.
+## The shifter's parts, put on by their cards (kind "part") for the rest of
+## the fight; any number at once. cool: steps before it works again (the roll
+## is a plain one meanwhile). horns: a roll's first enemy hit takes dmg and is
+## pushed push px; he's knocked back back px, the roll over. wings: ROLL is a
+## jump to where he aims, min..max px, always `steps` steps, safe for the
+## first `safe`, over enemies, low walls and shrubs, and not touching the
+## ground on the way. plating: stops `blocks` hits a fight from any side
+## without GUARD (GUARD up: it stops them without using one); with wings too,
+## a hit from behind (the back half) is stopped and uses none. scales: no
+## fire on him. fur: no poison on him. fangs: no weapon card, HEAVY is the
+## chomp. talons: no weapon card, ATTACK is the claw swipe. PLACEHOLDER.
+const PARTS := {
+	"horns": {"cool": 40, "dmg": 20, "push": 16.0, "back": 10.0},
+	"wings": {"cool": 40, "min": 16.0, "max": 64.0, "steps": 4, "safe": 3},
+	"plating": {"blocks": 3},
+}
 const DRAKE := {"steps": 120, "head forward": 2.5, "light": "claw swipe", "heavy": "chomp", "breath": {"clip": "spit", "wind": 2, "swing": 1, "rec": 1, "st": 0}}
 ## What the druid calls what he's holding.
 const DRUID_NAMES := {"longsword": "BONE SABER", "claymore": "BONE GREATSWORD", "pike": "THORN PIKE"}
@@ -731,12 +755,21 @@ const AREA_FIRE := 14
 const CARD_DOES := {
 	"vine shot": {"clip": "spit", "wind": 2, "swing": 1, "rec": 1, "shot": "vine shot", "st": 15},
 	# SHIFT DRAKE's, with no weapon card: the claws on his hand, the head's jaws.
+	"talon swipe": {"clip": "talon", "then": "talon_back", "then blade": "claw_l", "wind": 2, "swing": 1, "rec": 0, "live": [1], "lunge": 8.0, "dmg": 15, "st": 10, "blade": "claw_r"},  # TALONS' ATTACK: the claw swipe's time, a wind-up, a fast wide swing; straight after, the left hand's back the other way
 	"claw swipe": {"clip": "claw", "wind": 1, "swing": 1, "rec": 1, "live": [1], "lunge": 8.0, "dmg": 15, "st": 10, "blade": "claw_r"},
 	"chomp": {"clip": "chomp", "wind": 2, "swing": 1, "rec": 2, "live": [1], "lunge": 8.0, "dmg": 30, "st": 20, "blade": "head"},
 }
 const AREA_RANGE := 100.0  # px: how far off he can grow one
 ## The deck he starts with.
 const DECK := ["heavy", "heavy", "heavy", "heavy", "shield", "shield", "roots", "roots", "fire", "fire", "wild shape"]
+## The classes a run can start as: name, and the deck it starts with. No card
+## belongs to a class yet. CLASSLESS is the druid as he was (every card can be
+## tried with it). Decks PLACEHOLDER.
+const CLASSES := {
+	"classless": {"name": "CLASSLESS", "deck": DECK},
+	"shifter": {"name": "SHIFTER", "deck": ["heavy", "heavy", "heavy", "heavy", "roots", "roots", "fire", "fire",
+		"horns", "wings", "plating", "scales", "fur", "fangs", "talons"]},
+}
 const CHEST := {"r": 7.0}  # how near (px, past his body) he opens one
 
 # ---------------------------------------------------------------- the run

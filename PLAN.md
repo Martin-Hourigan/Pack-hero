@@ -1934,3 +1934,78 @@ ASSUMED (PLACEHOLDER):
 - A burning shrub keeps anyone in it alight (the usual fire burn).
 - The second shrub in the first area (added).
 - Shadows by day still fall from a shrub's box.
+
+## HALF AND FULL FORMS
+
+DECIDED:
+- A shift card played once gives the half form (as SHIFT DRAKE does now). A second copy of the same card, drawn and played while in the half form, completes the change to the full form (its own deck, as SHIFT BEETLE does now). So the full form needs two of that card in the deck.
+- The shift card played goes into an exile area, not the played pile, so it can't be drawn again while shifted. Exiled cards go back into the draw pile at the next fight.
+- Completing the change starts the full form's timer.
+- The beetle is a Hercules beetle. A half beetle form is wanted, and a full drake form.
+
+BUILT:
+- Exile: a played shift card goes into exile (CardDuel.exile); at the next fight he starts as himself it goes back into the deck with the new hand's shuffle. Counted as his (every_card).
+- The beetle redrawn as a Hercules beetle (art/beast.rig.json, same joints and clips): long leaf-veined wing cases, a bark plate, and two big claws from the head (the old jaw joints, so they open and shut as the jaws did; they no longer cross when shut). Seen from above a real Hercules beetle's two horns sit one over the other, so they are drawn side by side to read as two claws (ASSUMED). The bite hits with the claws and the head; the charge with the shell too.
+
+ASSUMED (PLACEHOLDER):
+- A fight while still shifted leaves the exiled cards in exile (else a single card could be drawn again for the full form).
+- The bite and charge now reach as far as the claws (much further than the old jaws).
+- LIGHT is a swipe: the head (claws open) swings across from left to right; LIGHT straight after is the swipe back, right to left (the swing back the swords have). The whole beetle turns with the swipe (the body swings to the side, the head further). Its timing is now wind 1, swing 2 (both hit), rec 1 (was swing 1): ASSUMED, a swipe needs more than one hitting step. The old snap clip is unused.
+- HEAVY: the head no longer shoots forward off the body; the beetle steps forward instead (its lunge 3 -> 7.5 px a hitting step: 5 first, ASSUMED, then 50% more). Its pull back is a step longer (wind 3 -> 4) and its rest a step shorter (rec 3 -> 2), the same 8 steps; the claws go from wide open to shut in one step (the first hitting step).
+
+NOT BUILT YET (ON HOLD: the forms are being rethought; only the beetle's look was changed):
+- What the half beetle does (suggested: wing cases on his back stop 3 GUARDed hits; a horn: ATTACK a jab, HEAVY a toss).
+- The full drake: its deck (suggested BITE, TAIL SWEEP, FIRE BREATH, WING GUST; walks) and its art.
+- Until then SHIFT BEETLE still goes straight to the full beetle and a second SHIFT DRAKE starts the half drake's time over.
+
+## CLASSES (2027-01-01)
+
+DECIDED
+- Several plant druid classes, picked for a run. Thought of so far: GUARDIAN (weapons a lot, weapon enchantments: left for now), one that summons plant creatures to fight for him (not named; later), SHIFTER (transformation: a new system of parts making forms, still to be planned).
+- No card belongs to a class yet. Weapons are not class-gated. SHIFT BEETLE and SHIFT DRAKE are not the shifter's either (the new system replaces them).
+- A run starts as CLASSLESS (the druid as he was, his old deck: every card can be tried with it) or SHIFTER.
+- SHIFTER's starting deck: 4 HEAVY, 2 ROOTS, 2 FIRE.
+
+BUILT
+- Acts.CLASSES: name and starting deck of each.
+- The title's CARDS (or Space) opens a class pick: CLASSLESS or SHIFTER (Up / Down, Space starts the lit one; Esc back). TESTING has a CLASS button going round them (CLASSLESS to start).
+
+ASSUMED (PLACEHOLDER)
+- The class pick's look and keys; the class kept for the next run until changed. A death's new run keeps the class.
+- Nothing else differs between the classes yet (same weapon, same rewards, same charms).
+
+DEATH SUMMARY (2027-01-01)
+- DECIDED: dying on a run shows a summary, with RETRY, CLASS SELECT and MAIN MENU.
+- BUILT: YOU FALL, the class, then FLOOR, ROOMS CLEARED (this run), ENEMIES SLAIN (by anything, this run), CARDS, CHARMS; RETRY (Space: a new run as the same class), CLASS SELECT (C), MAIN MENU (Esc). The tutorial and the weapons mode keep the old YOU FALL / SPACE.
+- ASSUMED: what the summary lists; RETRY is a fresh run (new map roll), not the same one again.
+
+## SHIFTER PARTS (2027-01-01)
+
+DECIDED
+- Part cards: HORNS, WINGS, PLATING, SCALES, FUR, FANGS, TALONS. Each puts that part on the druid. They all stack.
+- Build the parts on their own first. LATER (keep in mind, not now): sets of parts making a form (beetle, drake); a part used while in a form changing it (a fur-covered drake, a drake with wing cases, an insect-like drake).
+- HORNS: a roll stops on the first enemy it hits, hurting only it; it and he are both knocked back (so it still works as a dodge). On a cooldown.
+- WINGS: ROLL is a jump: further, more i-frames, flying over things (enemies, low walls, shrubs, ground areas; not full walls). He picks how far by aiming; an arc through the air, so always the same time. Same stamina as a roll. On a cooldown.
+- Most active parts of shifting are on cooldowns.
+- PLATING: blocks without GUARD; 3 blocks a fight, from any side, even while attacking, used before a shield's. With GUARD up, a block isn't used up.
+- PLATING + WINGS (plated wings): hits from behind (the back half) are blocked without using a block.
+- SCALES: fire doesn't catch on him.
+- FUR: protects from poison (health alone was boring; maybe more defensive later).
+- FANGS: with no weapon card, HEAVY is a bite. TALONS: with no weapon card, ATTACK is a claw swipe.
+- SHIFTER's starting deck: 4 HEAVY, 2 ROOTS, 2 FIRE and one of each part (15 cards; CLASSLESS has 11).
+- THINKING: turn speed mattering more.
+
+BUILT
+- Acts.CARDS (kind "part", group self) and Acts.PARTS; CardDuel parts / has_part / _put_on, plates, horn_at, wing_at; _part_roll (the jump or the ram), _ram, _landing, _air_clear, airborne (in the air: straight there over bodies and low walls, not in areas); blocks/guarding/_blocked (PLATING, the plated wings); _shed (SCALES, FUR); spec (FANGS, TALONS: the drake's chomp and claw swipe, his own head); _parts_pose.
+- Art (art/druid.rig.json, hidden nodes shown by the parts): bone horns curling out from his head (pale at the base, dark at the tips, reaching past his hood), folded leaf wings on his back (bark ones when plated), bark plates on his shoulders and back, teal scales on his back, pale fur tufts round him, fangs at his mouth, claws on both hands (TALONS: pale at the base, dark at the tips; the drake keeps its plain ones). The jump lifts him in an arc (7 px up) with a shadow under him.
+
+ASSUMED (PLACEHOLDER)
+- A part lasts the rest of the fight, gone at the next. Playing one he has again does nothing new.
+- Cast: 4 steps, 10 stamina; common reward cards for anyone.
+- HORNS: 20 damage, it's pushed 16 px, he's pushed back 10 px; 40 steps before the next ram (meanwhile a plain roll).
+- WINGS: 16 to 64 px, 4 steps, safe for the first 3 (a roll: 2); 40 steps before the next jump (meanwhile a plain roll). If the spot aimed at is taken (a wall, a low wall, someone) he comes down at the furthest clear point before it.
+- PLATING with GUARD up: any PLATING block then is free. Plated wings: "behind" = more than 90 degrees from where he faces.
+- No sign yet of when the ram and the jump are ready again.
+- TALONS' swipe (asked: wider, longer, a faster swing, the same time, with a wind-up): its own clip "talon": 2 steps winding the arm back to his right (the torso turning), 1 step swinging it across to his left at full reach, no recovery (3 steps, as the claw swipe); 15 damage, 8 px lunge. The drake keeps its claw swipe.
+- (DECIDED) TALONS: two ATTACKs in a row are a right then left swipe. BUILT: ATTACK straight after is "talon_back", the left hand's swipe the other way (the same timing), hitting with the left claws (Acts "then blade", the swing back's other hand).
+- (DECIDED) TALONS with the left hand full (a shield, a torch, a flame): the swipe back is the right hand's backhand. BUILT: clip "talon_backhand" (the right arm back across to his left, then out to his right; the same timing), hitting with the right claws.

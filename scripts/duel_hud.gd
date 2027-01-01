@@ -45,6 +45,9 @@ func _screen() -> void:
 	if main.mode == "test":
 		_test()
 		return
+	if main.mode == "class":
+		_classes()
+		return
 	if main.mode == "gear":
 		_gear()
 		return
@@ -626,12 +629,35 @@ func _button(r: Rect2, label: String, col: Color, picked := false, under := "") 
 
 func _result(d: Duel) -> void:
 	var r: Rect2 = main.VIEW
+	if main.summed():
+		_summary(d as CardDuel)
+		return
 	draw_rect(Rect2(r.position.x, 80, r.size.x, 40), Color(0, 0, 0, 0.85))
 	var s: String = Acts.SLAIN["boss"] if d.result == "win" else "YOU FALL"
 	var w := Pal.width(s, 2)
 	var mid := r.get_center().x
 	Pal.text(self, Vector2(mid - w / 2.0, 88), s, Pal.INK if d.result == "win" else Pal.DANGER, 2)
 	Pal.text(self, Vector2(mid - Pal.width("SPACE") / 2.0, 104), "SPACE", Pal.DIM)
+
+
+## He's died on a run: YOU FALL, how far he got, and what next.
+func _summary(d: CardDuel) -> void:
+	var r: Rect2 = main.VIEW
+	var mid := r.get_center().x
+	var top := r.position.y + r.size.y / 2.0 - 78.0
+	draw_rect(Rect2(r.position.x, top - 8, r.size.x, 170), Color(0, 0, 0, 0.88))
+	var s := "YOU FALL"
+	Pal.text(self, Vector2(round(mid - Pal.width(s, 2) / 2.0), top), s, Pal.DANGER, 2)
+	var c: String = Acts.CLASSES[main.klass]["name"]
+	Pal.text(self, Vector2(round(mid - Pal.width(c) / 2.0), top + 18), c, Pal.DIM)
+	var y := top + 32
+	for row in d.summary():
+		Pal.text(self, Vector2(mid - 56, y), row[0], Pal.DIM)
+		var n := str(row[1])
+		Pal.text(self, Vector2(mid + 56 - Pal.width(n), y), n, Pal.INK)
+		y += 9
+	for b in main.end_buttons():
+		_button(b[0], b[2], LEAF if b[1] == "end:retry" else Pal.DIM)
 
 
 ## Words in the middle of the view, over the fight: up, a while, and away.
@@ -823,6 +849,16 @@ func _tutorial() -> void:
 			var at: Vector2 = b[0].position + Vector2(b[0].size.x - 9, 9)
 			for q in [Vector2(0, 0), Vector2(1, 1), Vector2(2, 2), Vector2(3, 1), Vector2(4, 0), Vector2(5, -1), Vector2(6, -2)]:
 				draw_rect(Rect2(at + q, Vector2(1, 1)), LEAF)
+
+
+## The class pick before a run (the one Space starts lit).
+func _classes() -> void:
+	var t := "CLASS"
+	var s: Vector2 = main.screen()
+	Pal.text(self, Vector2(round((s.x - Pal.width(t, 2)) / 2.0), 16 + (s.y - 216.0) / 2.0), t, Pal.INK, 2)
+	for b in main.class_buttons():
+		var on: bool = b[1] == "class:" + main.klass
+		_button(b[0], b[2], LEAF if on else (Pal.INK if b[1] == "back" else Pal.DIM), on)
 
 
 ## TESTING's toggles before it starts, each lit when on.

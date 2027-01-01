@@ -683,6 +683,8 @@ func shape(k: String, at: Vector2) -> Dictionary:
 		if again:
 			s = s.duplicate()
 			s["clip"] = s["then"]
+			if s.has("then blade"):
+				s["blade"] = s["then blade"]  # (the other hand's)
 		var steps := attack_steps(s)
 		for st in steps:
 			st.erase("track")

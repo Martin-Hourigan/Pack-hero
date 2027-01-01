@@ -792,7 +792,18 @@ func _placed(u: Unit) -> Array:
 		pose = RigArt.blend(was["pose"], u.pose, t)
 	if String(u.cur.get("k", "")) == "stagger":
 		a += sin(main.world * 30.0) * 0.12  # reeling
+	p.y -= lift(u)
 	return [p, a, pose]
+
+
+## px up off the ground u's drawn (a WINGS jump: an arc over its steps).
+const JUMP_UP := 7.0
+func lift(u: Unit) -> float:
+	var d = main.duel
+	if not (d is CardDuel) or u != d.hero or not d.airborne():
+		return 0.0
+	var f := clampf((float(u.cur["b"]) - 1.0 + main.u) / float(u.cur["steps"].size()), 0.0, 1.0)
+	return sin(PI * f) * JUMP_UP
 
 
 ## Everyone drawn, again as a light grey outline filled dark, shown only
@@ -829,6 +840,11 @@ func _hide(u: Unit) -> Dictionary:
 
 func _unit(d: Duel, u: Unit) -> void:
 	var at := _placed(u)
+	if lift(u) > 0.5:
+		# (in the air: his shadow on the ground under him)
+		var g := _px(Vector2(at[0]) + Vector2(0, lift(u)))
+		for q in [Rect2(-3, -1, 7, 3), Rect2(-2, -2, 5, 5)]:
+			draw_rect(Rect2(g + q.position, q.size), Color(0, 0, 0, 0.35))
 	var p: Vector2 = at[0]
 	var a: float = at[1]
 	var pose: Dictionary = at[2]

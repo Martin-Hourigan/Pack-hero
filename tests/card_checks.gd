@@ -34,11 +34,77 @@ func _process(_dt: float) -> bool:
 		_runs()
 		_day()
 		_taps()
+		_death()
 		_beetle()
 		_drake()
+		_parts()
 		print("DONE fails=%d" % fails)
 		quit(1 if fails > 0 else 0)
 	return false
+
+
+## The shifter's parts.
+func _parts() -> void:
+	var d := _with(["plating", "wings"])
+	d.endless_stamina = true
+	_play(d, "card:100")
+	check(d.has_part("plating") and d.plates == 3 and d.hero.pose["plating"]["vis"] and d.used.size() == 1, "PLATING: on him, 3 blocks")
+	var front := d.hero.pos + Vector2.from_angle(d.hero.ang) * 4.0
+	var back := d.hero.pos - Vector2.from_angle(d.hero.ang) * 4.0
+	var n := 0
+	for i in 4:
+		if d.blocks(d.hero, front):
+			n += 1
+	check(n == 3 and d.plates == 0, "its blocks, without GUARD, then none", str(n))
+	_play(d, "card:101")
+	check(d.blocks(d.hero, back) and d.plates == 0 and not d.blocks(d.hero, front) and d.hero.pose["wings"]["part"] == "part_wings_plated", "and WINGS: plated wings stop one from behind, using none")
+	d._new_fight()
+	check(d.parts.is_empty() and not d.hero.pose["wings"]["vis"], "parts gone at the next fight")
+	# WINGS: a jump over the knight, as far as aimed; then a plain roll till it's ready.
+	d = _with([], Vector2(-18, 0))
+	d.endless_stamina = true
+	d._put_on("wings")
+	d.hero.ang = 0.0
+	var to := d.knight.pos + Vector2(30, 0)
+	d.plan("roll", to)
+	var safe := []
+	for i in 6:
+		safe.append(d.current(d.hero).get("safe", false))
+		_one(d)
+	check(d.hero.pos.distance_to(to) < 1.5 and safe.slice(0, 4) == [true, true, true, false], "WINGS: ROLL jumps over the knight to where it's aimed", str(d.hero.pos - to))
+	d.plan("roll", d.hero.pos + Vector2(40, 0))
+	check(not d.hero.cur.get("air", false), "then a plain roll till it's ready again")
+	# HORNS: a roll into him rams him; both knocked back.
+	d = _with([], Vector2(-14, 0))
+	d.endless_stamina = true
+	d._put_on("horns")
+	var hp := d.knight.hp
+	var kx := d.knight.pos.x
+	d.plan("roll", d.knight.pos)
+	_go(d)
+	check(hp - d.knight.hp == int(Acts.PARTS["horns"]["dmg"]) and d.knight.pos.x > kx and d.knight.pos.x - d.hero.pos.x >= d._radius(d.hero) + d._radius(d.knight) + 20.0, "HORNS: a roll rams the first enemy, both knocked back", "%d %s %s %s" % [hp - d.knight.hp, kx, d.knight.pos.x, d.hero.pos.x])
+	d.plan("roll", d.knight.pos)
+	check(not d.hero.cur.get("ram", false), "then not again for a while")
+	# SCALES, FUR; FANGS, TALONS.
+	d = _with([])
+	d._put_on("scales")
+	d._put_on("fur")
+	d.hero.burns = {"fire": 5, "poison": 5}
+	_one(d)
+	check(d.hero.burns.is_empty(), "SCALES: no fire on him; FUR: no poison")
+	d._put_on("fangs")
+	d._put_on("talons")
+	check(d.spec("right:light") == Acts.CARD_DOES["talon swipe"] and d.spec("right:heavy") == Acts.CARD_DOES["chomp"] and d.hero.pose["claw_r"]["vis"], "TALONS: a claw swipe; FANGS: a bite")
+	d.endless_stamina = true
+	d.plan("right:light", d.knight.pos)
+	_go(d)
+	var again := d.shape("right:light", d.knight.pos)
+	check(again["steps"][0]["clip"] == "talon_back" and again["blade"] == "claw_l", "TALONS: ATTACK again straight after, the left hand's swipe back")
+	d.flame = {"n": 1, "k": "fire"}
+	check(d.spec("right:light")["then"] == "talon_backhand" and not d.spec("right:light").has("then blade"), "TALONS with the left hand full: the right hand's backhand")
+	d.flame = {}
+	d.weapon = {"n": 1, "k": "saber"}
+	check(d.spec("right:light") != Acts.CARD_DOES["talon swipe"], "not with a weapon card")
 
 
 ## The hero by the knight, who stands still, with these cards in his hand.
@@ -489,13 +555,48 @@ func _casting() -> void:
 		check(not d.plan("roll", d.knight.pos) and not d.plan("steer", d.knight.pos) and d.in_hand.size() == 1, k + ": held to it, the card's out of his hand")
 
 
+## Dying on a run: the summary, RETRY, CLASS SELECT, MAIN MENU.
+func _death() -> void:
+	var m = load("res://scenes/duel.tscn").instantiate()
+	root.add_child(m)
+	m.klass = "shifter"
+	m._start(true)
+	var d: CardDuel = m.duel
+	d.slain = 3
+	d.hero.hp = 0
+	_one(d)
+	var at := func(id: String) -> Vector2: return Rect2(m.end_buttons().filter(func(b): return b[1] == id)[0][0]).get_center()
+	var rows: Dictionary = {}
+	for r in d.summary():
+		rows[r[0]] = r[1]
+	check(m.summed() and rows["FLOOR"] == 1 and rows["ENEMIES SLAIN"] == 3 and rows["CARDS"] == Acts.CLASSES["shifter"]["deck"].size(), "dead: the summary", str(rows))
+	m._press(at.call("end:retry"))
+	check(m.duel != d and m.duel.result == "" and m.klass == "shifter", "RETRY: a new run, the same class")
+	m.duel.hero.hp = 0
+	_one(m.duel)
+	m._press(at.call("end:class"))
+	check(m.mode == "class" and m.duel == null, "CLASS SELECT")
+	m._start(true)
+	m.duel.hero.hp = 0
+	_one(m.duel)
+	m._press(at.call("end:title"))
+	check(m.mode == "title", "MAIN MENU")
+	m.queue_free()
+
+
 ## Taps on the real screen, from the title.
 func _taps() -> void:
 	var m = load("res://scenes/duel.tscn").instantiate()
 	root.add_child(m)
 	m.touch = true
 	m._press(Vector2(192, 90))
-	check(m.mode == "duel" and m.duel is CardDuel, "the title's big button: the cards")
+	check(m.mode == "class", "the title's big button: the class pick")
+	var cb := func(k: String) -> Vector2: return Rect2(m.class_buttons().filter(func(b): return b[1] == "class:" + k)[0][0]).get_center()
+	m._press(cb.call("shifter"))
+	check(m.mode == "duel" and m.klass == "shifter" and _all(m.duel) == Acts.CLASSES["shifter"]["deck"].size() and not (m.duel.deck + m.duel.in_hand).any(func(c): return c["k"] in ["shield", "wild shape"]), "SHIFTER: its own deck")
+	m.mode = "class"
+	m._press(cb.call("classless"))
+	check(m.mode == "duel" and m.duel is CardDuel and _all(m.duel) == Acts.DECK.size(), "CLASSLESS: the deck as before")
 	var d: CardDuel = m.duel
 	d.in_hand = [{"n": 100, "k": "greatsword"}, {"n": 101, "k": "fire"}, {"n": 102, "k": "heavy"}, {"n": 103, "k": "poison darts"}]
 	var tap := func(id: String):
@@ -1484,7 +1585,9 @@ func _floors() -> void:
 	_settle(m)
 	check(m.duel.message.is_empty(), "which fade away")
 	check(m.offering() and m.offer_buttons().size() == 5, "on the screen: three relics, a FRUIT above them, and SKIP")
-	for t in 2:
+	for t in 4:  # (a relic, a card; a CHOSEN relic's card to pick as well)
+		if not m.offering():
+			break
 		var at: Vector2 = Rect2(m.offer_buttons()[0][0]).get_center()
 		m._press(at)
 		m._press(at)
@@ -1774,7 +1877,8 @@ func _beetle() -> void:
 	var held := d.in_hand.size()
 	d.bar = 1
 	_play(d, "right:light")
-	check(d.in_hand.size() == held + 1, "LIGHT snaps, and fills the bar 2: draws")
+	check(d.in_hand.size() == held + 1, "LIGHT swipes, and fills the bar 2: draws")
+	check(d.shape("right:light", d.knight.pos)["steps"][0]["clip"] == "swipe_back", "LIGHT again: the swipe back")
 	# Its block: 3 hits, any side.
 	check(d.toggle_guard() and d.hero.pose["shell"]["part"] == "shell_open" and d.hero.pose["wing_l"]["part"] == "wing_l", "GUARD: the wing cases are up")
 	d.hero.ang = PI
@@ -1795,7 +1899,7 @@ func _beetle() -> void:
 	# Back.
 	check(_play(d, "turn back") and d.hero.kind == "druid" and d.druid.is_empty(), "TURN BACK: the druid")
 	check(d.hero.extra == 0, "the temporary health's gone")
-	check(left.all(func(c): return c in d.in_hand) and d.in_hand.size() == 3 and _all(d) == had + 1 and d.item_key("right") == OWN, "with his own hand and weapon")
+	check(left.all(func(c): return c in d.in_hand) and d.in_hand.size() == 3 and _all(d) == had and d.exile.size() == 1 and d.item_key("right") == OWN, "with his own hand and weapon (SHIFT BEETLE in exile)")
 	check(not d.plan("turn back", d.hero.pos), "nothing to turn back from now")
 	d.in_hand = [{"n": 950, "k": "wild shape"}]
 	d.stamina = 100
@@ -1811,6 +1915,14 @@ func _beetle() -> void:
 func _drake() -> void:
 	var d := _with(["shift drake", "fire", "heavy"])
 	check(_play(d, "card:100") and d.is_drake() and d.hero.kind == "druid" and d.in_hand.size() == 2, "SHIFT DRAKE: his own cards still")
+	check(d.exile.size() == 1 and not d.used.any(func(c): return c["k"] == "shift drake"), "SHIFT DRAKE in exile, not used")
+	d._new_fight()
+	check(d.exile.size() == 1, "a fight while still a drake: still in exile")
+	d.drake_left = 0
+	d._new_fight()
+	check(d.exile.is_empty() and d.every_card().any(func(c): return c["k"] == "shift drake"), "the next fight as himself: back in the deck")
+	d = _with(["shift drake", "fire", "heavy"])
+	_play(d, "card:100")
 	check(d.hero.pose["head"]["part"] == "drake_head" and d.hero.pose["tail"]["vis"] and d.hero.pose["claw_r"]["vis"] and not d.hero.pose["dg_blade_r"]["vis"], "the drake's head, tail and claws")
 	d.knight.ang = PI
 	d.knight.aware = true

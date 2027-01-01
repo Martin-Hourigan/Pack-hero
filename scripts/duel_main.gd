@@ -137,7 +137,8 @@ var endless := {"health": false, "stamina": false}  # TESTING: SETTINGS' ENDLESS
 var tutorial = null  # TUTORIAL (Tutorial): its room, a step at a time (null = not in it)
 var test_cards := true  # TESTING: FULL CARD SELECT (any one card, picked from a list; off: the deck as in a run)
 var pick_open := false  # that list's open
-var mode := "title"  # title, gear, duel
+var mode := "title"  # title, class (picking one), test, gear, duel
+var klass := "classless"  # the class a run starts as (Acts.CLASSES)
 var gear := {"left": Array(Acts.HANDS["left"]).duplicate(), "right": Array(Acts.HANDS["right"]).duplicate()}
 var flags := {}
 var clock := 0.0
@@ -375,7 +376,7 @@ func begin() -> void:
 		duel = CardDuel.new(1, Tutorial.DECK, Tutorial.ROOM, 0, {}, {})
 		tutorial.begin(duel)
 	elif cards:
-		duel = CardDuel.new(int(flags.get("seed", "0")), Acts.DECK, m, int(flags.get("room", "0")), memory_cards,
+		duel = CardDuel.new(int(flags.get("seed", "0")), Acts.CLASSES[klass]["deck"], m, int(flags.get("room", "0")), memory_cards,
 			{"testing": true, "picked": picked} if picks() else {})
 		pick_open = false
 		_endless()
@@ -1470,8 +1471,43 @@ func test_buttons() -> Array:
 	return [[Rect2(at + Vector2(0, 50), Vector2(140, 18)), "test:health", "ENDLESS HEALTH"],
 		[Rect2(at + Vector2(0, 72), Vector2(140, 18)), "test:stamina", "ENDLESS STAMINA"],
 		[Rect2(at + Vector2(0, 94), Vector2(140, 18)), "test:cards", "FULL CARD SELECT"],
-		[Rect2(at + Vector2(0, 130), Vector2(140, 30)), "test:start", "START"],
+		[Rect2(at + Vector2(0, 116), Vector2(140, 18)), "test:class", "CLASS: " + Acts.CLASSES[klass]["name"]],
+		[Rect2(at + Vector2(0, 144), Vector2(140, 30)), "test:start", "START"],
 		[Rect2(8, s.y - 24, 64, 18), "back", "BACK" if not show_keys() else "ESC BACK"]]
+
+
+## He's died on a run (not the tutorial): the summary and its buttons.
+func summed() -> bool:
+	return duel is CardDuel and tutorial == null and duel.result == "lose"
+
+
+## The summary's buttons: RETRY (a new run as the same class), CLASS SELECT, MAIN MENU.
+func end_buttons() -> Array:
+	var x := VIEW.get_center().x - 60.0
+	var y := VIEW.position.y + VIEW.size.y / 2.0 + 22.0
+	var keys := show_keys()
+	return [[Rect2(x, y, 120, 20), "end:retry", "SPACE RETRY" if keys else "RETRY"],
+		[Rect2(x, y + 24, 120, 16), "end:class", "C CLASS SELECT" if keys else "CLASS SELECT"],
+		[Rect2(x, y + 44, 120, 16), "end:title", "ESC MAIN MENU" if keys else "MAIN MENU"]]
+
+
+## The class pick before a run: a button for each class, and BACK.
+func class_buttons() -> Array:
+	var s := screen()
+	var at := Vector2(s.x / 2.0 - 70.0, (s.y - 216.0) / 2.0)
+	var out := []
+	var y := 60.0
+	for k in Acts.CLASSES:
+		out.append([Rect2(at + Vector2(0, y), Vector2(140, 30)), "class:" + k, Acts.CLASSES[k]["name"]])
+		y += 38.0
+	out.append([Rect2(8, s.y - 24, 64, 18), "back", "BACK" if not show_keys() else "ESC BACK"])
+	return out
+
+
+## The next class after k (TESTING's class button goes round them).
+static func next_class(k: String) -> String:
+	var ks := Acts.CLASSES.keys()
+	return ks[(ks.find(k) + 1) % ks.size()]
 
 
 ## Whether TESTING toggle id is on.
@@ -1483,6 +1519,8 @@ func test_on(id: String) -> bool:
 			return endless["stamina"]
 		"test:cards":
 			return test_cards
+		"test:class":
+			return true
 	return false
 
 
@@ -1535,7 +1573,7 @@ func _press(p: Vector2) -> void:
 			"raptor":
 				_to_raptor()
 			"cards":
-				_start(true)
+				mode = "class"
 			"tutorial":
 				tutorial = Tutorial.new()
 				_start(true)
@@ -1543,6 +1581,14 @@ func _press(p: Vector2) -> void:
 				mode = "test"
 			"weapons":
 				_start(false)
+		return
+	if mode == "class":
+		var c := _hit(class_buttons(), p)
+		if c.begins_with("class:"):
+			klass = c.trim_prefix("class:")
+			_start(true)
+		elif c == "back":
+			mode = "title"
 		return
 	if mode == "test":
 		match _hit(test_buttons(), p):
@@ -1552,6 +1598,8 @@ func _press(p: Vector2) -> void:
 				endless["stamina"] = not endless["stamina"]
 			"test:cards":
 				test_cards = not test_cards
+			"test:class":
+				klass = next_class(klass)
 			"test:start":
 				_start(true, true)
 			"back":
@@ -1586,7 +1634,17 @@ func _press(p: Vector2) -> void:
 			_set_day(p)
 		return
 	if duel.result != "":
-		begin()
+		if not summed():
+			begin()
+			return
+		match _hit(end_buttons(), p):
+			"end:retry":
+				begin()
+			"end:class":
+				_to_title()
+				mode = "class"
+			"end:title":
+				_to_title()
 		return
 	if _pick_tap(p):
 		return
@@ -1736,11 +1794,24 @@ func _key(k: int, echo: bool) -> void:
 		if echo:
 			return
 		if k == KEY_SPACE or k == KEY_ENTER:
-			_start(true)
+			mode = "class"
 		elif k == KEY_W:
 			_start(false)
 		elif k == KEY_R:
 			_to_raptor()
+		return
+	if mode == "class":
+		if echo:
+			return
+		var ks := Acts.CLASSES.keys()
+		if k == KEY_ESCAPE:
+			mode = "title"
+		elif k == KEY_SPACE or k == KEY_ENTER:
+			_start(true)
+		elif k == KEY_UP or k == KEY_W:
+			klass = ks[(ks.find(klass) + ks.size() - 1) % ks.size()]
+		elif k == KEY_DOWN or k == KEY_S:
+			klass = next_class(klass)
 		return
 	if mode == "test":
 		if k == KEY_ESCAPE and not echo:
@@ -1767,6 +1838,9 @@ func _key(k: int, echo: bool) -> void:
 	if duel.result != "":
 		if (k == KEY_SPACE or k == KEY_ENTER) and not echo:
 			begin()
+		elif k == KEY_C and not echo and summed():
+			_to_title()
+			mode = "class"
 		return
 	if offering():
 		if echo:
