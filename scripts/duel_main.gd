@@ -132,7 +132,7 @@ var day_bar_on := true
 var quick_lock := true  # TESTING: SETTINGS' DAY BAR
 var cards := true  # the mode: with cards, or with weapons
 var testing := false  # TESTING: with cards, any one of them picked from a list
-var picked := {"druid": "heavy", "beetle": "heavy snap"}  # the ones picked last
+var picked := {"druid": "heavy", "beetle": "heavy snap", "drake": "heavy chomp"}  # the ones picked last
 var endless := {"health": false, "stamina": false}  # TESTING: SETTINGS' ENDLESS
 var tutorial = null  # TUTORIAL (Tutorial): its room, a step at a time (null = not in it)
 var test_cards := true  # TESTING: FULL CARD SELECT (any one card, picked from a list; off: the deck as in a run)

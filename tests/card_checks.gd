@@ -116,6 +116,34 @@ func _parts() -> void:
 	check(was == "druid" and d.hero_kind() == "beetle" and d.parts.size() == 3, "HORNS, PLATING and WINGS: the beetle")
 	d._new_fight()
 	check(d.hero_kind() == "druid", "till the next fight")
+	_full_drake()
+
+
+## WINGS, SCALES, FANGS and TALONS: the full drake.
+func _full_drake() -> void:
+	var d := _with([], Vector2(-20, 0))
+	d.endless_stamina = true
+	for k in ["scales", "fangs", "talons", "wings"]:
+		d._put_on(k)
+	check(d.hero.kind == "drake" and not d.is_drake() and d.part_form == "full drake"
+		and (d.deck + d.in_hand).all(func(c): return c["k"] in Acts.FULL_DRAKE["cards"]), "all four: the full drake, its own cards")
+	check(d.spec("right:light")["clip"] == "chomp" and d.guard_spec().is_empty(), "its ATTACK the chomp; no block")
+	check(d.shape("roll", d.hero.pos + Vector2(0, 40)).get("air", false), "ROLL: a jump")
+	d.hero.burns["fire"] = 5
+	d._shed()
+	check(not d.hero.burns.has("fire"), "no fire on it")
+	var aim := (d.knight.pos - d.hero.pos).angle()
+	d.in_hand = [{"n": 90, "k": "tail slam"}]
+	check(_play(d, "card:90") and absf(angle_difference(d.hero.ang, aim + PI)) < 0.01, "TAIL SLAM: facing away after")
+	d.hero.ang = aim
+	var far := d.hero.pos.distance_to(d.knight.pos)
+	d.in_hand = [{"n": 91, "k": "wing beat"}]
+	check(_play(d, "card:91") and d.hero.pos.distance_to(d.knight.pos) > far + 5.0, "WING BEAT: pushes back")
+	d.shots = [{"k": "foe arrow", "p": d.hero.pos + Vector2.from_angle(d.hero.ang) * 20.0, "from": d.knight.pos, "ang": aim + PI, "left": 100.0, "by": d.knight}]
+	d._deflect(Acts.ITEMS["drake jaws"]["does"]["wing beat"]["gust"])
+	check(d.shots[0]["by"] == d.hero and absf(angle_difference(float(d.shots[0]["ang"]), aim)) < 0.01, "and turns shots back")
+	d._new_fight()
+	check(d.hero_kind() == "druid", "till the next fight")
 
 
 ## The hero by the knight, who stands still, with these cards in his hand.
@@ -464,7 +492,7 @@ func _run() -> void:
 	check(d.item_key("right") == "ice dagger" and d.used.size() == 1, "another weapon card replaces it")
 
 	# A long fight of anything: no card lost or doubled.
-	var every: Array = Acts.CARDS.keys().filter(func(k): return not k in Acts.BEETLE["cards"])
+	var every: Array = Acts.CARDS.keys().filter(func(k): return Acts.BEASTS.values().all(func(b): return not k in b["cards"]))
 	d = CardDuel.new(7, every)
 	var played := {}
 	for i in 3000:

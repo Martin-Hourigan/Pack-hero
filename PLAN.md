@@ -2022,3 +2022,18 @@ BUILT
 ASSUMED (PLACEHOLDER)
 - The HUD's shift bar shows full for a form from parts (it has no time running down).
 - As the beetle the parts do nothing (its own cards and wing cases); back as himself they work again.
+
+FULL DRAKE IN THE GAME (2027-01-02)
+DECIDED
+- Its own deck like the beetle: HEAVY CHOMP x3, TAIL SLAM x2, WING BEAT x2, FIRE BREATH x1. With no card ATTACK is a chomp; ROLL is the wings' jump; no fire catches on it; no blocks. The drake head grows into it when the set is done.
+- No claw swipes. TAIL SLAM: a spin with the tail up, the slam as the second beat; it leaves the drake facing away from the enemy.
+- WING BEAT: rears up on its hind legs (from above the body shortens as it tips up, the head barely changes), the wings unfold into a wide fan, then swing forward fast and linger there, beside the head, not over it. Pushes back enemies in front and turns shots back.
+- Drake eyes: thin dark lines (the druid's drake head too, so both forms).
+BUILT
+- Acts.FULL_DRAKE, BEASTS, the "drake jaws" item (chomp, heavy chomp, tail slam, wing beat, breath), the four cards (pictures from the drake puppet), DUEL_UNITS drake, FORMS "full drake". CardDuel beast (hero_kind), _become(kind), _beast_pose, _jump, _beast_marks / _deflect / _gust_push, shot_from (breath from the mouth), the "drake jaws" / "drake tail" blades. Puppet: the grow track (RigArt), the wing's three shapes (folded, half, fanned), a "roll" clip for the jump.
+ASSUMED (PLACEHOLDER)
+- All numbers: damage, lunges, stamina, 100 extra health, the gust's 120 degree wedge / 40 px / 20 px push, the mouth 12 px ahead, scale 1.0, step counts (wing beat 3 up, 1 swing, 3 held, 2 down).
+- WING BEAT does no damage. Turned-back shots become the drake's and go their full range again.
+- The jump uses WINGS' numbers and its cooldown; cooling down, ROLL is a plain roll.
+- TAIL SLAM hits only on the slam, with the whole tail; a small push.
+- The GUARD button stays (greyed, 0) as the drake.

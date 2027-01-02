@@ -123,6 +123,8 @@ static func pose(path: String, k: String, f: float) -> Dictionary:
 			"rot": float(_track(tr.get("rot", {}), f, n.get("rot", 0.0))),
 			"part": String(_track(tr.get("part", {}), f, n.get("part", ""), true)),
 			"vis": bool(_track(tr.get("vis", {}), f, n.get("vis", true), true))}
+		if tr.has("grow"):
+			p["grow"] = float(_track(tr["grow"], f, 1.0))
 		out[n["name"]] = p
 	return out
 
@@ -152,6 +154,8 @@ static func track_pose(path: String, k: String, f: float) -> Dictionary:
 			e["part"] = String(_track(tr["part"], f, n.get("part", ""), true))
 		if tr.has("vis"):
 			e["vis"] = bool(_track(tr["vis"], f, n.get("vis", true), true))
+		if tr.has("grow"):
+			e["grow"] = float(_track(tr["grow"], f, 1.0))
 		out[name] = e
 	return out
 

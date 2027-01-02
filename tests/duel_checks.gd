@@ -59,8 +59,12 @@ func _puppets() -> void:
 		var it: Dictionary = Acts.ITEMS[th]
 		if it.has("split"):
 			continue
-		var beetle: bool = th == "beetle jaws"
-		var art := String(Acts.DUEL_UNITS["beetle"]["art"]) if beetle else hp_art
+		var beast := ""  # (a beast's own: its puppet's)
+		for b in Acts.BEASTS:
+			if Acts.BEASTS[b]["jaws"] == th:
+				beast = b
+		var beetle := beast != ""
+		var art := String(Acts.DUEL_UNITS[beast]["art"]) if beetle else hp_art
 		check(beetle or RigArt.frames(art, String(it["key"]) + "_hold") == 1, "the hero can hold the %s" % th)
 		if it.has("two"):
 			check(RigArt.frames(hp_art, String(it["key"]) + "2_hold") == 1, "the hero can hold the %s in two hands" % th)

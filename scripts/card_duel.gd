@@ -33,6 +33,8 @@ extends Duel
 ##
 ## SHIFT BEETLE (Acts.BEETLE): for a while he's a beetle, with its own cards;
 ## the druid's are put aside (druid). "turn back" is the tool that ends it.
+## The full drake (Acts.FULL_DRAKE, from a set of parts) is the same, as a
+## drake (beast).
 ## SHIFT DRAKE (Acts.DRAKE): for a while he has a drake's head and tail
 ## (drake_left), keeping his cards; "turn back" ends that too.
 ## A shift card played goes into exile, not the used ones: it's back in the
@@ -75,12 +77,13 @@ var coat := ""  # the Acts.BURNS entry his next melee hit puts on
 ## stopped: the shield he's growing has stopped its hit.
 var cast := {}
 
-var druid := {}  # as a beetle: all of the druid's that's put aside (ASIDE) ({} = he's himself)
-var beetle_left := 0  # steps he's a beetle for
+var druid := {}  # as a beast: all of the druid's that's put aside (ASIDE) ({} = he's himself)
+var beast := ""  # the beast he is (Acts.BEASTS) while druid isn't empty
+var beetle_left := 0  # steps he's that beast for
 var drake_left := 0  # steps he has the drake's head for (0 = he hasn't)
 var testing := false
 var endless_stamina := false  # (TESTING, in SETTINGS)
-var picked := {"druid": "heavy", "beetle": "heavy snap"}  # TESTING: the card he has, as each
+var picked := {"druid": "heavy", "beetle": "heavy snap", "drake": "heavy chomp"}  # TESTING: the card he has, as each
 const ASIDE := ["deck", "in_hand", "used", "readied", "weapon", "swings", "shield", "blocks_left", "shield_burnt", "flame", "coat",
 	"light_hits", "gear", "up", "grip"]
 
@@ -146,7 +149,12 @@ func _init(seed_ := 0, cards: Array = Acts.DECK, map_: Dictionary = KNIGHT_ROOM,
 
 ## TESTING: the card keys there are to pick from now.
 func pickable() -> Array:
-	return Acts.CARDS.keys().filter(func(k): return (k in Acts.BEETLE["cards"]) == (hero_kind() == "beetle"))
+	var kind := hero_kind()
+	return Acts.CARDS.keys().filter(func(k):
+		for b in Acts.BEASTS:
+			if k in Acts.BEASTS[b]["cards"]:
+				return b == kind
+		return kind == "druid")
 
 
 ## TESTING: card k's the one he has now.
@@ -167,7 +175,7 @@ func _again() -> void:
 
 
 func hero_kind() -> String:
-	return "druid" if druid.is_empty() else "beetle"
+	return "druid" if druid.is_empty() else beast
 
 
 ## Whether he has the drake's head now (SHIFT DRAKE).
@@ -188,13 +196,15 @@ func _drake() -> void:
 		_changed_shape()
 
 
-## He's the beetle now.
-func _become() -> void:
+## He's beast `kind` now (Acts.BEASTS).
+func _become(kind := "beetle") -> void:
+	var b: Dictionary = Acts.BEASTS[kind]
 	drake_left = 0
 	for k in ASIDE:
 		druid[k] = get(k)
+	beast = kind
 	deck = []
-	for k in Acts.BEETLE["cards"]:
+	for k in b["cards"]:
 		deck.append({"n": made, "k": k})
 		made += 1
 	_shuffle(deck)
@@ -204,15 +214,15 @@ func _become() -> void:
 	weapon = {}
 	swings = 0
 	shield = {}
-	blocks_left = int(Acts.BEETLE["blocks"])
+	blocks_left = int(b["blocks"])
 	flame = {}
 	coat = ""
 	light_hits = 0
-	gear = {"left": ["empty", "empty"], "right": ["beetle jaws", "beetle jaws"]}
+	gear = {"left": ["empty", "empty"], "right": [b["jaws"], b["jaws"]]}
 	up = {"left": 0, "right": 0}
 	grip = "right"
-	beetle_left = int(Acts.BEETLE["steps"])
-	hero.extra = int(Acts.BEETLE["extra"])
+	beetle_left = int(b["steps"])
+	hero.extra = int(b["extra"])
 	for i in int(Acts.CARD_RULES["deal"]):
 		draw_card()
 	_changed_shape()
@@ -243,8 +253,8 @@ func _part_forms(k: String) -> void:
 	for f in Acts.FORMS:
 		if not druid.is_empty() or not Acts.FORMS[f].has(k) or Acts.FORMS[f].any(func(k): return not parts.has(k)):
 			continue
-		if f == "beetle":
-			_become()
+		if f in ["beetle", "full drake"]:
+			_become("drake" if f == "full drake" else f)  # (the drake's head, if he had it, gone into it)
 			beetle_left = 1 << 30
 		elif not is_drake():
 			drake_left = 1 << 30
@@ -256,7 +266,7 @@ func _part_forms(k: String) -> void:
 
 ## The form a set of parts made is over (a new fight).
 func _end_part_form() -> void:
-	if part_form == "beetle" and not druid.is_empty():
+	if part_form in ["beetle", "full drake"] and not druid.is_empty():
 		_turn_back()
 	elif part_form == "drake" and is_drake():
 		drake_left = 0
@@ -264,9 +274,9 @@ func _end_part_form() -> void:
 	part_form = ""
 
 
-## SCALES: no fire on him; FUR: no poison.
+## SCALES (and the full drake): no fire on him; FUR: no poison.
 func _shed() -> void:
-	if has_part("scales"):
+	if has_part("scales") or hero_kind() == "drake":
 		hero.burns.erase("fire")
 	if has_part("fur"):
 		hero.burns.erase("poison")
@@ -300,24 +310,29 @@ func _ram() -> void:
 ## ROLL with parts: WINGS ready, a jump; HORNS ready, a ram.
 func _part_roll(at: Vector2) -> Dictionary:
 	if has_part("wings") and step_n >= wing_at:
-		var w: Dictionary = Acts.PARTS["wings"]
-		var way: float = (at - hero.pos).angle() if at.distance_to(hero.pos) > 1.0 else hero.ang
-		var far := clampf(at.distance_to(hero.pos), float(w["min"]), float(w["max"]))
-		var from := hero.pos
-		var land := _landing(from, from + Vector2.from_angle(way) * far)
-		var n := int(w["steps"])
-		var steps := []
-		for i in range(1, n + 1):
-			steps.append({"ph": "roll", "clip": "roll", "frame": 4.0 * i / n, "face": way,
-				"to": from.lerp(land, float(i) / n), "safe": i <= int(w["safe"])})
-		var a := _act("roll", steps)
-		a["air"] = true
-		wing_at = step_n + int(w["cool"])
-		return a
+		return _jump(at)
 	var r := super.shape("roll", at)
 	if has_part("horns") and step_n >= horn_at and not r.is_empty():
 		r["ram"] = true
 	return r
+
+
+## WINGS' jump toward `at`.
+func _jump(at: Vector2) -> Dictionary:
+	var w: Dictionary = Acts.PARTS["wings"]
+	var way: float = (at - hero.pos).angle() if at.distance_to(hero.pos) > 1.0 else hero.ang
+	var far := clampf(at.distance_to(hero.pos), float(w["min"]), float(w["max"]))
+	var from := hero.pos
+	var land := _landing(from, from + Vector2.from_angle(way) * far)
+	var n := int(w["steps"])
+	var steps := []
+	for i in range(1, n + 1):
+		steps.append({"ph": "roll", "clip": "roll", "frame": 4.0 * i / n, "face": way,
+			"to": from.lerp(land, float(i) / n), "safe": i <= int(w["safe"])})
+	var a := _act("roll", steps)
+	a["air"] = true
+	wing_at = step_n + int(w["cool"])
+	return a
 
 
 ## Where a jump from `from` toward `to` comes down: the furthest point along
@@ -355,6 +370,7 @@ func _turn_back() -> void:
 	for k in ASIDE:
 		set(k, druid[k])
 	druid = {}
+	beast = ""
 	hero.extra = 0
 	_changed_shape()
 
@@ -855,10 +871,10 @@ func backstab_target() -> Unit:
 	return super() if druid.is_empty() else null
 
 
-## The beetle's pose: its legs going while it moves, its wing cases up with
-## GUARD, and clip k on top.
-func _beetle_pose(k: String, f: float) -> Dictionary:
-	var path := String(Acts.DUEL_UNITS["beetle"]["art"])
+## A beast's pose: its legs going while it moves, the beetle's wing cases up
+## with GUARD, and clip k on top.
+func _beast_pose(k: String, f: float) -> Dictionary:
+	var path := String(Acts.DUEL_UNITS[hero_kind()]["art"])
 	var out := RigArt.pose(path, "", 0.0)
 	if hero != null and String(current(hero).get("ph", "")) in ["move", "roll"]:
 		_over(out, RigArt.track_pose(path, "walk", step_n * 2 % 8), false)
@@ -870,6 +886,11 @@ func _beetle_pose(k: String, f: float) -> Dictionary:
 
 
 func blade(u: Unit, pose: Dictionary, p: Vector2, a: float, node := "blade") -> Array:
+	if node in ["drake jaws", "drake tail"]:
+		var polys := []
+		for n in (["head", "jaw"] if node == "drake jaws" else ["tail1", "tail2"]):
+			polys.append_array(super(u, pose, p, a, n))
+		return polys
 	if not node in ["jaws", "front"]:
 		return super(u, pose, p, a, node)
 	var out := []
@@ -878,10 +899,56 @@ func blade(u: Unit, pose: Dictionary, p: Vector2, a: float, node := "blade") -> 
 	return out
 
 
+## A beast's attack a (tool k): WING BEAT's gust on its swing steps (the
+## push on the first), TAIL SLAM's turn once it's done.
+func _beast_marks(a: Dictionary, k: String) -> void:
+	if a.is_empty() or not k.begins_with("right:"):
+		return
+	var s := spec(k)
+	var first := true
+	for st in a["steps"]:
+		if s.has("gust") and st.get("ph", "") == "act":
+			st["gust"] = s["gust"]
+			st["push gust"] = first
+			first = false
+	if s.get("turn", false):
+		a["turn away"] = true
+
+
+## Whether p is in front of the hero in gust g (its wedge and range).
+func _in_gust(g: Dictionary, p: Vector2) -> bool:
+	return hero.pos.distance_to(p) <= float(g["range"]) \
+		and absf(angle_difference(hero.ang, (p - hero.pos).angle())) <= deg_to_rad(float(g["wedge"])) / 2.0
+
+
+## WING BEAT: enemies' shots in front turned back (his now).
+func _deflect(g: Dictionary) -> void:
+	for s in shots:
+		if s["by"] != hero and _in_gust(g, s["p"]):
+			s["by"] = hero
+			s["ang"] = float(s["ang"]) + PI
+			s["from"] = s["p"]
+			s["left"] = float(Acts.SHOTS[s["k"]]["range"])
+
+
+## WING BEAT: everyone in front pushed away.
+func _gust_push(g: Dictionary) -> void:
+	for v in foes:
+		if v.alive() and _in_gust(g, v.pos):
+			_walk(v, v.pos + (v.pos - hero.pos).normalized() * float(g["push"]))
+
+
+## The full drake breathes from its mouth, well ahead of its middle.
+func shot_from(u: Unit, ang: float, p := Vector2.INF) -> Vector2:
+	if u == hero and hero != null and hero_kind() == "drake" and p == Vector2.INF:
+		return u.pos + Vector2.from_angle(ang) * float(Acts.FULL_DRAKE["mouth"])
+	return super(u, ang, p)
+
+
 ## The shield's away while there's a flame in that hand.
 func hero_pose(k: String, f: float, mirror: bool, parts := {}) -> Dictionary:
 	if not druid.is_empty():
-		return _beetle_pose(k, f)
+		return _beast_pose(k, f)
 	var out := super(k, f, mirror, parts)
 	if is_drake():
 		# The drake's head and tail; with no weapon card, claws for his dagger.
@@ -1028,8 +1095,12 @@ func shape(k: String, at: Vector2) -> Dictionary:
 	var c := card_of(k)
 	if k == "roll" and druid.is_empty():
 		return _part_roll(at)
+	if k == "roll" and hero_kind() == "drake" and step_n >= wing_at:
+		return _jump(at)  # (the full drake's roll)
 	if c.is_empty():
 		var b := super(k, at)
+		if not druid.is_empty():
+			_beast_marks(b, k)
 		if k == "right:throw" and not b.is_empty() and data(weapon).has("spin"):
 			_spin(b)
 		return b
@@ -1476,7 +1547,17 @@ func step() -> void:
 		hero.cur["flare"] = coat  # (lit, and drawn, as it strikes: the coat is gone once it hits)
 	breaths = breaths.filter(func(b): return step_n - int(b["step"]) < BREATH_STEPS)
 	var up := foes.filter(func(f): return f.alive())
+	if st.has("gust"):
+		_deflect(st["gust"])
+	var doing: Dictionary = hero.cur
 	super()
+	if st.get("push gust", false) and hero.alive():
+		_gust_push(st["gust"])
+	if doing.get("turn away", false) and int(doing["b"]) >= doing["steps"].size():
+		# TAIL SLAM done: he's facing the way it left him (away).
+		hero.ang = wrapf(hero.ang + PI, -PI, PI)
+		hero.pose = rest(hero)
+		hero.was = {}
 	_roll_hits()
 	_fight_check()
 	slain += up.filter(func(f): return not f.alive()).size()

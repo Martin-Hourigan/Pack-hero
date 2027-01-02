@@ -287,7 +287,8 @@ const BLEED := {"hits": 2, "beats": 8, "move": 1, "attack": 2}
 const DUEL_UNITS := {
 	"hero": {"label": "HERO", "hp": 200, "body": [[0.0, 4.0]], "art": "res://art/hero.rig.json", "scale": 1.0},
 	"druid": {"label": "DRUID", "hp": 200, "body": [[0.0, 4.0]], "art": "res://art/druid.rig.json", "scale": 1.0},
-	"beetle": {"label": "BEETLE", "hp": 200, "body": [[0.0, 5.0]], "art": "res://art/beast.rig.json", "scale": 1.15, "low": true},  # (the druid, SHIFT BEETLE: his health; low: hidden behind low walls and shrubs as if crouching)
+	"beetle": {"label": "BEETLE", "hp": 200, "body": [[0.0, 5.0]], "art": "res://art/beast.rig.json", "scale": 1.15, "low": true},
+	"drake": {"label": "DRAKE", "hp": 200, "body": [[0.0, 5.0]], "art": "res://art/drake.rig.json", "scale": 1.0},  # (the druid, the full drake: his health)  # (the druid, SHIFT BEETLE: his health; low: hidden behind low walls and shrubs as if crouching)
 	"knight": {"label": "KNIGHT", "hp": 600, "body": [[0.0, 8.0]], "art": "res://art/knight.rig.json", "scale": 1.0},
 	"soldier": {"label": "SOLDIER", "hp": 60, "body": [[0.0, 4.5]], "art": "res://art/soldier.rig.json", "scale": 1.0},
 	"spearman": {"label": "SPEARMAN", "hp": 70, "body": [[0.0, 4.5]], "art": "res://art/spearman.rig.json", "scale": 1.0},
@@ -486,6 +487,19 @@ const ITEMS := {
 		"charge": {"clip": "charge", "wind": 2, "swing": 6, "rec": 2, "live": [1, 2, 3, 4, 5, 6], "lunge": 12.0, "dmg": 40, "st": 35, "push": 16.0, "blade": "front"},
 		"spit": {"clip": "spit", "wind": 2, "swing": 1, "rec": 1, "shot": "spit", "st": 15},
 		"block": {"clip": "guard", "block": 360.0, "st": 0, "arrows": true},
+	}},
+	# The full drake's (FULL_DRAKE): its jaws, tail and wings. blade "drake
+	# jaws" is its head and lower jaw, "drake tail" its tail (CardDuel
+	# blade()). turn: it ends facing the other way. gust: on the swing's
+	# first step everyone in front (`wedge` degrees across, `range` px from
+	# its middle) is pushed `push` px away; every swing step, shots there are
+	# turned back (the drake's now). No block.
+	"drake jaws": {"name": "JAWS", "hands": 2, "noise": 15, "fill": 2, "key": "", "nodes": [], "blade": "drake jaws", "does": {
+		"light": {"clip": "chomp", "wind": 1, "swing": 1, "rec": 1, "live": [1], "lunge": 4.0, "dmg": 20, "st": 12},
+		"heavy": {"clip": "heavy_chomp", "wind": 3, "swing": 1, "rec": 2, "live": [1], "lunge": 7.5, "dmg": 70, "st": 35},
+		"tail slam": {"clip": "tail_slam", "wind": 1, "swing": 3, "rec": 1, "live": [3], "lunge": 0.0, "dmg": 50, "st": 30, "push": 10.0, "blade": "drake tail", "turn": true},
+		"wing beat": {"clip": "wing_beat", "wind": 3, "swing": 4, "rec": 2, "st": 30, "gust": {"wedge": 120.0, "range": 40.0, "push": 20.0}},
+		"breath": {"clip": "breath", "wind": 2, "swing": 1, "rec": 1, "shot": "breath fire", "st": 20},
 	}},
 	"dagger": {"name": "DAGGER", "hands": 1, "noise": 5, "key": "dg", "nodes": ["dg_hilt", "dg_blade"], "blade": "dg_blade", "backstab": 1.0, "does": {
 		"light": {"clip": "dg_light", "wind": 1, "swing": 1, "rec": 1, "live": [1], "lunge": 12.0, "dmg": 12, "st": 10},
@@ -689,6 +703,11 @@ const CARDS := {
 	"heavy snap": {"name": "HEAVY SNAP", "text": "A HEAVY BITE", "group": "melee", "kind": "attack", "does": "heavy", "pic": ["heavy", 3]},
 	"charge": {"name": "CHARGE", "text": "RUSH FORWARD, HITTING AND PUSHING", "group": "melee", "kind": "attack", "does": "charge", "pic": ["charge", 4]},
 	"spit": {"name": "SPIT", "text": "SPIT AT WHERE YOU AIM", "group": "target", "kind": "attack", "does": "spit", "pic": ["spit", 3]},
+	# The full drake's (no rarity: never offered).
+	"heavy chomp": {"name": "HEAVY CHOMP", "text": "A HEAVY BITE", "group": "melee", "kind": "attack", "does": "heavy", "pic": ["heavy_chomp", 4]},
+	"tail slam": {"name": "TAIL SLAM", "text": "SPIN AND SLAM THE TAIL DOWN: YOU END FACING AWAY", "group": "melee", "kind": "attack", "does": "tail slam", "pic": ["tail_slam", 4]},
+	"wing beat": {"name": "WING BEAT", "text": "REAR UP AND BEAT THE WINGS: PUSHES BACK, TURNS SHOTS BACK", "group": "self", "kind": "attack", "does": "wing beat", "pic": ["wing_beat", 4]},
+	"fire breath": {"name": "FIRE BREATH", "text": "BREATHE FIRE WHERE YOU AIM", "group": "target", "kind": "attack", "does": "breath", "pic": ["breath", 3]},
 	"vine shot": {"name": "VINE SHOT", "text": "A SHOT: VINES HOLD WHO IT HITS", "group": "target", "rarity": "common", "kind": "attack", "does": "vine shot"},
 	# The shifter's parts (Acts.PARTS): each put on him for the rest of the fight.
 	"horns": {"name": "HORNS", "text": "HORNS: A ROLL RAMS THE FIRST ENEMY, KNOCKING YOU BOTH BACK", "part": "horns", "group": "self", "rarity": "common", "kind": "part", "clip": "cast_shape", "steps": 4, "st": 10},
@@ -705,8 +724,17 @@ const CARDS := {
 ## start, and his wing cases stop `blocks` hits. His health, stamina and
 ## flasks are the same, with `extra` temporary health on top: lost first,
 ## and what's left of it gone when he turns back. PLACEHOLDER.
-const BEETLE := {"steps": 120, "blocks": 3, "extra": 100,
+const BEETLE := {"steps": 120, "blocks": 3, "extra": 100, "jaws": "beetle jaws",
 	"cards": ["heavy snap", "heavy snap", "heavy snap", "heavy snap", "charge", "charge", "spit", "spit"]}
+## The full drake (FORMS "full drake"): like the beetle, its own cards, the
+## druid's put aside, `extra` temporary health. With no card ATTACK is its
+## chomp (jaws' light); ROLL is a WINGS jump (PARTS wings, its cool too);
+## no fire catches on it; no blocks. mouth: px ahead of its middle its
+## breath comes from. PLACEHOLDER.
+const FULL_DRAKE := {"steps": 120, "blocks": 0, "extra": 100, "jaws": "drake jaws", "mouth": 12.0,
+	"cards": ["heavy chomp", "heavy chomp", "heavy chomp", "tail slam", "tail slam", "wing beat", "wing beat", "fire breath"]}
+## The beasts he can be with their own cards (CardDuel hero_kind()).
+const BEASTS := {"beetle": BEETLE, "drake": FULL_DRAKE}
 ## SHIFT DRAKE (a "shape" card with form "drake"): for `steps` steps (or
 ## until he TURNS BACK) the druid has a drake's head and tail, keeping all
 ## his cards. With no weapon card in his hand, ATTACK is `light` and HEAVY
@@ -732,9 +760,9 @@ const PARTS := {
 }
 ## The forms sets of parts make: with every part of a set on him, he turns
 ## into its form straight away, for the rest of the fight (the parts stay on).
-## "drake": the drake's head (as SHIFT DRAKE). The full drake (wings, scales,
-## fangs, talons) is still to come.
-const FORMS := {"beetle": ["horns", "plating", "wings"], "drake": ["scales", "fangs"]}
+## "drake": the drake's head (as SHIFT DRAKE). "full drake": the full drake
+## (FULL_DRAKE), the head gone into it.
+const FORMS := {"beetle": ["horns", "plating", "wings"], "drake": ["scales", "fangs"], "full drake": ["wings", "scales", "fangs", "talons"]}
 const DRAKE := {"steps": 120, "head forward": 2.5, "light": "claw swipe", "heavy": "chomp", "breath": {"clip": "spit", "wind": 2, "swing": 1, "rec": 1, "st": 0}}
 ## What the druid calls what he's holding.
 const DRUID_NAMES := {"longsword": "BONE SABER", "claymore": "BONE GREATSWORD", "pike": "THORN PIKE"}

@@ -291,9 +291,9 @@ func _tools(d: Duel) -> void:
 			for i in n:
 				draw_rect(Rect2(r.end.x - 4 - 5 * (n - i) + fx, r.position.y + 6, 3, 4), Pal.DANGER if i < d.bites else Pal.DARK)
 		if id == "turn back":
-			# How long he's the beetle (or has the drake's head) for still.
+			# How long he's the beast (or has the drake's head) for still.
 			var cd := d as CardDuel
-			var left := clampf(cd.drake_left / float(Acts.DRAKE["steps"]) if cd.is_drake() else cd.beetle_left / float(Acts.BEETLE["steps"]), 0.0, 1.0)
+			var left := clampf(cd.drake_left / float(Acts.DRAKE["steps"]) if cd.is_drake() else cd.beetle_left / float(Acts.BEASTS[cd.hero_kind()]["steps"]), 0.0, 1.0)
 			draw_rect(Rect2(r.position + Vector2(1, r.size.y - 2), Vector2(roundf((r.size.x - 2) * left), 1)), Pal.DANGER if left < 0.2 else LEAF)
 		if id in ["right:light", "right:backstab"] and d is CardDuel:
 			_light(d, r, "THROW" if d.throws(id) else String(b[2]), col)
@@ -596,11 +596,12 @@ func _card_icon(d: CardDuel, c: Dictionary, r: Rect2) -> void:
 	_icon(String(t["item"]) if t.has("item") else his, r)
 
 
-## The beetle as card t's picture: CHARGE with lines behind it, SPIT with
-## what it spits.
+## The beast whose card t is as its picture: CHARGE with lines behind it,
+## SPIT with what it spits, the drake's smaller (it's longer).
 func _beetle(t: Dictionary, r: Rect2) -> void:
-	var path := String(Acts.DUEL_UNITS["beetle"]["art"])
-	var sc := 2.5 if r.size.x > 30.0 else 1.0
+	var drake: bool = Acts.FULL_DRAKE["cards"].any(func(k): return Acts.CARDS[k] == t)
+	var path := String(Acts.DUEL_UNITS["drake" if drake else "beetle"]["art"])
+	var sc := (1.5 if drake else 2.5) if r.size.x > 30.0 else (0.5 if drake else 1.0)
 	var at := r.get_center().round() - Vector2(2, 0) * sc
 	var does := String(t.get("does", ""))
 	if does == "charge":
