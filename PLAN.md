@@ -2009,3 +2009,16 @@ ASSUMED (PLACEHOLDER)
 - TALONS' swipe (asked: wider, longer, a faster swing, the same time, with a wind-up): its own clip "talon": 2 steps winding the arm back to his right (the torso turning), 1 step swinging it across to his left at full reach, no recovery (3 steps, as the claw swipe); 15 damage, 8 px lunge. The drake keeps its claw swipe.
 - (DECIDED) TALONS: two ATTACKs in a row are a right then left swipe. BUILT: ATTACK straight after is "talon_back", the left hand's swipe the other way (the same timing), hitting with the left claws (Acts "then blade", the swing back's other hand).
 - (DECIDED) TALONS with the left hand full (a shield, a torch, a flame): the swipe back is the right hand's backhand. BUILT: clip "talon_backhand" (the right arm back across to his left, then out to his right; the same timing), hitting with the right claws.
+
+FORMS FROM PARTS (2027-01-02)
+DECIDED
+- With every part of a set on him he turns into its form straight away; it lasts the rest of the fight and the parts stay on.
+- BEETLE: HORNS + PLATING + WINGS (the beetle as SHIFT BEETLE makes it).
+- DRAKE HALF FORM: SCALES + FANGS, the drake's head as SHIFT DRAKE makes it.
+- FULL DRAKE: WINGS + SCALES + FANGS + TALONS, a whole drake body with its own deck (like the beetle). The look first, then the deck.
+- FULL DRAKE art (BUILT, not in the game yet): art/drake.rig.json, from above: the drake head (1.3x) on a neck, a body with spine plates, wings swept back along its sides (not out to the sides; bone arm, a claw at the wrist, three bone fingers, scalloped skin: bark brown, fading through olive to green where they join the body), four legs with bone claws, a two-piece tail with a spade tip; a "walk" clip like a lizard from above: the body in two (chest with the front legs, wings and neck; hips with the back legs and tail), the chest turning 18 degrees as a front leg reaches forward and the hips the other way, the neck turning back so the head keeps pointing ahead, the tail carrying the wave on, the wings riding on the chest with a small sway. Drawn at 1.2x (PLACEHOLDER).
+BUILT
+- Acts.FORMS; CardDuel part_form, _part_forms (only the part just put on can finish a set, so TURN BACK isn't undone by another part), _end_part_form (at the next fight). TURN BACK still works on them.
+ASSUMED (PLACEHOLDER)
+- The HUD's shift bar shows full for a form from parts (it has no time running down).
+- As the beetle the parts do nothing (its own cards and wing cases); back as himself they work again.

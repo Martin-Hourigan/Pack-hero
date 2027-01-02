@@ -105,6 +105,17 @@ func _parts() -> void:
 	d.flame = {}
 	d.weapon = {"n": 1, "k": "saber"}
 	check(d.spec("right:light") != Acts.CARD_DOES["talon swipe"], "not with a weapon card")
+	check(d.is_drake() and d.part_form == "drake", "SCALES and FANGS: the drake's head")
+	d._new_fight()
+	check(not d.is_drake(), "till the next fight")
+	d = _with([])
+	d._put_on("horns")
+	d._put_on("plating")
+	var was := d.hero_kind()
+	d._put_on("wings")
+	check(was == "druid" and d.hero_kind() == "beetle" and d.parts.size() == 3, "HORNS, PLATING and WINGS: the beetle")
+	d._new_fight()
+	check(d.hero_kind() == "druid", "till the next fight")
 
 
 ## The hero by the knight, who stands still, with these cards in his hand.

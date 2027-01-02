@@ -730,6 +730,11 @@ const PARTS := {
 	"wings": {"cool": 40, "min": 16.0, "max": 64.0, "steps": 4, "safe": 3},
 	"plating": {"blocks": 3},
 }
+## The forms sets of parts make: with every part of a set on him, he turns
+## into its form straight away, for the rest of the fight (the parts stay on).
+## "drake": the drake's head (as SHIFT DRAKE). The full drake (wings, scales,
+## fangs, talons) is still to come.
+const FORMS := {"beetle": ["horns", "plating", "wings"], "drake": ["scales", "fangs"]}
 const DRAKE := {"steps": 120, "head forward": 2.5, "light": "claw swipe", "heavy": "chomp", "breath": {"clip": "spit", "wind": 2, "swing": 1, "rec": 1, "st": 0}}
 ## What the druid calls what he's holding.
 const DRUID_NAMES := {"longsword": "BONE SABER", "claymore": "BONE GREATSWORD", "pike": "THORN PIKE"}

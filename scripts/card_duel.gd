@@ -58,6 +58,7 @@ var parts := {}  # the shifter's parts on him this fight (Acts.PARTS; a part's c
 var plates := 0  # PLATING's blocks left this fight
 var horn_at := 0  # HORNS: the step its ram works again from
 var wing_at := 0  # WINGS: the step its jump works again from
+var part_form := ""  # the form a set of parts made this fight ("" = none)
 var _plate_hit := false  # the hit blocks() just stopped was PLATING's (or the plated wings'), not GUARD's
 var exile: Array = []  # shift cards played: out of the deck till the next fight once he's himself again
 var readied: Array = []  # the READIED cards in his hand ({"n", "k", "t": s it has left})
@@ -234,6 +235,33 @@ func _put_on(k: String) -> void:
 	hero.pose = rest(hero) if hero.idle() else hero.pose
 	for i in 2:
 		_sparks(hero.pos, 6, Color(["#7fa650", "#6b4a2f"][i]))
+	_part_forms(k)
+
+
+## Part k finishing a set (Acts.FORMS): its form, for the rest of the fight.
+func _part_forms(k: String) -> void:
+	for f in Acts.FORMS:
+		if not druid.is_empty() or not Acts.FORMS[f].has(k) or Acts.FORMS[f].any(func(k): return not parts.has(k)):
+			continue
+		if f == "beetle":
+			_become()
+			beetle_left = 1 << 30
+		elif not is_drake():
+			drake_left = 1 << 30
+			_changed_shape()
+		else:
+			continue
+		part_form = f
+
+
+## The form a set of parts made is over (a new fight).
+func _end_part_form() -> void:
+	if part_form == "beetle" and not druid.is_empty():
+		_turn_back()
+	elif part_form == "drake" and is_drake():
+		drake_left = 0
+		_changed_shape()
+	part_form = ""
 
 
 ## SCALES: no fire on him; FUR: no poison.
@@ -558,6 +586,7 @@ func _fight_check() -> void:
 ## on: READIED cards, a weapon, shield or flame he holds, a shift, the
 ## draw bar.)
 func _new_fight() -> void:
+	_end_part_form()
 	if not shifted():
 		deck.append_array(exile)  # (the shift cards back)
 		exile = []
