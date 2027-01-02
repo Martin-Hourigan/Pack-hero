@@ -1138,7 +1138,15 @@ func _testing() -> void:
 			if b[1] == id:
 				m._press(Rect2(b[0]).get_center())
 	tap.call("pick")
-	check(m.pick_buttons().size() == 1 + d.pickable().size() and "roots" in d.pickable() and not "spit" in d.pickable(), "its list: all the druid's")
+	var all := []
+	for s in m.pick_sections():
+		tap.call("pick sec:" + s[0])
+		all.append_array(m.pick_buttons().filter(func(b): return String(b[1]).begins_with("pick:")).map(func(b): return String(b[1]).trim_prefix("pick:")))
+	all.sort()
+	var want := d.pickable()
+	want.sort()
+	check(m.pick_open and all == want and "roots" in want and not "spit" in want, "its list: all the druid's, a kind at a time")
+	tap.call("pick sec:AREAS")
 	tap.call("pick:roots")
 	check(not m.pick_open and d.in_hand[0]["k"] == "roots" and m.tool == "card:0", "one picked: it's his, ready to aim")
 	for i in 2:

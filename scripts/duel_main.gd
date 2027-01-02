@@ -137,6 +137,7 @@ var endless := {"health": false, "stamina": false}  # TESTING: SETTINGS' ENDLESS
 var tutorial = null  # TUTORIAL (Tutorial): its room, a step at a time (null = not in it)
 var test_cards := true  # TESTING: FULL CARD SELECT (any one card, picked from a list; off: the deck as in a run)
 var pick_open := false  # that list's open
+var pick_sec := ""  # the kind of card open in it
 var mode := "title"  # title, class (picking one), test, gear, duel
 var klass := "classless"  # the class a run starts as (Acts.CLASSES)
 var gear := {"left": Array(Acts.HANDS["left"]).duplicate(), "right": Array(Acts.HANDS["right"]).duplicate()}
@@ -869,7 +870,7 @@ func _steer() -> void:
 
 ## THUMBSTICK BOTTOM's there (PORTRAIT, in a fight).
 func pad_on() -> bool:
-	return walk == "pad" and mode == "duel" and duel != null and not settings_open
+	return walk == "pad" and mode == "duel" and duel != null and not settings_open and not (pick_open and picks())  # (TESTING's list over it: not there)
 
 
 ## The screen's cut (PORTRAIT, in a fight).
@@ -989,7 +990,7 @@ func _draw_pad(ci: CanvasItem) -> void:
 			for p in dither_points()[1]:
 				ci.draw_rect(Rect2(p[0], Vector2.ONE), p[1])
 		var v: Rect2 = Rect2(FineScreen.PIECES[0][1], Rect2(FineScreen.PIECES[0][0]).size) if cut() else VIEW
-		for e in [Rect2(v.position, Vector2(v.size.x, 1)), Rect2(v.position + Vector2(0, v.size.y - 1), Vector2(v.size.x, 1)),
+		for e in [] if pick_open and picks() else [Rect2(v.position, Vector2(v.size.x, 1)), Rect2(v.position + Vector2(0, v.size.y - 1), Vector2(v.size.x, 1)),
 				Rect2(v.position, Vector2(1, v.size.y)), Rect2(v.position + Vector2(v.size.x - 1, 0), Vector2(1, v.size.y))]:
 			ci.draw_rect(e, DuelHud.MOSS)
 	if not pad_on():
@@ -1229,20 +1230,53 @@ func card_buttons() -> Array:
 
 
 ## TESTING: the button over his card that opens the list of them all, and
-## (open) the list, down the view beside it: [rect, id, label].
+## (open) the list dropping down from it, branching: the kinds of card down
+## the left, the one picked lit and its cards down the right, the rows
+## touching; then the panel under them all (a tap on it that's on no row
+## does nothing): [rect, id, label]. PORTRAIT (the screen in pieces): in
+## the view's top right, the button being in another piece.
 const PICK_H := 14.0
+const PICK_ROW := 11.0
+const PICK_W := 96.0
+const PICK_SECTIONS := [["ATTACKS", ["attack", "ready"]], ["WEAPONS", ["weapon"]], ["AREAS", ["area"]],
+	["IN HAND", ["hand", "shield"]], ["SHIFTS", ["shape"]], ["PARTS", ["part"]]]
 func pick_buttons() -> Array:
 	if not picks() or not cards:
 		return []
-	var d: CardDuel = duel
-	var out := [[Rect2(CARD_AT.position, Vector2(CARD_AT.size.x, PICK_H)), "pick", "CARDS"]]
-	if pick_open:
-		var ks := d.pickable()
-		var w := 96.0
-		var rows := floori((VIEW.size.y - 8.0) / (PICK_H - 1.0))
-		for i in ks.size():
-			out.append([Rect2(VIEW.end.x - 2.0 - (w + 2.0) * (i / rows + 1), VIEW.position.y + 4.0 + (PICK_H - 1.0) * (i % rows), w, PICK_H - 2.0),
-				"pick:" + ks[i], Acts.CARDS[ks[i]]["name"]])
+	var top := Rect2(CARD_AT.position, Vector2(CARD_AT.size.x, PICK_H))
+	var out := [[top, "pick", "CARDS"]]
+	if not pick_open:
+		return out
+	var secs := pick_sections()
+	var these := []
+	for s in secs:
+		if s[0] == pick_sec:
+			these = s[1]
+	var most: int = maxi(maxi(secs.size(), these.size()), 1)
+	var at := Vector2(VIEW.end.x - 2.0 - 2.0 * PICK_W, VIEW.position.y + 2.0) if cut() else Vector2(top.end.x - 2.0 * PICK_W, top.end.y)
+	var h := minf(PICK_ROW, floorf((VIEW.end.y - at.y - 2.0) / most))
+	for i in secs.size():
+		out.append([Rect2(at + Vector2(0, h * i), Vector2(PICK_W, h)), "pick sec:" + secs[i][0], secs[i][0]])
+	for i in these.size():
+		out.append([Rect2(at + Vector2(PICK_W, h * i), Vector2(PICK_W, h)), "pick:" + these[i], Acts.CARDS[these[i]]["name"]])
+	out.append([Rect2(at, Vector2(2.0 * PICK_W, h * most)), "pick panel", ""])
+	return out
+
+
+## TESTING's list in its sections: [name, its cards], empty ones left out
+## (a kind in none: OTHER).
+func pick_sections() -> Array:
+	var ks: Array = (duel as CardDuel).pickable()
+	var out := []
+	var placed := []
+	for s in PICK_SECTIONS:
+		var these := ks.filter(func(k): return Acts.CARDS[k].get("kind", "") in s[1])
+		placed.append_array(these)
+		if not these.is_empty():
+			out.append([s[0], these])
+	var rest := ks.filter(func(k): return not k in placed)
+	if not rest.is_empty():
+		out.append(["OTHER", rest])
 	return out
 
 
@@ -1250,6 +1284,17 @@ func pick_buttons() -> Array:
 func _pick_tap(p: Vector2) -> bool:
 	var id := _hit(pick_buttons(), p)
 	var was := pick_open
+	if id == "pick panel":
+		return true
+	if id.begins_with("pick sec:"):
+		pick_sec = id.trim_prefix("pick sec:")
+		return true
+	if id == "pick" and not was:
+		var d: CardDuel = duel
+		pick_sec = ""
+		for s in pick_sections():
+			if d.picked[d.hero_kind()] in s[1] or pick_sec == "":
+				pick_sec = s[0]  # (the kind of the card he has, open first)
 	pick_open = id == "pick" and not was
 	if id.begins_with("pick:"):
 		var d: CardDuel = duel

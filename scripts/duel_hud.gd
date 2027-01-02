@@ -680,7 +680,15 @@ func _message(d: Duel) -> void:
 func _picker(d: CardDuel) -> void:
 	if not d.testing:
 		return
-	for b in main.pick_buttons():
+	var list: Array = main.pick_buttons()
+	for b in list:
+		if b[1] == "pick panel":
+			var pr: Rect2 = b[0]
+			draw_rect(pr.grow(1.0), Pal.BG)
+			draw_line(Vector2(pr.get_center().x, pr.position.y), Vector2(pr.get_center().x, pr.end.y), MOSS_DARK)
+			draw_rect(pr.grow(0.5), LEAF, false)
+			Pal.cover(self, pr.grow(1.0))  # (the card's text under it)
+	for b in list:
 		var id: String = b[1]
 		var r: Rect2 = b[0]
 		if id == "pick":
@@ -688,9 +696,23 @@ func _picker(d: CardDuel) -> void:
 			for i in 3:
 				draw_rect(Rect2(r.end.x - 9 + i, r.get_center().y - 1 + i, 5 - 2 * i, 1), LEAF)
 			continue
+		if id.begins_with("pick sec:"):
+			var s := id.trim_prefix("pick sec:")
+			var open: bool = main.pick_sec == s
+			if open:
+				draw_rect(r.grow(-0.5), Color(MOSS_DARK, 0.9))
+				for i in 3:
+					draw_rect(Rect2(r.end.x - 7 + i, r.get_center().y - 2 + i, 1, 5 - 2 * i), LEAF)
+			Pal.text(self, r.position + Vector2(5.0, round(r.size.y / 2.0) - 2.0), s, LEAF_LIGHT if open else LEAF)
+			continue
+		if not id.begins_with("pick:"):
+			continue
 		var k := id.trim_prefix("pick:")
 		var col: Color = GROUP_COL[Acts.CARDS[k]["group"]]
-		_button(r, b[2], col.lightened(0.3) if k == d.picked[d.hero_kind()] else col, k == d.picked[d.hero_kind()])
+		var on: bool = k == d.picked[d.hero_kind()]
+		if on:
+			draw_rect(r.grow(-0.5), Color(col, 0.35))
+		Pal.text(self, r.position + Vector2(11.0, round(r.size.y / 2.0) - 2.0), b[2], col.lightened(0.3) if on else col)
 
 
 const ICON_W := 48.0  # px an item's picture on its gear screen line
